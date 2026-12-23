@@ -1,0 +1,8 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Chartpatch",
+  "description": "Open-source React chart blocks (shadcn registry on Recharts) with typed, validated data contracts.",
+  "folders": ["apps/web/content/docs", "docs"],
+  "excludeFolders": ["docs/research", "docs/decisions"],
+  "excludeFiles": ["implementation-prompt.md", "spec-review.md"]
+}

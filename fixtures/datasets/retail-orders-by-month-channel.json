@@ -1,0 +1,229 @@
+{
+  "schemaVersion": "1",
+  "id": "retail-orders-by-month-channel",
+  "fields": [
+    {
+      "id": "month",
+      "label": "Month",
+      "type": "date",
+      "role": "dimension",
+      "nullable": false,
+      "timeGrain": "month"
+    },
+    {
+      "id": "channel",
+      "label": "Channel",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "orders",
+      "label": "Orders",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "count",
+      "aggregation": "sum"
+    }
+  ],
+  "rows": [
+    {
+      "month": "2025-11-01",
+      "channel": "Online",
+      "orders": 1623
+    },
+    {
+      "month": "2025-11-01",
+      "channel": "Retail",
+      "orders": 1173
+    },
+    {
+      "month": "2025-11-01",
+      "channel": "Partner",
+      "orders": 679
+    },
+    {
+      "month": "2025-12-01",
+      "channel": "Online",
+      "orders": 1595
+    },
+    {
+      "month": "2025-12-01",
+      "channel": "Retail",
+      "orders": 1328
+    },
+    {
+      "month": "2025-12-01",
+      "channel": "Partner",
+      "orders": 741
+    },
+    {
+      "month": "2026-01-01",
+      "channel": "Online",
+      "orders": 1759
+    },
+    {
+      "month": "2026-01-01",
+      "channel": "Retail",
+      "orders": 1387
+    },
+    {
+      "month": "2026-01-01",
+      "channel": "Partner",
+      "orders": 746
+    },
+    {
+      "month": "2026-02-01",
+      "channel": "Online",
+      "orders": 1760
+    },
+    {
+      "month": "2026-02-01",
+      "channel": "Retail",
+      "orders": 1351
+    },
+    {
+      "month": "2026-02-01",
+      "channel": "Partner",
+      "orders": 710
+    },
+    {
+      "month": "2026-03-01",
+      "channel": "Online",
+      "orders": 1677
+    },
+    {
+      "month": "2026-03-01",
+      "channel": "Retail",
+      "orders": 1278
+    },
+    {
+      "month": "2026-03-01",
+      "channel": "Partner",
+      "orders": 719
+    },
+    {
+      "month": "2026-04-01",
+      "channel": "Online",
+      "orders": 1561
+    },
+    {
+      "month": "2026-04-01",
+      "channel": "Retail",
+      "orders": 1273
+    },
+    {
+      "month": "2026-04-01",
+      "channel": "Partner",
+      "orders": 650
+    },
+    {
+      "month": "2026-05-01",
+      "channel": "Online",
+      "orders": 1494
+    },
+    {
+      "month": "2026-05-01",
+      "channel": "Retail",
+      "orders": 1225
+    },
+    {
+      "month": "2026-05-01",
+      "channel": "Partner",
+      "orders": 644
+    },
+    {
+      "month": "2026-06-01",
+      "channel": "Online",
+      "orders": 1449
+    },
+    {
+      "month": "2026-06-01",
+      "channel": "Retail",
+      "orders": 1159
+    },
+    {
+      "month": "2026-06-01",
+      "channel": "Partner",
+      "orders": 641
+    },
+    {
+      "month": "2026-07-01",
+      "channel": "Online",
+      "orders": 1478
+    },
+    {
+      "month": "2026-07-01",
+      "channel": "Retail",
+      "orders": 1164
+    },
+    {
+      "month": "2026-07-01",
+      "channel": "Partner",
+      "orders": 596
+    },
+    {
+      "month": "2026-08-01",
+      "channel": "Online",
+      "orders": 1484
+    },
+    {
+      "month": "2026-08-01",
+      "channel": "Retail",
+      "orders": 1184
+    },
+    {
+      "month": "2026-08-01",
+      "channel": "Partner",
+      "orders": 621
+    },
+    {
+      "month": "2026-09-01",
+      "channel": "Online",
+      "orders": 1595
+    },
+    {
+      "month": "2026-09-01",
+      "channel": "Retail",
+      "orders": 1245
+    },
+    {
+      "month": "2026-09-01",
+      "channel": "Partner",
+      "orders": 682
+    },
+    {
+      "month": "2026-10-01",
+      "channel": "Online",
+      "orders": 1809
+    },
+    {
+      "month": "2026-10-01",
+      "channel": "Retail",
+      "orders": 1373
+    },
+    {
+      "month": "2026-10-01",
+      "channel": "Partner",
+      "orders": 743
+    }
+  ],
+  "grain": "aggregated",
+  "primaryKey": [
+    "month",
+    "channel"
+  ],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 36,
+    "totalRows": 36
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample orders by month and channel",
+    "resourceRef": "retail-orders-by-month-channel",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

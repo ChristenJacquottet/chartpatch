@@ -1,0 +1,52 @@
+{
+  "metadata_id": "00000000-0000-4000-8000-000000000010",
+  "metadata_name": "Synthetic Sales Liveboard",
+  "contents": [
+    {
+      "visualization_id": "00000000-0000-4000-8000-000000000011",
+      "visualization_name": "Revenue by region",
+      "column_names": [
+        "Region",
+        "Total Revenue"
+      ],
+      "data_rows": [
+        [
+          "East",
+          125000
+        ],
+        [
+          "West",
+          98000
+        ],
+        [
+          "Central",
+          112000
+        ]
+      ],
+      "returned_data_row_count": 3,
+      "available_data_row_count": 3,
+      "sampling_ratio": 1
+    },
+    {
+      "visualization_id": "00000000-0000-4000-8000-000000000012",
+      "visualization_name": "Orders by channel",
+      "column_names": [
+        "Channel",
+        "Orders"
+      ],
+      "data_rows": [
+        [
+          "Online",
+          310
+        ],
+        [
+          "Retail",
+          205
+        ]
+      ],
+      "returned_data_row_count": 2,
+      "available_data_row_count": 2,
+      "sampling_ratio": 1
+    }
+  ]
+}

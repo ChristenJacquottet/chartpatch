@@ -1,0 +1,21 @@
+{
+  "schemaVersion": "1",
+  "id": "revenue-by-region-bar",
+  "datasetId": "fixture-revenue-by-region",
+  "title": "Revenue by region",
+  "description": "Synthetic regional revenue in US dollars.",
+  "type": "bar",
+  "category": "region",
+  "measures": [
+    "revenue"
+  ],
+  "orientation": "horizontal",
+  "stacking": "none",
+  "presentation": {
+    "palette": "default",
+    "legend": "hide",
+    "height": 320,
+    "showGrid": true,
+    "showLabels": false
+  }
+}

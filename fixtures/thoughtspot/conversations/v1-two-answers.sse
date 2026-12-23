@@ -1,0 +1,24 @@
+: keep-alive
+
+data: [{"type":"ack","node_id":"n1"}]
+
+data: [{"type":"notification","group_id":"g1","metadata":{"type":"thinking","tool_title":"Planning"},"code":"TOOL_CALL_NOTIFICATION"}]
+
+data: [{"id":"t0","type":"text-chunk","group_id":"g1","metadata":{"format":"markdown","type":"thinking"},"content":"internal reasoning"}]
+
+data: [{"id":"a0","type":"answer","group_id":"g1","metadata":{"type":"thinking","session_id":"00000000-0000-4000-8000-0000000000a0","gen_no":1},"title":"Draft"}]
+
+data: [{"type":"notification","code":"FINAL_RESPONSE_NOTIFICATION"}]
+
+data: [{"id":"t1","type":"text-chunk","group_id":"g2","metadata":{"format":"markdown"},"content":"Revenue in Montréal "},{"id":"t1","type":"text-chunk","group_id":"g2","metadata":{"format":"markdown"},"content":"rose 12 % — €."}]
+
+data: [{"type":"future_kind","group_id":"g2"}]
+
+data: [{"id":"a1","type":"answer","group_id":"g2","metadata":{"session_id":"00000000-0000-4000-8000-0000000000a1","gen_no":2,"is_hidden":true},"title":"Hidden"}]
+
+data: [{"id":"a2","type":"answer","group_id":"g2","metadata":{"session_id":"00000000-0000-4000-8000-0000000000a2","gen_no":3,"sage_query":"[revenue] [region]"},"title":"Revenue by region"}]
+
+data: {"id":"a3","type":"answer","group_id":"g3","metadata":{"session_id":"00000000-0000-4000-8000-0000000000a2","gen_no":4},"title":"Orders by channel"}
+
+data: [{"id":"a2b","type":"answer","group_id":"g3","metadata":{"session_id":"00000000-0000-4000-8000-0000000000a2","gen_no":3},"title":"Revenue by region again"}]
+

@@ -1,0 +1,27 @@
+{
+  "contents": [
+    {
+      "column_names": [
+        "Month(Order Date)",
+        "Total Revenue"
+      ],
+      "data_rows": [
+        [
+          1761955200,
+          41000
+        ],
+        [
+          1764547200,
+          43500
+        ],
+        [
+          1767225600,
+          null
+        ]
+      ],
+      "returned_data_row_count": 3,
+      "available_data_row_count": 3,
+      "sampling_ratio": 1
+    }
+  ]
+}

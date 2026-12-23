@@ -1,0 +1,32 @@
+{
+  "name": "@chartpatch/agent",
+  "version": "0.1.0-preview.1",
+  "description": "Chartpatch agent contracts: ChartToolResult, tool input, conversation event, and chart edit schemas, JSON Schema export, and generated model instructions.",
+  "license": "MIT",
+  "author": "Christen Jacquottet",
+  "homepage": "https://chartpatch.vercel.app/docs",
+  "bugs": "https://github.com/ChristenJacquottet/chartpatch/issues",
+  "keywords": ["chartpatch", "ai", "llm", "tool-calling", "json-schema", "charts"],
+  "publishConfig": { "access": "public" },
+  "type": "module",
+  "sideEffects": false,
+  "repository": { "type": "git", "url": "git+https://github.com/ChristenJacquottet/chartpatch.git", "directory": "packages/agent" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./schemas/v1/*.json": "./schemas/v1/*.json",
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "schemas", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "schemas": "tsx scripts/write-schemas.ts"
+  },
+  "dependencies": {
+    "@chartpatch/core": "workspace:0.1.0-preview.1",
+    "zod": "4.6.7"
+  }
+}

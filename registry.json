@@ -1,0 +1,693 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "chartpatch",
+  "homepage": "https://github.com/christenjacquottet/chartpatch",
+  "items": [
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "chartpatch-theme",
+      "type": "registry:theme",
+      "title": "Chartpatch theme",
+      "description": "Optional chart color tokens --chart-1 … --chart-12 for light and dark mode.",
+      "docs": "Optional. Chartpatch blocks work with any shadcn theme that defines --chart-1 … --chart-5.",
+      "categories": [
+        "theme"
+      ],
+      "cssVars": {
+        "light": {
+          "chart-1": "oklch(0.55 0.2 264)",
+          "chart-2": "oklch(0.6 0.15 175)",
+          "chart-3": "oklch(0.66 0.16 65)",
+          "chart-4": "oklch(0.6 0.2 330)",
+          "chart-5": "oklch(0.6 0.17 30)",
+          "chart-6": "oklch(0.42 0.18 264)",
+          "chart-7": "oklch(0.5 0.15 264)",
+          "chart-8": "oklch(0.58 0.11 264)",
+          "chart-9": "oklch(0.65 0.07 264)",
+          "chart-10": "oklch(0.55 0.13 200)",
+          "chart-11": "oklch(0.6 0.12 140)",
+          "chart-12": "oklch(0.55 0.04 264)"
+        },
+        "dark": {
+          "chart-1": "oklch(0.7 0.16 264)",
+          "chart-2": "oklch(0.75 0.13 175)",
+          "chart-3": "oklch(0.8 0.14 75)",
+          "chart-4": "oklch(0.72 0.17 330)",
+          "chart-5": "oklch(0.72 0.15 35)",
+          "chart-6": "oklch(0.6 0.16 264)",
+          "chart-7": "oklch(0.74 0.13 264)",
+          "chart-8": "oklch(0.82 0.09 264)",
+          "chart-9": "oklch(0.88 0.05 264)",
+          "chart-10": "oklch(0.72 0.11 200)",
+          "chart-11": "oklch(0.76 0.11 140)",
+          "chart-12": "oklch(0.7 0.03 264)"
+        }
+      },
+      "meta": {
+        "version": "0.1.0-preview.1"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "chart-data-table",
+      "type": "registry:component",
+      "title": "Chart data table",
+      "description": "Exact-value, paginated, keyboard-reachable table alternative for a Chartpatch chart.",
+      "categories": [
+        "primitive"
+      ],
+      "dependencies": [
+        "@chartpatch/react@0.1.0-preview.1"
+      ],
+      "registryDependencies": [
+        "button",
+        "table"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/chart-data-table/chart-data-table.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/chart-data-table/chart-data-table.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "chart-defs",
+      "type": "registry:component",
+      "title": "Chart variant definitions",
+      "description": "SVG gradients, dot and hatch patterns, and a glow filter for the Chartpatch variant vocabulary; solid under forced colors.",
+      "categories": [
+        "primitive"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1",
+        "@chartpatch/react@0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/chart-defs/chart-defs.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/chart-defs/chart-defs.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "chart-toolbar",
+      "type": "registry:component",
+      "title": "Chart toolbar",
+      "description": "Type picker with disabled-with-reason options, palette and variant controls, Undo, and reset. Presentation only; never requests data.",
+      "categories": [
+        "primitive"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1",
+        "@chartpatch/react@0.1.0-preview.1",
+        "lucide-react@^1.68.0"
+      ],
+      "registryDependencies": [
+        "button"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/chart-toolbar/chart-toolbar.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/chart-toolbar/chart-toolbar.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "field-mapping",
+      "type": "registry:component",
+      "title": "Field mapping panel",
+      "description": "Explicit field assignment with incompatible fields disabled and the complete spec validated before it applies.",
+      "categories": [
+        "primitive"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1"
+      ],
+      "registryDependencies": [
+        "button"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/field-mapping/field-mapping.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/field-mapping/field-mapping.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "chart-card",
+      "type": "registry:component",
+      "title": "Chart card",
+      "description": "Editable card chrome for Chartpatch charts: title, chart/table switch, loading skeleton, empty, error, stale, and source states.",
+      "categories": [
+        "primitive"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1",
+        "@chartpatch/react@0.1.0-preview.1",
+        "lucide-react@^1.68.0"
+      ],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "card",
+        "christenjacquottet/chartpatch/chart-data-table#v0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/chart-card/chart-card.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/chart-card/chart-card.tsx"
+        },
+        {
+          "path": "registry/chartpatch/chart-card/chart-states.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/chart-card/chart-states.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "bar-basic",
+      "type": "registry:block",
+      "title": "Bar chart",
+      "description": "Categorical comparison from a zero baseline, vertical or horizontal, rendered from a validated Chartpatch dataset and ChartSpec.",
+      "docs": "Render <BarBasic dataset={dataset} spec={spec} />. Validate data at your server boundary; see the dataset contract in the Chartpatch docs.",
+      "categories": [
+        "bar",
+        "chart"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1",
+        "@chartpatch/react@0.1.0-preview.1",
+        "recharts@^3.8.0"
+      ],
+      "registryDependencies": [
+        "chart",
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/bar-basic/bar-basic.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/bar-basic/bar-basic.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1",
+        "variants": [
+          "default",
+          "gradient",
+          "dotted",
+          "hatched",
+          "glow"
+        ],
+        "fixture": "fixtures/datasets/revenue-by-region.json"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "chart-view",
+      "type": "registry:component",
+      "title": "Chart view",
+      "description": "Renders any validated ChartSpec with the Chartpatch block for its type.",
+      "categories": [
+        "primitive"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1",
+        "@chartpatch/react@0.1.0-preview.1"
+      ],
+      "registryDependencies": [
+        "christenjacquottet/chartpatch/area-time-series#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/bar-basic#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/bar-grouped#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/bar-stacked#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/data-table#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/donut-share#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/kpi-single#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/kpi-trend#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/line-time-series#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/scatter-correlation#v0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/chart-view/chart-view.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/chart-view/chart-view.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "analytics-overview",
+      "type": "registry:block",
+      "title": "Analytics overview",
+      "description": "Dashboard with KPI cards, a trend, a breakdown, and a table, loaded through governed queries with a server-side region filter.",
+      "docs": "Pass panels with application resource keys and a query function that calls your authorized server. The default calls POST /api/chartpatch/query.",
+      "categories": [
+        "dashboard",
+        "block"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1"
+      ],
+      "registryDependencies": [
+        "christenjacquottet/chartpatch/chart-view#v0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/analytics-overview/analytics-overview.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/analytics-overview/analytics-overview.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "answer-card",
+      "type": "registry:block",
+      "title": "Answer card",
+      "description": "Narrative answer with an inline chart, chart/table switch, safe presentation controls with Undo, source, and a mapping fallback.",
+      "docs": "Pass a validated ChartToolResult from @chartpatch/agent. Narrative text renders as plain text.",
+      "categories": [
+        "chat",
+        "block"
+      ],
+      "dependencies": [
+        "@chartpatch/agent@0.1.0-preview.1",
+        "@chartpatch/core@0.1.0-preview.1",
+        "@chartpatch/react@0.1.0-preview.1",
+        "lucide-react@^1.68.0"
+      ],
+      "registryDependencies": [
+        "button",
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/chart-toolbar#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/chart-view#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/field-mapping#v0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/answer-card/answer-card.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/answer-card/answer-card.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "analytics-chat",
+      "type": "registry:block",
+      "title": "Analytics chat",
+      "description": "assistant-ui thread with starter prompts, streaming status, plain-text narrative, inline Answer cards, Stop and Retry, and a fixture or live mode badge.",
+      "docs": "Pass a ChatTransport from @chartpatch/assistant-ui (default: same-origin HTTP/SSE at /api/chartpatch). For demos use createScriptedTransport with mode=\"fixture\". History is in memory only.",
+      "categories": [
+        "chat",
+        "block"
+      ],
+      "dependencies": [
+        "@assistant-ui/react@^0.15.32",
+        "@chartpatch/assistant-ui@0.1.0-preview.1",
+        "lucide-react@^1.68.0"
+      ],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "christenjacquottet/chartpatch/answer-card#v0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/analytics-chat/analytics-chat.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/analytics-chat/analytics-chat.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "bar-grouped",
+      "type": "registry:block",
+      "title": "Grouped bar chart",
+      "description": "Comparable series side by side within each category.",
+      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-revenue-by-region-channel.json in the Chartpatch repository.",
+      "categories": [
+        "bar",
+        "chart"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1"
+      ],
+      "registryDependencies": [
+        "christenjacquottet/chartpatch/bar-basic#v0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/bar-grouped/bar-grouped.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/bar-grouped/bar-grouped.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1",
+        "variants": [
+          "default",
+          "gradient",
+          "dotted",
+          "hatched",
+          "glow"
+        ],
+        "fixture": "fixtures/datasets/retail-revenue-by-region-channel.json"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "bar-stacked",
+      "type": "registry:block",
+      "title": "Stacked bar chart",
+      "description": "Nonnegative additive parts stacked into a total; refuses percentages, averages, and negatives.",
+      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-orders-by-month-channel.json in the Chartpatch repository.",
+      "categories": [
+        "bar",
+        "chart"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1"
+      ],
+      "registryDependencies": [
+        "christenjacquottet/chartpatch/bar-basic#v0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/bar-stacked/bar-stacked.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/bar-stacked/bar-stacked.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1",
+        "variants": [
+          "default",
+          "gradient",
+          "dotted",
+          "hatched",
+          "glow"
+        ],
+        "fixture": "fixtures/datasets/retail-orders-by-month-channel.json"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "line-time-series",
+      "type": "registry:block",
+      "title": "Line chart",
+      "description": "One or several measures over time, in time order, with gaps for missing values.",
+      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-monthly-revenue-by-region.json in the Chartpatch repository.",
+      "categories": [
+        "line",
+        "chart"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1",
+        "@chartpatch/react@0.1.0-preview.1",
+        "recharts@^3.8.0"
+      ],
+      "registryDependencies": [
+        "chart",
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/line-time-series/line-time-series.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/line-time-series/line-time-series.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1",
+        "variants": [
+          "default",
+          "dashed",
+          "glow"
+        ],
+        "fixture": "fixtures/datasets/retail-monthly-revenue-by-region.json"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "area-time-series",
+      "type": "registry:block",
+      "title": "Area chart",
+      "description": "A single additive measure over time, filled from a zero baseline.",
+      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-monthly-orders.json in the Chartpatch repository.",
+      "categories": [
+        "area",
+        "chart"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1",
+        "@chartpatch/react@0.1.0-preview.1",
+        "recharts@^3.8.0"
+      ],
+      "registryDependencies": [
+        "chart",
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/area-time-series/area-time-series.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/area-time-series/area-time-series.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1",
+        "variants": [
+          "default",
+          "gradient",
+          "dotted",
+          "hatched",
+          "dashed",
+          "glow"
+        ],
+        "fixture": "fixtures/datasets/retail-monthly-orders.json"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "donut-share",
+      "type": "registry:block",
+      "title": "Donut chart",
+      "description": "Shares of a complete, positive total with at most eight slices.",
+      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-orders-by-channel.json in the Chartpatch repository.",
+      "categories": [
+        "donut",
+        "chart"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1",
+        "@chartpatch/react@0.1.0-preview.1",
+        "recharts@^3.8.0"
+      ],
+      "registryDependencies": [
+        "chart",
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/donut-share/donut-share.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/donut-share/donut-share.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1",
+        "variants": [
+          "default",
+          "gradient"
+        ],
+        "fixture": "fixtures/datasets/retail-orders-by-channel.json"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "scatter-correlation",
+      "type": "registry:block",
+      "title": "Scatter chart",
+      "description": "Two numeric measures across records, with optional color groups.",
+      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-accounts.json in the Chartpatch repository.",
+      "categories": [
+        "scatter",
+        "chart"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1",
+        "@chartpatch/react@0.1.0-preview.1",
+        "recharts@^3.8.0"
+      ],
+      "registryDependencies": [
+        "chart",
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/scatter-correlation/scatter-correlation.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/scatter-correlation/scatter-correlation.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1",
+        "variants": [
+          "default",
+          "glow"
+        ],
+        "fixture": "fixtures/datasets/retail-accounts.json"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "kpi-single",
+      "type": "registry:block",
+      "title": "KPI",
+      "description": "One validated value in large tabular numerals; never an implicit sum.",
+      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-total-orders.json in the Chartpatch repository.",
+      "categories": [
+        "kpi",
+        "chart"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1",
+        "@chartpatch/react@0.1.0-preview.1"
+      ],
+      "registryDependencies": [
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/kpi-single/kpi-single.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/kpi-single/kpi-single.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1",
+        "variants": [
+          "default",
+          "gradient"
+        ],
+        "fixture": "fixtures/datasets/retail-total-orders.json"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "kpi-trend",
+      "type": "registry:block",
+      "title": "KPI with trend",
+      "description": "The latest value, labeled as latest, with a sparkline of its history.",
+      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-active-customers.json in the Chartpatch repository.",
+      "categories": [
+        "kpi",
+        "chart"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1",
+        "@chartpatch/react@0.1.0-preview.1",
+        "recharts@^3.8.0"
+      ],
+      "registryDependencies": [
+        "chart",
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/kpi-trend/kpi-trend.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/kpi-trend/kpi-trend.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1",
+        "variants": [
+          "default",
+          "gradient"
+        ],
+        "fixture": "fixtures/datasets/retail-active-customers.json"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "data-table",
+      "type": "registry:block",
+      "title": "Data table",
+      "description": "Exact, unrounded values with unit formatting and 50-row pagination.",
+      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-detail.json in the Chartpatch repository.",
+      "categories": [
+        "data",
+        "chart"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.1",
+        "@chartpatch/react@0.1.0-preview.1"
+      ],
+      "registryDependencies": [
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/data-table/data-table.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/data-table/data-table.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.1",
+        "variants": [
+          "default"
+        ],
+        "fixture": "fixtures/datasets/retail-detail.json"
+      }
+    }
+  ]
+}

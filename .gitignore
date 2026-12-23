@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+*.tsbuildinfo
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
+*.tgz
+.consumer/
+apps/web/public/r/
+.registry-build/
+.claude/worktrees/
+.release/

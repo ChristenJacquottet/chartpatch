@@ -1,0 +1,7 @@
+[
+  {
+    "type": "error",
+    "message": "The conversation session has expired. Please create a new conversation.",
+    "code": "SESSION_EXPIRED"
+  }
+]

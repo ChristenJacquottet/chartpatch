@@ -1,0 +1,14 @@
+{
+  "contents": [
+    {
+      "column_names": [
+        "Region",
+        "Total Revenue"
+      ],
+      "data_rows": [],
+      "returned_data_row_count": 0,
+      "available_data_row_count": 0,
+      "sampling_ratio": 1
+    }
+  ]
+}

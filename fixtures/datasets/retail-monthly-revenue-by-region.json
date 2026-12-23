@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "1",
+  "id": "retail-monthly-revenue-by-region",
+  "fields": [
+    {
+      "id": "month",
+      "label": "Month",
+      "type": "date",
+      "role": "dimension",
+      "nullable": false,
+      "timeGrain": "month"
+    },
+    {
+      "id": "region",
+      "label": "Region",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "revenue",
+      "label": "Revenue",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "currency",
+      "currency": "USD",
+      "aggregation": "sum"
+    }
+  ],
+  "rows": [
+    {
+      "month": "2025-11-01",
+      "region": "East",
+      "revenue": 135092
+    },
+    {
+      "month": "2025-11-01",
+      "region": "West",
+      "revenue": 107905
+    },
+    {
+      "month": "2025-11-01",
+      "region": "Central",
+      "revenue": 116710
+    },
+    {
+      "month": "2025-12-01",
+      "region": "East",
+      "revenue": 140462
+    },
+    {
+      "month": "2025-12-01",
+      "region": "West",
+      "revenue": 116004
+    },
+    {
+      "month": "2025-12-01",
+      "region": "Central",
+      "revenue": 122935
+    },
+    {
+      "month": "2026-01-01",
+      "region": "East",
+      "revenue": 143777
+    },
+    {
+      "month": "2026-01-01",
+      "region": "West",
+      "revenue": 120735
+    },
+    {
+      "month": "2026-01-01",
+      "region": "Central",
+      "revenue": 136771
+    },
+    {
+      "month": "2026-02-01",
+      "region": "East",
+      "revenue": 147172
+    },
+    {
+      "month": "2026-02-01",
+      "region": "West",
+      "revenue": 124947
+    },
+    {
+      "month": "2026-02-01",
+      "region": "Central",
+      "revenue": 116344
+    },
+    {
+      "month": "2026-03-01",
+      "region": "East",
+      "revenue": 146128
+    },
+    {
+      "month": "2026-03-01",
+      "region": "West",
+      "revenue": 115556
+    },
+    {
+      "month": "2026-03-01",
+      "region": "Central",
+      "revenue": 120752
+    },
+    {
+      "month": "2026-04-01",
+      "region": "East",
+      "revenue": 137714
+    },
+    {
+      "month": "2026-04-01",
+      "region": "West",
+      "revenue": 107933
+    },
+    {
+      "month": "2026-04-01",
+      "region": "Central",
+      "revenue": 116408
+    },
+    {
+      "month": "2026-05-01",
+      "region": "East",
+      "revenue": 127568
+    },
+    {
+      "month": "2026-05-01",
+      "region": "West",
+      "revenue": 109962
+    },
+    {
+      "month": "2026-05-01",
+      "region": "Central",
+      "revenue": 113580
+    },
+    {
+      "month": "2026-06-01",
+      "region": "East",
+      "revenue": 130019
+    },
+    {
+      "month": "2026-06-01",
+      "region": "West",
+      "revenue": 103644
+    },
+    {
+      "month": "2026-06-01",
+      "region": "Central",
+      "revenue": 108008
+    },
+    {
+      "month": "2026-07-01",
+      "region": "East",
+      "revenue": 127153
+    },
+    {
+      "month": "2026-07-01",
+      "region": "West",
+      "revenue": 98072
+    },
+    {
+      "month": "2026-07-01",
+      "region": "Central",
+      "revenue": 105712
+    },
+    {
+      "month": "2026-08-01",
+      "region": "East",
+      "revenue": 124561
+    },
+    {
+      "month": "2026-08-01",
+      "region": "West",
+      "revenue": 97598
+    },
+    {
+      "month": "2026-08-01",
+      "region": "Central",
+      "revenue": 113097
+    },
+    {
+      "month": "2026-09-01",
+      "region": "East",
+      "revenue": 144174
+    },
+    {
+      "month": "2026-09-01",
+      "region": "West",
+      "revenue": 104742
+    },
+    {
+      "month": "2026-09-01",
+      "region": "Central",
+      "revenue": 119413
+    },
+    {
+      "month": "2026-10-01",
+      "region": "East",
+      "revenue": 153420
+    },
+    {
+      "month": "2026-10-01",
+      "region": "West",
+      "revenue": 128529
+    },
+    {
+      "month": "2026-10-01",
+      "region": "Central",
+      "revenue": 124263
+    }
+  ],
+  "grain": "aggregated",
+  "primaryKey": [
+    "month",
+    "region"
+  ],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 36,
+    "totalRows": 36
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample monthly revenue by region",
+    "resourceRef": "retail-monthly-revenue-by-region",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

@@ -1,0 +1,823 @@
+{
+  "schemaVersion": "1",
+  "id": "retail-detail",
+  "fields": [
+    {
+      "id": "month",
+      "label": "Month",
+      "type": "date",
+      "role": "dimension",
+      "nullable": false,
+      "timeGrain": "month"
+    },
+    {
+      "id": "region",
+      "label": "Region",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "channel",
+      "label": "Channel",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "revenue",
+      "label": "Revenue",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "currency",
+      "currency": "USD",
+      "aggregation": "sum"
+    },
+    {
+      "id": "orders",
+      "label": "Orders",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "count",
+      "aggregation": "sum"
+    }
+  ],
+  "rows": [
+    {
+      "month": "2025-11-01",
+      "region": "East",
+      "channel": "Online",
+      "orders": 596,
+      "revenue": 50784
+    },
+    {
+      "month": "2025-11-01",
+      "region": "East",
+      "channel": "Retail",
+      "orders": 435,
+      "revenue": 46874
+    },
+    {
+      "month": "2025-11-01",
+      "region": "East",
+      "channel": "Partner",
+      "orders": 263,
+      "revenue": 37434
+    },
+    {
+      "month": "2025-11-01",
+      "region": "West",
+      "channel": "Online",
+      "orders": 491,
+      "revenue": 42806
+    },
+    {
+      "month": "2025-11-01",
+      "region": "West",
+      "channel": "Retail",
+      "orders": 371,
+      "revenue": 37738
+    },
+    {
+      "month": "2025-11-01",
+      "region": "West",
+      "channel": "Partner",
+      "orders": 197,
+      "revenue": 27361
+    },
+    {
+      "month": "2025-11-01",
+      "region": "Central",
+      "channel": "Online",
+      "orders": 536,
+      "revenue": 45263
+    },
+    {
+      "month": "2025-11-01",
+      "region": "Central",
+      "channel": "Retail",
+      "orders": 367,
+      "revenue": 39847
+    },
+    {
+      "month": "2025-11-01",
+      "region": "Central",
+      "channel": "Partner",
+      "orders": 219,
+      "revenue": 31600
+    },
+    {
+      "month": "2025-12-01",
+      "region": "East",
+      "channel": "Online",
+      "orders": 598,
+      "revenue": 50722
+    },
+    {
+      "month": "2025-12-01",
+      "region": "East",
+      "channel": "Retail",
+      "orders": 467,
+      "revenue": 47247
+    },
+    {
+      "month": "2025-12-01",
+      "region": "East",
+      "channel": "Partner",
+      "orders": 287,
+      "revenue": 42493
+    },
+    {
+      "month": "2025-12-01",
+      "region": "West",
+      "channel": "Online",
+      "orders": 480,
+      "revenue": 39745
+    },
+    {
+      "month": "2025-12-01",
+      "region": "West",
+      "channel": "Retail",
+      "orders": 423,
+      "revenue": 45579
+    },
+    {
+      "month": "2025-12-01",
+      "region": "West",
+      "channel": "Partner",
+      "orders": 224,
+      "revenue": 30680
+    },
+    {
+      "month": "2025-12-01",
+      "region": "Central",
+      "channel": "Online",
+      "orders": 517,
+      "revenue": 44556
+    },
+    {
+      "month": "2025-12-01",
+      "region": "Central",
+      "channel": "Retail",
+      "orders": 438,
+      "revenue": 46864
+    },
+    {
+      "month": "2025-12-01",
+      "region": "Central",
+      "channel": "Partner",
+      "orders": 230,
+      "revenue": 31515
+    },
+    {
+      "month": "2026-01-01",
+      "region": "East",
+      "channel": "Online",
+      "orders": 664,
+      "revenue": 58899
+    },
+    {
+      "month": "2026-01-01",
+      "region": "East",
+      "channel": "Retail",
+      "orders": 495,
+      "revenue": 49213
+    },
+    {
+      "month": "2026-01-01",
+      "region": "East",
+      "channel": "Partner",
+      "orders": 249,
+      "revenue": 35665
+    },
+    {
+      "month": "2026-01-01",
+      "region": "West",
+      "channel": "Online",
+      "orders": 507,
+      "revenue": 42248
+    },
+    {
+      "month": "2026-01-01",
+      "region": "West",
+      "channel": "Retail",
+      "orders": 429,
+      "revenue": 43992
+    },
+    {
+      "month": "2026-01-01",
+      "region": "West",
+      "channel": "Partner",
+      "orders": 242,
+      "revenue": 34495
+    },
+    {
+      "month": "2026-01-01",
+      "region": "Central",
+      "channel": "Online",
+      "orders": 588,
+      "revenue": 51664
+    },
+    {
+      "month": "2026-01-01",
+      "region": "Central",
+      "channel": "Retail",
+      "orders": 463,
+      "revenue": 48701
+    },
+    {
+      "month": "2026-01-01",
+      "region": "Central",
+      "channel": "Partner",
+      "orders": 255,
+      "revenue": 36406
+    },
+    {
+      "month": "2026-02-01",
+      "region": "East",
+      "channel": "Online",
+      "orders": 695,
+      "revenue": 58642
+    },
+    {
+      "month": "2026-02-01",
+      "region": "East",
+      "channel": "Retail",
+      "orders": 504,
+      "revenue": 52039
+    },
+    {
+      "month": "2026-02-01",
+      "region": "East",
+      "channel": "Partner",
+      "orders": 264,
+      "revenue": 36491
+    },
+    {
+      "month": "2026-02-01",
+      "region": "West",
+      "channel": "Online",
+      "orders": 553,
+      "revenue": 48729
+    },
+    {
+      "month": "2026-02-01",
+      "region": "West",
+      "channel": "Retail",
+      "orders": 443,
+      "revenue": 46675
+    },
+    {
+      "month": "2026-02-01",
+      "region": "West",
+      "channel": "Partner",
+      "orders": 218,
+      "revenue": 29543
+    },
+    {
+      "month": "2026-02-01",
+      "region": "Central",
+      "channel": "Online",
+      "orders": 512,
+      "revenue": 42610
+    },
+    {
+      "month": "2026-02-01",
+      "region": "Central",
+      "channel": "Retail",
+      "orders": 404,
+      "revenue": 41049
+    },
+    {
+      "month": "2026-02-01",
+      "region": "Central",
+      "channel": "Partner",
+      "orders": 228,
+      "revenue": 32685
+    },
+    {
+      "month": "2026-03-01",
+      "region": "East",
+      "channel": "Online",
+      "orders": 643,
+      "revenue": 56967
+    },
+    {
+      "month": "2026-03-01",
+      "region": "East",
+      "channel": "Retail",
+      "orders": 482,
+      "revenue": 50563
+    },
+    {
+      "month": "2026-03-01",
+      "region": "East",
+      "channel": "Partner",
+      "orders": 273,
+      "revenue": 38598
+    },
+    {
+      "month": "2026-03-01",
+      "region": "West",
+      "channel": "Online",
+      "orders": 512,
+      "revenue": 45400
+    },
+    {
+      "month": "2026-03-01",
+      "region": "West",
+      "channel": "Retail",
+      "orders": 367,
+      "revenue": 38672
+    },
+    {
+      "month": "2026-03-01",
+      "region": "West",
+      "channel": "Partner",
+      "orders": 220,
+      "revenue": 31484
+    },
+    {
+      "month": "2026-03-01",
+      "region": "Central",
+      "channel": "Online",
+      "orders": 522,
+      "revenue": 42758
+    },
+    {
+      "month": "2026-03-01",
+      "region": "Central",
+      "channel": "Retail",
+      "orders": 429,
+      "revenue": 45246
+    },
+    {
+      "month": "2026-03-01",
+      "region": "Central",
+      "channel": "Partner",
+      "orders": 226,
+      "revenue": 32748
+    },
+    {
+      "month": "2026-04-01",
+      "region": "East",
+      "channel": "Online",
+      "orders": 596,
+      "revenue": 52323
+    },
+    {
+      "month": "2026-04-01",
+      "region": "East",
+      "channel": "Retail",
+      "orders": 490,
+      "revenue": 51732
+    },
+    {
+      "month": "2026-04-01",
+      "region": "East",
+      "channel": "Partner",
+      "orders": 234,
+      "revenue": 33659
+    },
+    {
+      "month": "2026-04-01",
+      "region": "West",
+      "channel": "Online",
+      "orders": 461,
+      "revenue": 41404
+    },
+    {
+      "month": "2026-04-01",
+      "region": "West",
+      "channel": "Retail",
+      "orders": 386,
+      "revenue": 38451
+    },
+    {
+      "month": "2026-04-01",
+      "region": "West",
+      "channel": "Partner",
+      "orders": 201,
+      "revenue": 28078
+    },
+    {
+      "month": "2026-04-01",
+      "region": "Central",
+      "channel": "Online",
+      "orders": 504,
+      "revenue": 44517
+    },
+    {
+      "month": "2026-04-01",
+      "region": "Central",
+      "channel": "Retail",
+      "orders": 397,
+      "revenue": 40265
+    },
+    {
+      "month": "2026-04-01",
+      "region": "Central",
+      "channel": "Partner",
+      "orders": 215,
+      "revenue": 31626
+    },
+    {
+      "month": "2026-05-01",
+      "region": "East",
+      "channel": "Online",
+      "orders": 527,
+      "revenue": 47118
+    },
+    {
+      "month": "2026-05-01",
+      "region": "East",
+      "channel": "Retail",
+      "orders": 426,
+      "revenue": 46358
+    },
+    {
+      "month": "2026-05-01",
+      "region": "East",
+      "channel": "Partner",
+      "orders": 247,
+      "revenue": 34092
+    },
+    {
+      "month": "2026-05-01",
+      "region": "West",
+      "channel": "Online",
+      "orders": 473,
+      "revenue": 41919
+    },
+    {
+      "month": "2026-05-01",
+      "region": "West",
+      "channel": "Retail",
+      "orders": 385,
+      "revenue": 40655
+    },
+    {
+      "month": "2026-05-01",
+      "region": "West",
+      "channel": "Partner",
+      "orders": 201,
+      "revenue": 27388
+    },
+    {
+      "month": "2026-05-01",
+      "region": "Central",
+      "channel": "Online",
+      "orders": 494,
+      "revenue": 42878
+    },
+    {
+      "month": "2026-05-01",
+      "region": "Central",
+      "channel": "Retail",
+      "orders": 414,
+      "revenue": 41698
+    },
+    {
+      "month": "2026-05-01",
+      "region": "Central",
+      "channel": "Partner",
+      "orders": 196,
+      "revenue": 29004
+    },
+    {
+      "month": "2026-06-01",
+      "region": "East",
+      "channel": "Online",
+      "orders": 551,
+      "revenue": 48859
+    },
+    {
+      "month": "2026-06-01",
+      "region": "East",
+      "channel": "Retail",
+      "orders": 445,
+      "revenue": 47117
+    },
+    {
+      "month": "2026-06-01",
+      "region": "East",
+      "channel": "Partner",
+      "orders": 229,
+      "revenue": 34043
+    },
+    {
+      "month": "2026-06-01",
+      "region": "West",
+      "channel": "Online",
+      "orders": 459,
+      "revenue": 39676
+    },
+    {
+      "month": "2026-06-01",
+      "region": "West",
+      "channel": "Retail",
+      "orders": 319,
+      "revenue": 34416
+    },
+    {
+      "month": "2026-06-01",
+      "region": "West",
+      "channel": "Partner",
+      "orders": 214,
+      "revenue": 29552
+    },
+    {
+      "month": "2026-06-01",
+      "region": "Central",
+      "channel": "Online",
+      "orders": 439,
+      "revenue": 37527
+    },
+    {
+      "month": "2026-06-01",
+      "region": "Central",
+      "channel": "Retail",
+      "orders": 395,
+      "revenue": 41487
+    },
+    {
+      "month": "2026-06-01",
+      "region": "Central",
+      "channel": "Partner",
+      "orders": 198,
+      "revenue": 28994
+    },
+    {
+      "month": "2026-07-01",
+      "region": "East",
+      "channel": "Online",
+      "orders": 555,
+      "revenue": 46025
+    },
+    {
+      "month": "2026-07-01",
+      "region": "East",
+      "channel": "Retail",
+      "orders": 468,
+      "revenue": 49692
+    },
+    {
+      "month": "2026-07-01",
+      "region": "East",
+      "channel": "Partner",
+      "orders": 227,
+      "revenue": 31436
+    },
+    {
+      "month": "2026-07-01",
+      "region": "West",
+      "channel": "Online",
+      "orders": 439,
+      "revenue": 36640
+    },
+    {
+      "month": "2026-07-01",
+      "region": "West",
+      "channel": "Retail",
+      "orders": 336,
+      "revenue": 33869
+    },
+    {
+      "month": "2026-07-01",
+      "region": "West",
+      "channel": "Partner",
+      "orders": 185,
+      "revenue": 27563
+    },
+    {
+      "month": "2026-07-01",
+      "region": "Central",
+      "channel": "Online",
+      "orders": 484,
+      "revenue": 40418
+    },
+    {
+      "month": "2026-07-01",
+      "region": "Central",
+      "channel": "Retail",
+      "orders": 360,
+      "revenue": 38453
+    },
+    {
+      "month": "2026-07-01",
+      "region": "Central",
+      "channel": "Partner",
+      "orders": 184,
+      "revenue": 26841
+    },
+    {
+      "month": "2026-08-01",
+      "region": "East",
+      "channel": "Online",
+      "orders": 565,
+      "revenue": 47993
+    },
+    {
+      "month": "2026-08-01",
+      "region": "East",
+      "channel": "Retail",
+      "orders": 424,
+      "revenue": 41973
+    },
+    {
+      "month": "2026-08-01",
+      "region": "East",
+      "channel": "Partner",
+      "orders": 242,
+      "revenue": 34595
+    },
+    {
+      "month": "2026-08-01",
+      "region": "West",
+      "channel": "Online",
+      "orders": 429,
+      "revenue": 38397
+    },
+    {
+      "month": "2026-08-01",
+      "region": "West",
+      "channel": "Retail",
+      "orders": 343,
+      "revenue": 34602
+    },
+    {
+      "month": "2026-08-01",
+      "region": "West",
+      "channel": "Partner",
+      "orders": 181,
+      "revenue": 24599
+    },
+    {
+      "month": "2026-08-01",
+      "region": "Central",
+      "channel": "Online",
+      "orders": 490,
+      "revenue": 40884
+    },
+    {
+      "month": "2026-08-01",
+      "region": "Central",
+      "channel": "Retail",
+      "orders": 417,
+      "revenue": 45296
+    },
+    {
+      "month": "2026-08-01",
+      "region": "Central",
+      "channel": "Partner",
+      "orders": 198,
+      "revenue": 26917
+    },
+    {
+      "month": "2026-09-01",
+      "region": "East",
+      "channel": "Online",
+      "orders": 616,
+      "revenue": 55470
+    },
+    {
+      "month": "2026-09-01",
+      "region": "East",
+      "channel": "Retail",
+      "orders": 461,
+      "revenue": 50290
+    },
+    {
+      "month": "2026-09-01",
+      "region": "East",
+      "channel": "Partner",
+      "orders": 261,
+      "revenue": 38414
+    },
+    {
+      "month": "2026-09-01",
+      "region": "West",
+      "channel": "Online",
+      "orders": 453,
+      "revenue": 39161
+    },
+    {
+      "month": "2026-09-01",
+      "region": "West",
+      "channel": "Retail",
+      "orders": 382,
+      "revenue": 38573
+    },
+    {
+      "month": "2026-09-01",
+      "region": "West",
+      "channel": "Partner",
+      "orders": 190,
+      "revenue": 27008
+    },
+    {
+      "month": "2026-09-01",
+      "region": "Central",
+      "channel": "Online",
+      "orders": 526,
+      "revenue": 44865
+    },
+    {
+      "month": "2026-09-01",
+      "region": "Central",
+      "channel": "Retail",
+      "orders": 402,
+      "revenue": 42946
+    },
+    {
+      "month": "2026-09-01",
+      "region": "Central",
+      "channel": "Partner",
+      "orders": 231,
+      "revenue": 31602
+    },
+    {
+      "month": "2026-10-01",
+      "region": "East",
+      "channel": "Online",
+      "orders": 703,
+      "revenue": 62866
+    },
+    {
+      "month": "2026-10-01",
+      "region": "East",
+      "channel": "Retail",
+      "orders": 505,
+      "revenue": 54243
+    },
+    {
+      "month": "2026-10-01",
+      "region": "East",
+      "channel": "Partner",
+      "orders": 258,
+      "revenue": 36311
+    },
+    {
+      "month": "2026-10-01",
+      "region": "West",
+      "channel": "Online",
+      "orders": 539,
+      "revenue": 48122
+    },
+    {
+      "month": "2026-10-01",
+      "region": "West",
+      "channel": "Retail",
+      "orders": 445,
+      "revenue": 47868
+    },
+    {
+      "month": "2026-10-01",
+      "region": "West",
+      "channel": "Partner",
+      "orders": 236,
+      "revenue": 32539
+    },
+    {
+      "month": "2026-10-01",
+      "region": "Central",
+      "channel": "Online",
+      "orders": 567,
+      "revenue": 46894
+    },
+    {
+      "month": "2026-10-01",
+      "region": "Central",
+      "channel": "Retail",
+      "orders": 423,
+      "revenue": 42228
+    },
+    {
+      "month": "2026-10-01",
+      "region": "Central",
+      "channel": "Partner",
+      "orders": 249,
+      "revenue": 35141
+    }
+  ],
+  "grain": "aggregated",
+  "primaryKey": [
+    "month",
+    "region",
+    "channel"
+  ],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 108,
+    "totalRows": 108
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample retail detail by month, region, and channel",
+    "resourceRef": "retail-detail",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

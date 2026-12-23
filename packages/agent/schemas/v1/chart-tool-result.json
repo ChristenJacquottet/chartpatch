@@ -1,0 +1,1039 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Chartpatch ChartToolResult v1",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "const": "1"
+        },
+        "resultId": {
+          "$ref": "#/$defs/Id"
+        },
+        "status": {
+          "type": "string",
+          "const": "complete"
+        },
+        "dataset": {
+          "$ref": "#/$defs/ChartDataset"
+        },
+        "spec": {
+          "$ref": "#/$defs/ChartSpec"
+        },
+        "suggestions": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChartSuggestion"
+          }
+        },
+        "warnings": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "path": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  ]
+                }
+              },
+              "fieldId": {
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "resultId",
+        "status",
+        "dataset",
+        "spec"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "const": "1"
+        },
+        "resultId": {
+          "$ref": "#/$defs/Id"
+        },
+        "status": {
+          "type": "string",
+          "const": "needs-mapping"
+        },
+        "dataset": {
+          "$ref": "#/$defs/ChartDataset"
+        },
+        "suggestions": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChartSuggestion"
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "resultId",
+        "status",
+        "dataset",
+        "suggestions"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "const": "1"
+        },
+        "resultId": {
+          "$ref": "#/$defs/Id"
+        },
+        "status": {
+          "type": "string",
+          "const": "error"
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "CONFIG_MISSING",
+                "AUTH_REQUIRED",
+                "ACCESS_DENIED",
+                "CAPABILITY_UNAVAILABLE",
+                "RESOURCE_NOT_FOUND",
+                "UPSTREAM_RATE_LIMITED",
+                "UPSTREAM_TIMEOUT",
+                "UPSTREAM_SCHEMA_UNSUPPORTED",
+                "RESULT_TOO_LARGE",
+                "DATA_INVALID",
+                "MAPPING_REQUIRED",
+                "CHART_INVALID",
+                "STREAM_INTERRUPTED",
+                "CANCELLED",
+                "INTERNAL_ERROR"
+              ]
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "retryable": {
+              "type": "boolean"
+            },
+            "issues": {
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "path": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      ]
+                    }
+                  },
+                  "fieldId": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "code",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "retryable"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "resultId",
+        "status",
+        "error"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[^\\s]+$"
+    },
+    "ChartDataset": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "const": "1"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "fields": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Field"
+          }
+        },
+        "rows": {
+          "maxItems": 5000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        },
+        "grain": {
+          "type": "string",
+          "enum": [
+            "raw",
+            "aggregated",
+            "unknown"
+          ]
+        },
+        "primaryKey": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "completeness": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "complete",
+                "partial",
+                "unknown"
+              ]
+            },
+            "returnedRows": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "totalRows": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "limit",
+                "pagination",
+                "sampling",
+                "upstream"
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "returnedRows"
+          ],
+          "additionalProperties": false
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "enum": [
+                "fixture",
+                "thoughtspot",
+                "custom"
+              ]
+            },
+            "resourceLabel": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "resourceRef": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "retrievedAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "dataAsOf": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "modelLabel": {
+              "type": "string",
+              "maxLength": 500
+            }
+          },
+          "required": [
+            "provider",
+            "retrievedAt"
+          ],
+          "additionalProperties": false
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "message": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "fieldId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "fields",
+        "rows",
+        "grain",
+        "completeness",
+        "source",
+        "warnings"
+      ],
+      "additionalProperties": false
+    },
+    "Field": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "string",
+            "number",
+            "decimal",
+            "boolean",
+            "date",
+            "datetime"
+          ]
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "dimension",
+            "measure",
+            "unknown"
+          ]
+        },
+        "nullable": {
+          "type": "boolean"
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "currency",
+            "percent",
+            "count",
+            "duration",
+            "number"
+          ]
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "percentScale": {
+          "type": "string",
+          "enum": [
+            "fraction",
+            "whole"
+          ]
+        },
+        "timeZone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "timeGrain": {
+          "type": "string",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "quarter",
+            "year"
+          ]
+        },
+        "aggregation": {
+          "type": "string",
+          "enum": [
+            "sum",
+            "avg",
+            "count",
+            "min",
+            "max",
+            "none",
+            "unknown"
+          ]
+        },
+        "originalColumnId": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "type",
+        "role",
+        "nullable"
+      ],
+      "additionalProperties": false
+    },
+    "ChartSpec": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "string",
+              "const": "1"
+            },
+            "id": {
+              "$ref": "#/$defs/Id"
+            },
+            "datasetId": {
+              "$ref": "#/$defs/Id"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "presentation": {
+              "$ref": "#/$defs/Presentation"
+            },
+            "type": {
+              "type": "string",
+              "const": "bar"
+            },
+            "category": {
+              "$ref": "#/$defs/Id"
+            },
+            "measures": {
+              "minItems": 1,
+              "maxItems": 12,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              }
+            },
+            "series": {
+              "$ref": "#/$defs/Id"
+            },
+            "orientation": {
+              "type": "string",
+              "enum": [
+                "vertical",
+                "horizontal"
+              ]
+            },
+            "stacking": {
+              "type": "string",
+              "enum": [
+                "none",
+                "normal"
+              ]
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "id",
+            "datasetId",
+            "title",
+            "type",
+            "category",
+            "measures",
+            "orientation",
+            "stacking"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "string",
+              "const": "1"
+            },
+            "id": {
+              "$ref": "#/$defs/Id"
+            },
+            "datasetId": {
+              "$ref": "#/$defs/Id"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "presentation": {
+              "$ref": "#/$defs/Presentation"
+            },
+            "x": {
+              "$ref": "#/$defs/Id"
+            },
+            "measures": {
+              "minItems": 1,
+              "maxItems": 12,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              }
+            },
+            "series": {
+              "$ref": "#/$defs/Id"
+            },
+            "connectNulls": {
+              "type": "boolean",
+              "const": false
+            },
+            "type": {
+              "type": "string",
+              "const": "line"
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "id",
+            "datasetId",
+            "title",
+            "x",
+            "measures",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "string",
+              "const": "1"
+            },
+            "id": {
+              "$ref": "#/$defs/Id"
+            },
+            "datasetId": {
+              "$ref": "#/$defs/Id"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "presentation": {
+              "$ref": "#/$defs/Presentation"
+            },
+            "x": {
+              "$ref": "#/$defs/Id"
+            },
+            "measures": {
+              "minItems": 1,
+              "maxItems": 12,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              }
+            },
+            "series": {
+              "$ref": "#/$defs/Id"
+            },
+            "connectNulls": {
+              "type": "boolean",
+              "const": false
+            },
+            "type": {
+              "type": "string",
+              "const": "area"
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "id",
+            "datasetId",
+            "title",
+            "x",
+            "measures",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "string",
+              "const": "1"
+            },
+            "id": {
+              "$ref": "#/$defs/Id"
+            },
+            "datasetId": {
+              "$ref": "#/$defs/Id"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "presentation": {
+              "$ref": "#/$defs/Presentation"
+            },
+            "type": {
+              "type": "string",
+              "const": "donut"
+            },
+            "category": {
+              "$ref": "#/$defs/Id"
+            },
+            "value": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "id",
+            "datasetId",
+            "title",
+            "type",
+            "category",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "string",
+              "const": "1"
+            },
+            "id": {
+              "$ref": "#/$defs/Id"
+            },
+            "datasetId": {
+              "$ref": "#/$defs/Id"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "presentation": {
+              "$ref": "#/$defs/Presentation"
+            },
+            "type": {
+              "type": "string",
+              "const": "scatter"
+            },
+            "x": {
+              "$ref": "#/$defs/Id"
+            },
+            "y": {
+              "$ref": "#/$defs/Id"
+            },
+            "color": {
+              "$ref": "#/$defs/Id"
+            },
+            "label": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "id",
+            "datasetId",
+            "title",
+            "type",
+            "x",
+            "y"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "string",
+              "const": "1"
+            },
+            "id": {
+              "$ref": "#/$defs/Id"
+            },
+            "datasetId": {
+              "$ref": "#/$defs/Id"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "presentation": {
+              "$ref": "#/$defs/Presentation"
+            },
+            "type": {
+              "type": "string",
+              "const": "kpi"
+            },
+            "value": {
+              "$ref": "#/$defs/Id"
+            },
+            "trend": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "$ref": "#/$defs/Id"
+                },
+                "value": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "required": [
+                "x",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "id",
+            "datasetId",
+            "title",
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "string",
+              "const": "1"
+            },
+            "id": {
+              "$ref": "#/$defs/Id"
+            },
+            "datasetId": {
+              "$ref": "#/$defs/Id"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "presentation": {
+              "$ref": "#/$defs/Presentation"
+            },
+            "type": {
+              "type": "string",
+              "const": "table"
+            },
+            "columns": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              }
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "id",
+            "datasetId",
+            "title",
+            "type",
+            "columns"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Presentation": {
+      "type": "object",
+      "properties": {
+        "palette": {
+          "type": "string",
+          "enum": [
+            "default",
+            "categorical",
+            "sequential",
+            "diverging"
+          ]
+        },
+        "variant": {
+          "type": "string",
+          "enum": [
+            "default",
+            "gradient",
+            "dotted",
+            "hatched",
+            "dashed",
+            "glow"
+          ]
+        },
+        "legend": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "show",
+            "hide"
+          ]
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 160,
+          "maximum": 800
+        },
+        "showGrid": {
+          "type": "boolean"
+        },
+        "showLabels": {
+          "type": "boolean"
+        },
+        "sort": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "enum": [
+                "category",
+                "value"
+              ]
+            },
+            "direction": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          "required": [
+            "by",
+            "direction"
+          ],
+          "additionalProperties": false
+        },
+        "series": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "color": {
+                "type": "string",
+                "enum": [
+                  "chart-1",
+                  "chart-2",
+                  "chart-3",
+                  "chart-4",
+                  "chart-5",
+                  "chart-6",
+                  "chart-7",
+                  "chart-8",
+                  "chart-9",
+                  "chart-10",
+                  "chart-11",
+                  "chart-12"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "ChartSuggestion": {
+      "type": "object",
+      "properties": {
+        "spec": {
+          "$ref": "#/$defs/ChartSpec"
+        },
+        "score": {
+          "type": "number"
+        },
+        "reasons": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "warnings": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "requiresConfirmation": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "spec",
+        "score",
+        "reasons",
+        "warnings",
+        "requiresConfirmation"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

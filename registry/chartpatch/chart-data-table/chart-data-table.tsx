@@ -1,0 +1,124 @@
+"use client";
+
+import type { TableModel } from "@chartpatch/react";
+import * as React from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+
+export interface ChartDataTableProps {
+  table: TableModel;
+  /** Visible caption; also names the table for assistive technology. */
+  caption: string;
+  pageSize?: number;
+  className?: string;
+}
+
+/**
+ * Exact-value alternative to a chart. Values are pre-formatted by `useChartModel` without
+ * rounding. Pagination is client-side over rows that were already authorized.
+ */
+export function ChartDataTable({ table, caption, pageSize = 50, className }: ChartDataTableProps) {
+  const [page, setPage] = React.useState(0);
+  const pages = Math.max(1, Math.ceil(table.rows.length / pageSize));
+  const current = Math.min(page, pages - 1);
+  const rows = table.rows.slice(current * pageSize, (current + 1) * pageSize);
+
+  return (
+    <div className={cn("flex flex-col gap-2", className)}>
+      <section
+        className="max-h-[420px] overflow-auto rounded-md border"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be keyboard reachable
+        tabIndex={0}
+        aria-label={caption}
+      >
+        <Table className="tabular-nums">
+          <TableCaption className="sr-only">{caption}</TableCaption>
+          <TableHeader className="sticky top-0 bg-card">
+            <TableRow>
+              {table.columns.map((c) => (
+                <TableHead
+                  key={c.id}
+                  scope="col"
+                  className={cn("whitespace-normal", c.align === "right" && "text-right")}
+                >
+                  {c.label}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.length === 0 ? (
+              <TableRow>
+                <TableCell
+                  colSpan={Math.max(1, table.columns.length)}
+                  className="text-center text-muted-foreground"
+                >
+                  No rows
+                </TableCell>
+              </TableRow>
+            ) : (
+              rows.map((row) => (
+                <TableRow key={row.key}>
+                  {row.cells.map((cell, i) => (
+                    <TableCell
+                      key={table.columns[i]?.id ?? i}
+                      className={cn(
+                        "whitespace-normal break-words",
+                        table.columns[i]?.align === "right" && "text-right",
+                      )}
+                    >
+                      {cell.raw === null ? (
+                        <>
+                          <span aria-hidden="true">{cell.text}</span>
+                          <span className="sr-only">No value</span>
+                        </>
+                      ) : (
+                        cell.text
+                      )}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </section>
+      {pages > 1 ? (
+        <nav
+          className="flex items-center justify-end gap-2 text-xs text-muted-foreground"
+          aria-label={`${caption} pages`}
+        >
+          <span aria-live="polite">
+            Rows {current * pageSize + 1}–{Math.min(table.rows.length, (current + 1) * pageSize)} of{" "}
+            {table.rows.length}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setPage(current - 1)}
+            disabled={current === 0}
+          >
+            Previous
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setPage(current + 1)}
+            disabled={current >= pages - 1}
+          >
+            Next
+          </Button>
+        </nav>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,50 @@
+{
+  "$comment": "Example only. Copy outside the repository, fill in real IDs, and point CHARTPATCH_LIVE_CONFIG at it. THOUGHTSPOT_HOST comes from the environment. Never commit real usernames or IDs.",
+  "subjects": {
+    "analyst-all": { "username": "replace-with-thoughtspot-username" },
+    "analyst-east": { "username": "replace-with-thoughtspot-username" }
+  },
+  "resources": [
+    {
+      "key": "overview-revenue-by-region",
+      "resource": { "kind": "saved-answer", "answerId": "replace-with-answer-guid" },
+      "fieldMap": {
+        "columns": [
+          { "column": "Region", "id": "region", "type": "string", "role": "dimension" },
+          { "column": "Total Revenue", "id": "revenue", "type": "number", "role": "measure", "unit": "currency", "currency": "USD", "aggregation": "sum" }
+        ],
+        "grain": "aggregated"
+      },
+      "tenants": ["tenant-a"],
+      "scopes": ["retail:all", "retail:east"],
+      "allowedFilters": [{ "fieldId": "region", "column": "Region", "ops": ["in"], "valueType": "string", "maxValues": 3 }],
+      "expected": { "rows": 3 }
+    },
+    {
+      "key": "overview-monthly-revenue",
+      "resource": { "kind": "liveboard-viz", "liveboardId": "replace-with-liveboard-guid", "visualizationId": "replace-with-visualization-guid" },
+      "fieldMap": {
+        "columns": [
+          { "column": "Month", "id": "month", "type": "date", "role": "dimension", "timeGrain": "month" },
+          { "column": "Total Revenue", "id": "revenue", "type": "number", "role": "measure", "unit": "currency", "currency": "USD", "aggregation": "sum" }
+        ]
+      },
+      "tenants": ["tenant-a"],
+      "scopes": ["retail:all"]
+    }
+  ],
+  "models": {
+    "retail": {
+      "dataSourceIds": ["replace-with-model-guid"],
+      "fieldMap": {
+        "columns": [
+          { "column": "Month", "id": "month", "type": "date", "role": "dimension", "timeGrain": "month" },
+          { "column": "Total Revenue", "id": "revenue", "type": "number", "role": "measure", "unit": "currency", "currency": "USD", "aggregation": "sum" }
+        ]
+      },
+      "tenants": ["tenant-a"],
+      "scopes": ["retail:all"]
+    }
+  },
+  "stopSupported": false
+}

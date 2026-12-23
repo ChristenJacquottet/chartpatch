@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "1",
+  "id": "retail-revenue-by-region-channel",
+  "fields": [
+    {
+      "id": "region",
+      "label": "Region",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "channel",
+      "label": "Channel",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "revenue",
+      "label": "Revenue",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "currency",
+      "currency": "USD",
+      "aggregation": "sum"
+    }
+  ],
+  "rows": [
+    {
+      "region": "East",
+      "channel": "Online",
+      "revenue": 636668
+    },
+    {
+      "region": "East",
+      "channel": "Retail",
+      "revenue": 587341
+    },
+    {
+      "region": "East",
+      "channel": "Partner",
+      "revenue": 433231
+    },
+    {
+      "region": "West",
+      "channel": "Online",
+      "revenue": 504247
+    },
+    {
+      "region": "West",
+      "channel": "Retail",
+      "revenue": 481090
+    },
+    {
+      "region": "West",
+      "channel": "Partner",
+      "revenue": 350290
+    },
+    {
+      "region": "Central",
+      "channel": "Online",
+      "revenue": 524834
+    },
+    {
+      "region": "Central",
+      "channel": "Retail",
+      "revenue": 514080
+    },
+    {
+      "region": "Central",
+      "channel": "Partner",
+      "revenue": 375079
+    }
+  ],
+  "grain": "aggregated",
+  "primaryKey": [
+    "region",
+    "channel"
+  ],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 9,
+    "totalRows": 9
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample revenue by region and channel",
+    "resourceRef": "retail-revenue-by-region-channel",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

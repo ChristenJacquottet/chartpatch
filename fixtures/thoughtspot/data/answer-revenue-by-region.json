@@ -1,0 +1,30 @@
+{
+  "contents": [
+    {
+      "column_names": [
+        "Region",
+        "Total Revenue"
+      ],
+      "data_rows": [
+        [
+          "East",
+          125000
+        ],
+        [
+          "West",
+          98000
+        ],
+        [
+          "Central",
+          112000
+        ]
+      ],
+      "returned_data_row_count": 3,
+      "available_data_row_count": 3,
+      "sampling_ratio": 1,
+      "record_offset": 0,
+      "record_size": 1000
+    }
+  ],
+  "metadata_id": "00000000-0000-4000-8000-000000000001"
+}

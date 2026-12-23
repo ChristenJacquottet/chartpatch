@@ -1,0 +1,52 @@
+{
+  "schemaVersion": "1",
+  "id": "retail-orders-by-channel",
+  "fields": [
+    {
+      "id": "channel",
+      "label": "Channel",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "orders",
+      "label": "Orders",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "count",
+      "aggregation": "sum"
+    }
+  ],
+  "rows": [
+    {
+      "channel": "Online",
+      "orders": 19284
+    },
+    {
+      "channel": "Retail",
+      "orders": 15140
+    },
+    {
+      "channel": "Partner",
+      "orders": 8172
+    }
+  ],
+  "grain": "aggregated",
+  "primaryKey": [
+    "channel"
+  ],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 3,
+    "totalRows": 3
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample orders by channel, last 12 months",
+    "resourceRef": "retail-orders-by-channel",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

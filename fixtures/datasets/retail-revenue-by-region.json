@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "1",
+  "id": "retail-revenue-by-region",
+  "fields": [
+    {
+      "id": "region",
+      "label": "Region",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "revenue",
+      "label": "Revenue",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "currency",
+      "currency": "USD",
+      "aggregation": "sum"
+    }
+  ],
+  "rows": [
+    {
+      "region": "East",
+      "revenue": 1657240
+    },
+    {
+      "region": "West",
+      "revenue": 1335627
+    },
+    {
+      "region": "Central",
+      "revenue": 1413993
+    }
+  ],
+  "grain": "aggregated",
+  "primaryKey": [
+    "region"
+  ],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 3,
+    "totalRows": 3
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample revenue by region, last 12 months",
+    "resourceRef": "retail-revenue-by-region",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

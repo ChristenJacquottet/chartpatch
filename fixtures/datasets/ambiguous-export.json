@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "1",
+  "id": "fixture-ambiguous-export",
+  "fields": [
+    { "id": "c0", "label": "Code", "type": "string", "role": "unknown", "nullable": false },
+    { "id": "c1", "label": "Value", "type": "number", "role": "unknown", "nullable": true },
+    { "id": "c2", "label": "Value", "type": "number", "role": "unknown", "nullable": true }
+  ],
+  "rows": [
+    { "c0": "A-17", "c1": 42, "c2": 0.31 },
+    { "c0": "B-02", "c1": null, "c2": 0.18 },
+    { "c0": "C-44", "c1": 17, "c2": null }
+  ],
+  "grain": "unknown",
+  "completeness": { "status": "unknown", "returnedRows": 3 },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample export without field metadata",
+    "resourceRef": "fixture-ambiguous-export",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

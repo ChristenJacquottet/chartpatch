@@ -1,0 +1,40 @@
+{
+  "name": "@chartpatch/thoughtspot",
+  "version": "0.1.0-preview.1",
+  "private": true,
+  "description": "Experimental Chartpatch ThoughtSpot REST adapter, not published with v0.1: shared types at the root, and a server-only transport, normalization, and Spotter conversation client under /server.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": ["./dist/server/browser-guard.js"],
+  "repository": { "type": "git", "url": "https://github.com/christenjacquottet/chartpatch.git", "directory": "packages/thoughtspot" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "workerd": "./dist/server/index.js",
+      "worker": "./dist/server/index.js",
+      "edge-light": "./dist/server/index.js",
+      "browser": "./dist/server/browser-guard.js",
+      "node": "./dist/server/index.js",
+      "default": "./dist/server/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsc -p tsconfig.build.json && vitest run"
+  },
+  "dependencies": {
+    "@chartpatch/agent": "workspace:0.1.0-preview.1",
+    "@chartpatch/core": "workspace:0.1.0-preview.1",
+    "papaparse": "5.7.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/papaparse": "5.5.2"
+  }
+}

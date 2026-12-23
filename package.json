@@ -1,0 +1,45 @@
+{
+  "name": "chartpatch-monorepo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.12.0",
+    "pnpm": ">=10.28.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @chartpatch/web dev",
+    "build": "turbo run build",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "turbo run typecheck && tsc -p tsconfig.scripts.json",
+    "test": "turbo run test",
+    "eval:recovery": "turbo run build --filter=@chartpatch/ai-sdk && pnpm --filter @chartpatch/ai-sdk exec vitest run test/recovery.eval.test.ts --reporter=verbose",
+    "test:e2e": "pnpm --filter @chartpatch/web test:e2e",
+    "test:consumer": "tsx scripts/smoke-consumer.ts",
+    "test:live": "tsx scripts/test-live.ts",
+    "registry:build": "tsx scripts/build-registry.ts",
+    "registry:validate": "tsx scripts/validate-registry.ts",
+    "changeset": "changeset",
+    "fixtures:generate": "tsx scripts/generate-fixtures.ts",
+    "measure": "tsx scripts/measure-budgets.ts",
+    "og": "tsx scripts/og-images.ts",
+    "check:secrets": "tsx scripts/check-secrets.ts",
+    "release:check": "tsx scripts/release-check.ts && pnpm check:secrets",
+    "release:check:thoughtspot": "tsx scripts/release-check.ts --include-thoughtspot && pnpm check:secrets",
+    "release:manifest": "tsx scripts/release-manifest.ts",
+    "build:site": "node scripts/build-site.mjs",
+    "test:deploy": "node --test scripts/deployment.test.mjs scripts/registry-build.test.mjs scripts/windows-shell.test.mjs && tsx --test scripts/release-scope.test.ts scripts/release-registry.test.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.5",
+    "@changesets/cli": "3.0.3",
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.5",
+    "shadcn": "4.23.0",
+    "tsx": "4.23.15",
+    "turbo": "2.11.10",
+    "typescript": "5.9.3",
+    "vitest": "5.1.0"
+  }
+}

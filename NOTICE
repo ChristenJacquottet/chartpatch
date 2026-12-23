@@ -1,0 +1,34 @@
+Chartpatch
+Copyright (c) 2026 Christen Jacquottet
+Licensed under the MIT License (see LICENSE).
+
+This project builds on the following open-source software. Each is used as an
+installed dependency under its own license, not copied into this repository,
+unless noted.
+
+- Recharts (MIT) - chart rendering in the registry blocks and the optional
+  @chartpatch/react/renderer entry. https://github.com/recharts/recharts
+- shadcn/ui (MIT) - chart primitives and components that the registry blocks
+  import; installed into consumer apps by the shadcn CLI.
+  https://github.com/shadcn-ui/ui
+- Zod (MIT) - runtime schemas in @chartpatch/core and @chartpatch/agent.
+  https://github.com/colinhacks/zod
+- Papa Parse (MIT) - CSV parsing of generated answers in
+  @chartpatch/thoughtspot. https://github.com/mholt/PapaParse
+- assistant-ui (MIT) - conversation runtime used by @chartpatch/assistant-ui
+  (peer dependency). https://github.com/assistant-ui/assistant-ui
+- Vercel AI SDK (Apache-2.0) - peer dependency of @chartpatch/ai-sdk.
+  https://github.com/vercel/ai
+
+Reference app only (not part of any published package or registry block):
+- Geist and Geist Mono fonts (SIL Open Font License 1.1).
+- Next.js image optimization may load libvips (LGPL-3.0-or-later) through
+  sharp as a dynamically linked native binary.
+
+All datasets under fixtures/ are synthetic and generated for this project.
+
+ThoughtSpot, the ThoughtSpot logo, Spotter, and other ThoughtSpot marks are
+trademarks or registered trademarks of ThoughtSpot, Inc. in the United States
+and other countries. Chartpatch is not affiliated with or endorsed by
+ThoughtSpot, Inc. Chartpatch contains no code from ThoughtSpot SDKs or the
+ThoughtSpot OpenAPI specification repository.

@@ -1,0 +1,33 @@
+{
+  "contents": [
+    {
+      "column_names": [
+        "Fiscal Month(Order Date)",
+        "Total Revenue"
+      ],
+      "data_rows": [
+        [
+          {
+            "v": {
+              "s": 1761955200,
+              "e": 1764547199
+            }
+          },
+          41000
+        ],
+        [
+          {
+            "v": {
+              "s": 1764547200,
+              "e": 1767225599
+            }
+          },
+          43500
+        ]
+      ],
+      "returned_data_row_count": 2,
+      "available_data_row_count": 2,
+      "sampling_ratio": 1
+    }
+  ]
+}

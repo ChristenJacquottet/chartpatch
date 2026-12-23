@@ -1,0 +1,89 @@
+{
+  "schemaVersion": "1",
+  "id": "retail-monthly-orders",
+  "fields": [
+    {
+      "id": "month",
+      "label": "Month",
+      "type": "date",
+      "role": "dimension",
+      "nullable": false,
+      "timeGrain": "month"
+    },
+    {
+      "id": "orders",
+      "label": "Orders",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "count",
+      "aggregation": "sum"
+    }
+  ],
+  "rows": [
+    {
+      "month": "2025-11-01",
+      "orders": 3475
+    },
+    {
+      "month": "2025-12-01",
+      "orders": 3664
+    },
+    {
+      "month": "2026-01-01",
+      "orders": 3892
+    },
+    {
+      "month": "2026-02-01",
+      "orders": 3821
+    },
+    {
+      "month": "2026-03-01",
+      "orders": 3674
+    },
+    {
+      "month": "2026-04-01",
+      "orders": 3484
+    },
+    {
+      "month": "2026-05-01",
+      "orders": 3363
+    },
+    {
+      "month": "2026-06-01",
+      "orders": 3249
+    },
+    {
+      "month": "2026-07-01",
+      "orders": 3238
+    },
+    {
+      "month": "2026-08-01",
+      "orders": 3289
+    },
+    {
+      "month": "2026-09-01",
+      "orders": 3522
+    },
+    {
+      "month": "2026-10-01",
+      "orders": 3925
+    }
+  ],
+  "grain": "aggregated",
+  "primaryKey": [
+    "month"
+  ],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 12,
+    "totalRows": 12
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample monthly order volume",
+    "resourceRef": "retail-monthly-orders",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

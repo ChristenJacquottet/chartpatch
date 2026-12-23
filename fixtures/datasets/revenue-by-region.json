@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "1",
+  "id": "fixture-revenue-by-region",
+  "fields": [
+    {
+      "id": "region",
+      "label": "Region",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "revenue",
+      "label": "Revenue",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "currency",
+      "currency": "USD",
+      "aggregation": "sum"
+    }
+  ],
+  "rows": [
+    {
+      "region": "East",
+      "revenue": 125000
+    },
+    {
+      "region": "West",
+      "revenue": 98000
+    },
+    {
+      "region": "Central",
+      "revenue": 112000
+    }
+  ],
+  "grain": "aggregated",
+  "primaryKey": [
+    "region"
+  ],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 3,
+    "totalRows": 3
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample regional revenue",
+    "resourceRef": "fixture-revenue-by-region",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

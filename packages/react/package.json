@@ -1,0 +1,80 @@
+{
+  "name": "@chartpatch/react",
+  "version": "0.1.0-preview.1",
+  "description": "Chartpatch React layer: useChartModel maps a validated dataset and ChartSpec to series data, ChartConfig colors, formatters, accessible text, and table rows.",
+  "license": "MIT",
+  "author": "Christen Jacquottet",
+  "homepage": "https://chartpatch.vercel.app/docs",
+  "bugs": "https://github.com/ChristenJacquottet/chartpatch/issues",
+  "keywords": ["chartpatch", "react", "charts", "recharts", "shadcn", "data-visualization"],
+  "publishConfig": { "access": "public" },
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChristenJacquottet/chartpatch.git",
+    "directory": "packages/react"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./renderer": {
+      "types": "./dist/renderer/index.d.ts",
+      "import": "./dist/renderer/index.js"
+    },
+    "./bar": {
+      "types": "./dist/renderer/bar.d.ts",
+      "import": "./dist/renderer/bar.js"
+    },
+    "./line": {
+      "types": "./dist/renderer/line.d.ts",
+      "import": "./dist/renderer/line.js"
+    },
+    "./donut": {
+      "types": "./dist/renderer/donut.d.ts",
+      "import": "./dist/renderer/donut.js"
+    },
+    "./scatter": {
+      "types": "./dist/renderer/scatter.d.ts",
+      "import": "./dist/renderer/scatter.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@chartpatch/core": "workspace:0.1.0-preview.1"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "recharts": "^3.8.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "6.9.1",
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "jsdom": "30.1.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-is": "19.3.1",
+    "recharts": "3.8.0"
+  },
+  "peerDependenciesMeta": {
+    "recharts": {
+      "optional": true
+    }
+  }
+}

@@ -1,0 +1,28 @@
+name: Bug report
+description: Something renders or behaves incorrectly.
+labels: [bug]
+body:
+  - type: input
+    id: item
+    attributes:
+      label: Block or package
+      placeholder: "@chartpatch/bar-basic, @chartpatch/core 0.1.0-preview.1, …"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: A dataset and chart spec, or a link to a repository. Use synthetic data only; never paste customer data or credentials.
+      render: json
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options: [Fixture, ThoughtSpot live, Other data source]

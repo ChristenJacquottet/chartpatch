@@ -1,0 +1,4 @@
+{
+  "error_code": "CONVERSATION_NOT_FOUND",
+  "message": "The specified conversation session does not exist or has expired."
+}

@@ -1,0 +1,90 @@
+{
+  "schemaVersion": "1",
+  "id": "retail-monthly-revenue",
+  "fields": [
+    {
+      "id": "month",
+      "label": "Month",
+      "type": "date",
+      "role": "dimension",
+      "nullable": false,
+      "timeGrain": "month"
+    },
+    {
+      "id": "revenue",
+      "label": "Revenue",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "currency",
+      "currency": "USD",
+      "aggregation": "sum"
+    }
+  ],
+  "rows": [
+    {
+      "month": "2025-11-01",
+      "revenue": 359707
+    },
+    {
+      "month": "2025-12-01",
+      "revenue": 379401
+    },
+    {
+      "month": "2026-01-01",
+      "revenue": 401283
+    },
+    {
+      "month": "2026-02-01",
+      "revenue": 388463
+    },
+    {
+      "month": "2026-03-01",
+      "revenue": 382436
+    },
+    {
+      "month": "2026-04-01",
+      "revenue": 362055
+    },
+    {
+      "month": "2026-05-01",
+      "revenue": 351110
+    },
+    {
+      "month": "2026-06-01",
+      "revenue": 341671
+    },
+    {
+      "month": "2026-07-01",
+      "revenue": 330937
+    },
+    {
+      "month": "2026-08-01",
+      "revenue": 335256
+    },
+    {
+      "month": "2026-09-01",
+      "revenue": 368329
+    },
+    {
+      "month": "2026-10-01",
+      "revenue": 406212
+    }
+  ],
+  "grain": "aggregated",
+  "primaryKey": [
+    "month"
+  ],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 12,
+    "totalRows": 12
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample monthly revenue",
+    "resourceRef": "retail-monthly-revenue",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

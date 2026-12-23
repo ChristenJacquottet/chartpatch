@@ -1,0 +1,23 @@
+{
+  "contents": [
+    {
+      "column_names": [
+        "Region",
+        "Total Revenue"
+      ],
+      "data_rows": [
+        [
+          "East",
+          125000
+        ],
+        [
+          "West",
+          98000
+        ]
+      ],
+      "returned_data_row_count": 2,
+      "available_data_row_count": 40,
+      "sampling_ratio": 0.05
+    }
+  ]
+}

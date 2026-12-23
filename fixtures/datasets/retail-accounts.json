@@ -1,0 +1,291 @@
+{
+  "schemaVersion": "1",
+  "id": "retail-accounts",
+  "fields": [
+    {
+      "id": "account",
+      "label": "Account",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "account_size",
+      "label": "Account size",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "currency",
+      "currency": "USD",
+      "aggregation": "none"
+    },
+    {
+      "id": "avg_order_value",
+      "label": "Average order value",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "currency",
+      "currency": "USD",
+      "aggregation": "avg"
+    }
+  ],
+  "rows": [
+    {
+      "account": "ACC-1001",
+      "account_size": 271839,
+      "avg_order_value": 197
+    },
+    {
+      "account": "ACC-1002",
+      "account_size": 462454,
+      "avg_order_value": 304
+    },
+    {
+      "account": "ACC-1003",
+      "account_size": 289872,
+      "avg_order_value": 222
+    },
+    {
+      "account": "ACC-1004",
+      "account_size": 70926,
+      "avg_order_value": 99
+    },
+    {
+      "account": "ACC-1005",
+      "account_size": 300725,
+      "avg_order_value": 225
+    },
+    {
+      "account": "ACC-1006",
+      "account_size": 25210,
+      "avg_order_value": 76
+    },
+    {
+      "account": "ACC-1007",
+      "account_size": 315840,
+      "avg_order_value": 254
+    },
+    {
+      "account": "ACC-1008",
+      "account_size": 34696,
+      "avg_order_value": 76
+    },
+    {
+      "account": "ACC-1009",
+      "account_size": 386453,
+      "avg_order_value": 311
+    },
+    {
+      "account": "ACC-1010",
+      "account_size": 310906,
+      "avg_order_value": 174
+    },
+    {
+      "account": "ACC-1011",
+      "account_size": 304020,
+      "avg_order_value": 231
+    },
+    {
+      "account": "ACC-1012",
+      "account_size": 408018,
+      "avg_order_value": 256
+    },
+    {
+      "account": "ACC-1013",
+      "account_size": 20850,
+      "avg_order_value": 72
+    },
+    {
+      "account": "ACC-1014",
+      "account_size": 340470,
+      "avg_order_value": 290
+    },
+    {
+      "account": "ACC-1015",
+      "account_size": 434540,
+      "avg_order_value": 226
+    },
+    {
+      "account": "ACC-1016",
+      "account_size": 192227,
+      "avg_order_value": 179
+    },
+    {
+      "account": "ACC-1017",
+      "account_size": 123847,
+      "avg_order_value": 141
+    },
+    {
+      "account": "ACC-1018",
+      "account_size": 404637,
+      "avg_order_value": 214
+    },
+    {
+      "account": "ACC-1019",
+      "account_size": 140053,
+      "avg_order_value": 119
+    },
+    {
+      "account": "ACC-1020",
+      "account_size": 304054,
+      "avg_order_value": 201
+    },
+    {
+      "account": "ACC-1021",
+      "account_size": 24343,
+      "avg_order_value": 70
+    },
+    {
+      "account": "ACC-1022",
+      "account_size": 30631,
+      "avg_order_value": 80
+    },
+    {
+      "account": "ACC-1023",
+      "account_size": 92034,
+      "avg_order_value": 94
+    },
+    {
+      "account": "ACC-1024",
+      "account_size": 112614,
+      "avg_order_value": 115
+    },
+    {
+      "account": "ACC-1025",
+      "account_size": 21133,
+      "avg_order_value": 68
+    },
+    {
+      "account": "ACC-1026",
+      "account_size": 105483,
+      "avg_order_value": 105
+    },
+    {
+      "account": "ACC-1027",
+      "account_size": 51981,
+      "avg_order_value": 89
+    },
+    {
+      "account": "ACC-1028",
+      "account_size": 372387,
+      "avg_order_value": 217
+    },
+    {
+      "account": "ACC-1029",
+      "account_size": 304483,
+      "avg_order_value": 206
+    },
+    {
+      "account": "ACC-1030",
+      "account_size": 285356,
+      "avg_order_value": 216
+    },
+    {
+      "account": "ACC-1031",
+      "account_size": 118139,
+      "avg_order_value": 110
+    },
+    {
+      "account": "ACC-1032",
+      "account_size": 27275,
+      "avg_order_value": 72
+    },
+    {
+      "account": "ACC-1033",
+      "account_size": 48741,
+      "avg_order_value": 86
+    },
+    {
+      "account": "ACC-1034",
+      "account_size": 20344,
+      "avg_order_value": 70
+    },
+    {
+      "account": "ACC-1035",
+      "account_size": 366388,
+      "avg_order_value": 269
+    },
+    {
+      "account": "ACC-1036",
+      "account_size": 230914,
+      "avg_order_value": 185
+    },
+    {
+      "account": "ACC-1037",
+      "account_size": 316040,
+      "avg_order_value": 203
+    },
+    {
+      "account": "ACC-1038",
+      "account_size": 45495,
+      "avg_order_value": 89
+    },
+    {
+      "account": "ACC-1039",
+      "account_size": 325305,
+      "avg_order_value": 244
+    },
+    {
+      "account": "ACC-1040",
+      "account_size": 47514,
+      "avg_order_value": 88
+    },
+    {
+      "account": "ACC-1041",
+      "account_size": 42556,
+      "avg_order_value": 77
+    },
+    {
+      "account": "ACC-1042",
+      "account_size": 115597,
+      "avg_order_value": 134
+    },
+    {
+      "account": "ACC-1043",
+      "account_size": 27061,
+      "avg_order_value": 71
+    },
+    {
+      "account": "ACC-1044",
+      "account_size": 267413,
+      "avg_order_value": 197
+    },
+    {
+      "account": "ACC-1045",
+      "account_size": 50468,
+      "avg_order_value": 87
+    },
+    {
+      "account": "ACC-1046",
+      "account_size": 387483,
+      "avg_order_value": 269
+    },
+    {
+      "account": "ACC-1047",
+      "account_size": 494286,
+      "avg_order_value": 287
+    },
+    {
+      "account": "ACC-1048",
+      "account_size": 372079,
+      "avg_order_value": 200
+    }
+  ],
+  "grain": "raw",
+  "primaryKey": [
+    "account"
+  ],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 48,
+    "totalRows": 48
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample accounts: size versus average order value",
+    "resourceRef": "retail-accounts",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

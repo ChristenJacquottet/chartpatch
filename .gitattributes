@@ -1,0 +1,14 @@
+# Check out LF on every platform. Biome, the generated-schema comparison, and the byte-for-byte
+# release manifest all assume LF; a Windows clone with core.autocrlf=true otherwise fails them.
+* text=auto eol=lf
+
+# Fixtures are data and stay byte-exact: two of them carry CRLF on purpose (an SSE stream and a
+# CSV export), and normalizing those would change what the parsers are tested against.
+fixtures/** -text
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff2 binary

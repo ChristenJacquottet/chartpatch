@@ -1,0 +1,89 @@
+{
+  "schemaVersion": "1",
+  "id": "retail-active-customers",
+  "fields": [
+    {
+      "id": "month",
+      "label": "Month",
+      "type": "date",
+      "role": "dimension",
+      "nullable": false,
+      "timeGrain": "month"
+    },
+    {
+      "id": "active_customers",
+      "label": "Active customers",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "count",
+      "aggregation": "count"
+    }
+  ],
+  "rows": [
+    {
+      "month": "2025-11-01",
+      "active_customers": 2120
+    },
+    {
+      "month": "2025-12-01",
+      "active_customers": 2181
+    },
+    {
+      "month": "2026-01-01",
+      "active_customers": 2270
+    },
+    {
+      "month": "2026-02-01",
+      "active_customers": 2247
+    },
+    {
+      "month": "2026-03-01",
+      "active_customers": 2300
+    },
+    {
+      "month": "2026-04-01",
+      "active_customers": 2398
+    },
+    {
+      "month": "2026-05-01",
+      "active_customers": 2410
+    },
+    {
+      "month": "2026-06-01",
+      "active_customers": 2369
+    },
+    {
+      "month": "2026-07-01",
+      "active_customers": 2426
+    },
+    {
+      "month": "2026-08-01",
+      "active_customers": 2504
+    },
+    {
+      "month": "2026-09-01",
+      "active_customers": 2535
+    },
+    {
+      "month": "2026-10-01",
+      "active_customers": 2544
+    }
+  ],
+  "grain": "aggregated",
+  "primaryKey": [
+    "month"
+  ],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 12,
+    "totalRows": 12
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample monthly active customers",
+    "resourceRef": "retail-active-customers",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

@@ -1,0 +1,40 @@
+{
+  "name": "@chartpatch/ai-sdk",
+  "version": "0.1.0-preview.1",
+  "description": "Chartpatch chart tool for the Vercel AI SDK: resolves an application dataset server-side and returns a validated ChartToolResult.",
+  "license": "MIT",
+  "author": "Christen Jacquottet",
+  "homepage": "https://chartpatch.vercel.app/docs",
+  "bugs": "https://github.com/ChristenJacquottet/chartpatch/issues",
+  "keywords": ["chartpatch", "ai", "ai-sdk", "vercel-ai-sdk", "llm", "tool-calling", "charts", "generative-ui"],
+  "publishConfig": { "access": "public" },
+  "type": "module",
+  "sideEffects": false,
+  "repository": { "type": "git", "url": "git+https://github.com/ChristenJacquottet/chartpatch.git", "directory": "packages/ai-sdk" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@chartpatch/agent": "workspace:0.1.0-preview.1",
+    "@chartpatch/core": "workspace:0.1.0-preview.1"
+  },
+  "peerDependencies": {
+    "ai": "^7.0.0"
+  },
+  "peerDependenciesMeta": {
+    "ai": { "optional": true }
+  },
+  "devDependencies": {
+    "ai": "7.0.162",
+    "zod": "4.6.7"
+  }
+}

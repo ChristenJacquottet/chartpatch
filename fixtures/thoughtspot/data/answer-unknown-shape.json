@@ -1,0 +1,14 @@
+{
+  "data": {
+    "columns": [
+      {
+        "name": "Region"
+      }
+    ],
+    "rows": [
+      {
+        "Region": "East"
+      }
+    ]
+  }
+}
