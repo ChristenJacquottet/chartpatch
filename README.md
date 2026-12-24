@@ -42,7 +42,7 @@ It can fix the spec, or omit it and let the tool suggest charts that fit. A mode
 
 ## Install
 
-> **The `@chartpatch/*` packages are not on npm yet.** Until they are, the commands below download the block and then fail on its dependencies. To see a full install today, clone this repository and run `pnpm test:consumer`, which installs from locally packed packages.
+The `@chartpatch/*` packages (`0.1.0-preview.1`) are live on npm (`@chartpatch/core`, `@chartpatch/agent`, `@chartpatch/ai-sdk`, `@chartpatch/react`, `@chartpatch/assistant-ui`).
 
 In any shadcn/ui project:
 
@@ -135,7 +135,7 @@ These are summaries of each project's public docs, not benchmarks; check them fo
 - A table alternative on every chart, keyboard legends, and axe-clean pages in light and dark. Gate evidence is in [docs/implementation-status.md](docs/implementation-status.md).
 - Recharts is the only renderer. There is no waterfall, heatmap, funnel, treemap, box plot, or Sankey yet.
 - Copied blocks never update themselves; upgrades follow the release notes.
-- The npm packages are unpublished (see [Install](#install)), and the ThoughtSpot adapter is experimental and outside v0.1.
+- The ThoughtSpot adapter is experimental and outside v0.1.
 
 ## Tests
 
