@@ -113,16 +113,21 @@ export function analyzeImports(item: RegistryItemSource): Analysis {
   };
 }
 
-function themeVars(): { light: Record<string, string>; dark: Record<string, string> } {
-  const css = readFileSync(path.join(root, "apps/web/app/globals.css"), "utf8");
+/** A theme's colors, read from the site's own stylesheet so the two never differ. */
+function themeVars(tokens: NonNullable<RegistryItemSource["tokens"]>) {
+  const { from, light, dark, only = /./, also = {} } = tokens;
+  const css = readFileSync(path.join(root, from), "utf8");
   const block = (selector: string) => {
-    const start = css.indexOf(`${selector} {`);
+    const start = css.indexOf(`\n${selector} {`);
+    if (start < 0) throw new Error(`${from} has no rule "${selector}".`);
     const body = css.slice(start, css.indexOf("}", start));
     return Object.fromEntries(
-      [...body.matchAll(/--(chart-\d+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]),
+      [...body.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)]
+        .map((m) => [m[1]!, m[2]!.trim()] as const)
+        .filter(([name]) => only.test(name)),
     );
   };
-  return { light: block(":root"), dark: block(".dark") };
+  return { light: { ...block(light), ...also }, dark: { ...block(dark), ...also } };
 }
 
 function toItem(item: RegistryItemSource, depRef: (name: string) => string) {
@@ -149,7 +154,7 @@ function toItem(item: RegistryItemSource, depRef: (name: string) => string) {
           })),
         }
       : {}),
-    ...(item.type === "registry:theme" ? { cssVars: themeVars() } : {}),
+    ...(item.tokens ? { cssVars: themeVars(item.tokens) } : {}),
     meta: { version: VERSION, ...(item.meta ?? {}) },
   };
 }

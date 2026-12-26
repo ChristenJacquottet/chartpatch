@@ -7,8 +7,6 @@ description: Install a Chartpatch block and render your first chart from a valid
 
 Chartpatch is a registry of React chart blocks. Each block is a file you copy into your project and own. It renders a **ChartDataset** (validated rows and metadata) and a **ChartSpec** (which fields go where, and how the chart looks).
 
-> **Pre-publish preview.** The CLI fetches the registry JSON, then the package install fails because the v0.1 `@chartpatch/*` packages are still unpublished on npm. Run `pnpm test:consumer` in the repository to try the full install with locally packed packages.
-
 ## Prerequisites
 
 - A React project set up with shadcn/ui (`components.json` exists). New project: `pnpm dlx shadcn@4.23.0 init -t next` or `-t vite`.
@@ -24,7 +22,7 @@ npx shadcn@4.23.0 add https://chartpatch.vercel.app/r/bar-basic.json
 
 `pnpm dlx shadcn@4.23.0 add …` works the same way. `4.23.0` is the CLI version the install tests run against.
 
-After v0.1 ships on npm, this command installs `@chartpatch/core`, `@chartpatch/react`, and `recharts`. It copies `components/chartpatch/bar-basic/bar-basic.tsx` along with its Chartpatch primitives and shadcn/ui components.
+This command installs `@chartpatch/core`, `@chartpatch/react`, and `recharts`. It also copies `components/chartpatch/bar-basic/bar-basic.tsx` along with its Chartpatch primitives and shadcn/ui components.
 
 ## 2. Optional: register the `@chartpatch` namespace
 

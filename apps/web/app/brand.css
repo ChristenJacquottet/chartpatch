@@ -1,0 +1,192 @@
+/*
+ * The Chartpatch brand layer (docs/brand.md). It restyles this site only.
+ *
+ * globals.css keeps the neutral shadcn tokens: `chartpatch-theme` is built from them, and any
+ * page containing [data-neutral] (the block previews) renders with them, so previews show what
+ * a stock shadcn project gets. The shadcn tokens in this file ship as `chartpatch-lilac`.
+ */
+
+/* The poster colors. The header and footer use them on every page, previews included. */
+html {
+  /* Visual baselines of /preview/* depend on where the card sits, so on this height too. */
+  --header: 61px;
+  font-family: var(--font-instrument);
+  --ground: #dcd3ff;
+  --on-ground: #241a4a;
+  --patch: #c9f26b;
+  --on-patch: #241a4a;
+  --pop: #ffbad4;
+  --on-pop: #241a4a;
+  --paper: #ffffff;
+  --on-paper: #241a4a;
+  --slab: #241a4a;
+  --on-slab: #ffffff;
+  --on-slab-soft: #cdc5ea;
+  --stamp: #b92f74;
+  --edge: #241a4a;
+  --wall: #ffffff;
+  --wall-mark: #6b6288;
+
+  /* Patch, the mascot. */
+  --mascot: #241a4a;
+  --mascot-line: #241a4a;
+  --mascot-mouth: #ffffff;
+}
+
+/* The same colors in shadcn's vocabulary, for docs, demos, and blocks. */
+html:not(:has([data-neutral])) {
+  --radius: 0.8rem;
+  --background: #fcfbff;
+  --foreground: #241a4a;
+  --card: #ffffff;
+  --card-foreground: #241a4a;
+  --popover: #ffffff;
+  --popover-foreground: #241a4a;
+  --primary: #241a4a;
+  --primary-foreground: #c9f26b;
+  --secondary: #e6deff;
+  --secondary-foreground: #241a4a;
+  --muted: #f3efff;
+  --muted-foreground: #5d5484;
+  --accent: #ebe5ff;
+  --accent-foreground: #241a4a;
+  --destructive: #b01745;
+  --border: #ddd5f5;
+  --input: #cfc5ee;
+  --ring: #6a4df5;
+  --chart-1: #5b3df0;
+  --chart-2: #d9488f;
+  --chart-3: #5b9a10;
+  --chart-4: #2b8fd6;
+  --chart-5: #a8560a;
+  --chart-6: #3c25b0;
+  --chart-7: #7a62ee;
+  --chart-8: #8f7bf0;
+  --chart-9: #6d5f9e;
+  --chart-10: #0f8a94;
+  --chart-11: #8a3fc0;
+  --chart-12: #6f6788;
+}
+
+html.dark,
+html .dark {
+  --ground: #1a113d;
+  --on-ground: #f1ecff;
+  --pop: #5a2350;
+  --on-pop: #ffe3ee;
+  --paper: #2a1f5e;
+  --on-paper: #f1ecff;
+  --slab: #0d0820;
+  --on-slab: #f1ecff;
+  --on-slab-soft: #b5abdb;
+  --stamp: #ff8fbe;
+  --edge: #a996ff;
+  --wall: #cfc3ff;
+  --wall-mark: #4a4170;
+
+  --mascot: #7d63f2;
+  --mascot-line: #1a1238;
+  --mascot-mouth: #1a1238;
+}
+
+html.dark:not(:has([data-neutral])),
+html:not(:has([data-neutral])) .dark {
+  --background: #140e2c;
+  --foreground: #f1ecff;
+  --card: #261c58;
+  --card-foreground: #f1ecff;
+  --popover: #2b2062;
+  --popover-foreground: #f1ecff;
+  --primary: #c9f26b;
+  --primary-foreground: #1a1238;
+  --secondary: #3e317e;
+  --secondary-foreground: #f1ecff;
+  --muted: #2f2468;
+  --muted-foreground: #b5abdb;
+  --accent: #372a72;
+  --accent-foreground: #f1ecff;
+  --destructive: #ff8a9f;
+  --border: #42357f;
+  --input: #54459a;
+  --ring: #c9f26b;
+  --chart-1: #b9e45a;
+  --chart-2: #ff7fb8;
+  --chart-3: #8f80ff;
+  --chart-4: #f2b84b;
+  --chart-5: #5cc4e8;
+  --chart-6: #8fb43c;
+  --chart-7: #a8d24c;
+  --chart-8: #d3f089;
+  --chart-9: #e6f7ba;
+  --chart-10: #4fd0c0;
+  --chart-11: #c79bff;
+  --chart-12: #a79fce;
+}
+
+/* A nested .dark region (the dark cards on the light home page) needs its own text color. */
+html:not(:has([data-neutral])) .dark {
+  color: var(--foreground);
+}
+
+/* The reversed logo, for ink surfaces: a lime face with an ink patch. */
+.brand-reversed {
+  --mascot: #c9f26b;
+  --mascot-line: #c9f26b;
+  --patch: #241a4a;
+}
+
+/* On dark surfaces solid icons turn lilac, so the lime piece still stands out. */
+.dark .brand-icon {
+  color: #a996ff;
+}
+/* Except on a pressed lime button, where the accent turns dark instead. */
+.dark [aria-pressed="true"] > .brand-icon {
+  --patch: #6a4df5;
+  color: inherit;
+}
+
+@theme inline {
+  --font-display: var(--font-dela);
+  --color-ground: var(--ground);
+  --color-on-ground: var(--on-ground);
+  --color-patch: var(--patch);
+  --color-on-patch: var(--on-patch);
+  --color-pop: var(--pop);
+  --color-on-pop: var(--on-pop);
+  --color-slab: var(--slab);
+  --color-on-slab: var(--on-slab);
+  --color-on-slab-soft: var(--on-slab-soft);
+}
+
+.font-display,
+html:not(:has([data-neutral])) .prose-chartpatch h2 {
+  font-family: var(--font-dela);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+}
+
+/* Patch before its entrance (components/brand/live.tsx). With motion or scripts off, show it at rest. */
+[data-still] {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce), (scripting: none) {
+  [data-waiting] {
+    display: none;
+  }
+  [data-waiting] ~ [data-still] {
+    display: inline;
+  }
+}
+
+/* One piece of every icon is lime. That is the piece that moves. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .brand-icon [data-lime] {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    transition: transform 0.38s cubic-bezier(0.3, 2.1, 0.5, 1);
+  }
+  :is(a, button):hover > .brand-icon [data-lime] {
+    transform: translateY(-7%) scale(1.13);
+  }
+}

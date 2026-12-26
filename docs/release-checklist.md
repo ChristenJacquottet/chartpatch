@@ -4,7 +4,7 @@ Release order (SPEC.md §21.4): choose versions → build, test, and pack → pu
 
 Publishing and deploying need owner-controlled access. An implementing agent prepares everything up to "publish" and reports what is missing.
 
-**Scope ([decision 0006](decisions/0006-v0.1-without-the-thoughtspot-adapter.md)).** v0.1 is `@chartpatch/core`, `@chartpatch/react`, `@chartpatch/agent`, `@chartpatch/ai-sdk`, `@chartpatch/assistant-ui`, and the 20 registry items. `@chartpatch/thoughtspot` is a private, experimental v0.2 adapter. Its live gates and legal prerequisites are in "v0.2: the ThoughtSpot adapter" below and do not block v0.1.
+**Scope ([decision 0006](decisions/0006-v0.1-without-the-thoughtspot-adapter.md)).** v0.1 is `@chartpatch/core`, `@chartpatch/react`, `@chartpatch/agent`, `@chartpatch/ai-sdk`, `@chartpatch/assistant-ui`, and the 21 registry items. `@chartpatch/thoughtspot` is a private, experimental v0.2 adapter. Its live gates and legal prerequisites are in "v0.2: the ThoughtSpot adapter" below and do not block v0.1.
 
 ## Before tagging
 
@@ -13,7 +13,7 @@ Publishing and deploying need owner-controlled access. An implementing agent pre
 - [ ] `pnpm --filter @chartpatch/web test:e2e` and `test:visual` pass; any baseline changes were reviewed as images.
 - [ ] `pnpm test:consumer --mode namespace` and `--mode url` pass from packed artifacts (Next.js and Vite).
 - [ ] `pnpm measure` budgets pass; `docs/performance.md` updated with the run.
-- [ ] Scope, license, notice, EULA, secret, and trademark-wording scans pass (`pnpm release:check`; positive controls are documented in `docs/implementation-status.md`). It reports five packages and 20 registry items, with `@chartpatch/thoughtspot` private and outside the release.
+- [ ] Scope, license, notice, EULA, secret, and trademark-wording scans pass (`pnpm release:check`; positive controls are documented in `docs/implementation-status.md`). It reports five packages and 21 registry items, with `@chartpatch/thoughtspot` private and outside the release.
 - [ ] The production build was checked for one origin: `CHARTPATCH_REGISTRY_ORIGIN=<production origin> pnpm release:check` after a production `pnpm build:site` (docs/deployment.md).
 - [ ] `docs/compatibility.md` lists the exact tested versions.
 - [ ] The release notes list A05–A09 as **blocked** and the ThoughtSpot adapter as experimental and unpublished.
@@ -22,7 +22,8 @@ Publishing and deploying need owner-controlled access. An implementing agent pre
 
 ## Owner gates (publication)
 
-- [ ] npm organization `@chartpatch` claimed and a release token configured as a CI secret.
+- [x] npm organization `@chartpatch` claimed; the five packages were published at `0.1.0-preview.1` on 2026-12-24.
+- [ ] A release token configured as a CI secret, for later releases.
 - [ ] Registry origin and docs domain confirmed. The Vercel production build resolves it from `VERCEL_PROJECT_PRODUCTION_URL`; set `CHARTPATCH_REGISTRY_ORIGIN` and `CHARTPATCH_SITE_URL` only to override it.
 
 ## v0.2: the ThoughtSpot adapter

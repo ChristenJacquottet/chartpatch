@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+/* The site brand. It overrides the neutral tokens below everywhere but the block previews. */
+@import "./brand.css";
 
 /* Registry blocks are canonical source outside the app; scan them for classes. */
 @source "../../../registry";

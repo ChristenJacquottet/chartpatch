@@ -35,7 +35,7 @@ Browsers: Chromium 153 (Playwright) only so far. Firefox, Safari, and mobile smo
 | Vite + React (`radix-nova`)        | `shadcn@4.23.0 init -t vite` | `@chartpatch` namespace    | See status                                             |
 | Next.js                            | as above                     | pinned GitHub registry ref | See status                                             |
 
-The namespace and URL runs install all 20 items; the GitHub-ref run installs `bar-basic` and its dependencies.
+The namespace and URL runs install every item; the GitHub-ref run installs `bar-basic` and its dependencies.
 
 ## ThoughtSpot
 
@@ -68,7 +68,7 @@ The two ThoughtSpot rows gate the experimental v0.2 adapter. Once the owner has 
 
 | Item                                                                                              | Status                                                                                                  |
 | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| npm organization `@chartpatch`                                                                    | Not claimed. On 2026-11-04 `@chartpatch/*` names returned 404 (unpublished); that is not a reservation. |
+| npm organization `@chartpatch`                                                                    | Claimed. The five v0.1 packages are on npm at `0.1.0-preview.1` since 2026-12-24.                       |
 | Package naming with the ThoughtSpot mark (`@chartpatch/thoughtspot`, `examples/next-thoughtspot`) | Undecided (SPEC.md §6.1). Workspace names kept.                                                         |
 | Written ThoughtSpot clarification that an independent MIT REST client is acceptable               | Not obtained (SPEC.md §13.1). Release gate.                                                             |
 | Registry origin / docs domain | `https://chartpatch.vercel.app` (Vercel production). A production `pnpm build:site` resolves it from `VERCEL_PROJECT_PRODUCTION_URL`; `CHARTPATCH_REGISTRY_ORIGIN` overrides it, and local builds default to `http://localhost:3000`. |

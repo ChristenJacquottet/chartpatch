@@ -19,6 +19,8 @@ export interface ChartDataTableProps {
   /** Visible caption; also names the table for assistive technology. */
   caption: string;
   pageSize?: number;
+  /** Fill exactly this many CSS px and scroll the rows inside. Without it, the table grows to 420 px. */
+  height?: number | undefined;
   className?: string;
 }
 
@@ -26,23 +28,37 @@ export interface ChartDataTableProps {
  * Exact-value alternative to a chart. Values are pre-formatted by `useChartModel` without
  * rounding. Pagination is client-side over rows that were already authorized.
  */
-export function ChartDataTable({ table, caption, pageSize = 50, className }: ChartDataTableProps) {
+export function ChartDataTable({
+  table,
+  caption,
+  pageSize = 50,
+  height,
+  className,
+}: ChartDataTableProps) {
   const [page, setPage] = React.useState(0);
   const pages = Math.max(1, Math.ceil(table.rows.length / pageSize));
   const current = Math.min(page, pages - 1);
   const rows = table.rows.slice(current * pageSize, (current + 1) * pageSize);
 
   return (
-    <div className={cn("flex flex-col gap-2", className)}>
+    <div className={cn("flex flex-col gap-2", className)} style={{ height }}>
       <section
-        className="max-h-[420px] overflow-auto rounded-md border"
+        className={cn(
+          "overflow-auto rounded-md border",
+          // This section scrolls, not the primitive's own wrapper, or the header could not stick.
+          "[&>[data-slot=table-container]]:overflow-visible",
+          height === undefined ? "max-h-[420px]" : "min-h-0 flex-1",
+          // A KPI card is short: tighten the rows so one of them always fits.
+          height !== undefined && height < 120 && "[&_td]:py-1 [&_th]:h-8",
+        )}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be keyboard reachable
         tabIndex={0}
         aria-label={caption}
       >
         <Table className="tabular-nums">
           <TableCaption className="sr-only">{caption}</TableCaption>
-          <TableHeader className="sticky top-0 bg-card">
+          {/* A pinned header leaves its row's border behind, so it draws the line itself. */}
+          <TableHeader className="sticky top-0 z-10 bg-card after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border [&_tr]:border-transparent">
             <TableRow>
               {table.columns.map((c) => (
                 <TableHead

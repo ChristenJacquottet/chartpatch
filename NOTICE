@@ -22,8 +22,18 @@ unless noted.
 
 Reference app only (not part of any published package or registry block):
 - Geist and Geist Mono fonts (SIL Open Font License 1.1).
+- Dela Gothic One, Instrument Sans, and Pixelify Sans fonts (SIL Open Font
+  License 1.1), subset and self-hosted in apps/web/fonts with their license
+  files. The logo lettering is outlined from Dela Gothic One.
 - Next.js image optimization may load libvips (LGPL-3.0-or-later) through
   sharp as a dynamically linked native binary.
+- The home page shows the logos of shadcn/ui, GitHub, React, Next.js, Vite,
+  Tailwind CSS, Radix UI, TypeScript, and Zod (paths from Simple Icons,
+  CC0-1.0), Recharts (www/public/logo.svg in its repository, lettering
+  outlined from Roboto Mono, SIL Open Font License 1.1), the AI SDK (from
+  ai-sdk.dev), and assistant-ui (apps/docs/public/brand/logotype.svg in its
+  repository) to name what Chartpatch works with. They are trademarks of their
+  owners, who do not endorse Chartpatch.
 
 All datasets under fixtures/ are synthetic and generated for this project.
 

@@ -10,12 +10,28 @@ export interface RegistryItemSource {
   type: "registry:block" | "registry:component" | "registry:theme";
   title: string;
   description: string;
-  /** Printed by the shadcn CLI after install. */
+  /**
+   * Printed by the shadcn CLI after install. The CLI prints the messages of an item and all its
+   * dependencies in install order, so `chart-card`, which every block uses, carries the banner
+   * and each block adds its own `copied()` lines (docs/brand.md).
+   */
   docs?: string;
   categories?: string[];
   files: string[];
+  /** For a theme: the site stylesheet its colors come from, and the rules that hold them. */
+  tokens?: {
+    from: string;
+    light: string;
+    dark: string;
+    only?: RegExp;
+    /** Tokens the site has no use for, set in both modes from those it has. */
+    also?: Record<string, string>;
+  };
   meta?: Record<string, unknown>;
 }
+
+/** One face and one name per installed block, then how to use it. */
+const copied = (name: string, usage: string) => `◗ ● ${name} copied to your repo\n    ${usage}`;
 
 export const items: RegistryItemSource[] = [
   {
@@ -26,6 +42,32 @@ export const items: RegistryItemSource[] = [
     docs: "Optional. Chartpatch blocks work with any shadcn theme that defines --chart-1 … --chart-5.",
     categories: ["theme"],
     files: [],
+    tokens: { from: "apps/web/app/globals.css", light: ":root", dark: ".dark", only: /^chart-/ },
+  },
+  {
+    name: "chartpatch-lilac",
+    type: "registry:theme",
+    title: "Lilac theme",
+    description:
+      "The colors of the Chartpatch site as a full shadcn theme: surfaces, text, and chart tokens --chart-1 … --chart-12 for light and dark mode.",
+    docs: "◗ ● Lilac is on\n    It replaced the shadcn color tokens in your CSS. Your version control has the old ones.",
+    categories: ["theme"],
+    files: [],
+    tokens: {
+      from: "apps/web/app/brand.css",
+      light: "html:not(:has([data-neutral]))",
+      dark: "html:not(:has([data-neutral])) .dark",
+      also: {
+        sidebar: "var(--card)",
+        "sidebar-foreground": "var(--card-foreground)",
+        "sidebar-primary": "var(--primary)",
+        "sidebar-primary-foreground": "var(--primary-foreground)",
+        "sidebar-accent": "var(--accent)",
+        "sidebar-accent-foreground": "var(--accent-foreground)",
+        "sidebar-border": "var(--border)",
+        "sidebar-ring": "var(--ring)",
+      },
+    },
   },
   {
     name: "chart-data-table",
@@ -69,6 +111,7 @@ export const items: RegistryItemSource[] = [
     title: "Chart card",
     description:
       "Editable card chrome for Chartpatch charts: title, chart/table switch, loading skeleton, empty, error, stale, and source states.",
+    docs: "▃▅█ chartpatch\n    rows sent to the model: 0",
     categories: ["primitive"],
     files: [
       "registry/chartpatch/chart-card/chart-card.tsx",
@@ -81,7 +124,10 @@ export const items: RegistryItemSource[] = [
     title: "Bar chart",
     description:
       "Categorical comparison from a zero baseline, vertical or horizontal, rendered from a validated Chartpatch dataset and ChartSpec.",
-    docs: "Render <BarBasic dataset={dataset} spec={spec} />. Validate data at your server boundary; see the dataset contract in the Chartpatch docs.",
+    docs: copied(
+      "bar-basic",
+      "Render <BarBasic dataset={dataset} spec={spec} />. Validate data at your server boundary; see the dataset contract in the Chartpatch docs.",
+    ),
     categories: ["bar", "chart"],
     files: ["registry/chartpatch/bar-basic/bar-basic.tsx"],
     meta: {
@@ -103,7 +149,10 @@ export const items: RegistryItemSource[] = [
     title: "Analytics overview",
     description:
       "Dashboard with KPI cards, a trend, a breakdown, and a table, loaded through governed queries with a server-side region filter.",
-    docs: "Pass panels with application resource keys and a query function that calls your authorized server. The default calls POST /api/chartpatch/query.",
+    docs: copied(
+      "analytics-overview",
+      "Pass panels with application resource keys and a query function that calls your authorized server. The default calls POST /api/chartpatch/query.",
+    ),
     categories: ["dashboard", "block"],
     files: ["registry/chartpatch/analytics-overview/analytics-overview.tsx"],
   },
@@ -113,7 +162,10 @@ export const items: RegistryItemSource[] = [
     title: "Answer card",
     description:
       "Narrative answer with an inline chart, chart/table switch, safe presentation controls with Undo, source, and a mapping fallback.",
-    docs: "Pass a validated ChartToolResult from @chartpatch/agent. Narrative text renders as plain text.",
+    docs: copied(
+      "answer-card",
+      "Pass a validated ChartToolResult from @chartpatch/agent. Narrative text renders as plain text.",
+    ),
     categories: ["chat", "block"],
     files: ["registry/chartpatch/answer-card/answer-card.tsx"],
   },
@@ -123,7 +175,10 @@ export const items: RegistryItemSource[] = [
     title: "Analytics chat",
     description:
       "assistant-ui thread with starter prompts, streaming status, plain-text narrative, inline Answer cards, Stop and Retry, and a fixture or live mode badge.",
-    docs: 'Pass a ChatTransport from @chartpatch/assistant-ui (default: same-origin HTTP/SSE at /api/chartpatch). For demos use createScriptedTransport with mode="fixture". History is in memory only.',
+    docs: copied(
+      "analytics-chat",
+      'Pass a ChatTransport from @chartpatch/assistant-ui (default: same-origin HTTP/SSE at /api/chartpatch). For demos use createScriptedTransport with mode="fixture". History is in memory only.',
+    ),
     categories: ["chat", "block"],
     files: ["registry/chartpatch/analytics-chat/analytics-chat.tsx"],
   },
@@ -200,7 +255,10 @@ function blocks(defs: [string, string, string, string[], string][]): RegistryIte
     type: "registry:block" as const,
     title,
     description,
-    docs: `Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/${fixture}.json in the Chartpatch repository.`,
+    docs: copied(
+      name,
+      `Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/${fixture}.json in the Chartpatch repository.`,
+    ),
     categories: [name.split("-")[0]!, "chart"],
     files: [`registry/chartpatch/${name}/${name}.tsx`],
     meta: { variants, fixture: `fixtures/datasets/${fixture}.json` },

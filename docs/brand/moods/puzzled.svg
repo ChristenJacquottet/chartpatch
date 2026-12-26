@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" role="img" aria-label="puzzled">
+<path d="M20 640V330a62 62 0 0 1 62-62h118V182a62 62 0 0 1 62-62h138V72a62 62 0 0 1 62-62h96a62 62 0 0 1 62 62v568Z" fill="#241a4a"/>
+<path d="M374 368a92 92 0 1 0 184 0a92 92 0 1 0 -184 0Z" fill="#ffffff"/>
+<path d="M447 334a45 45 0 1 0 90 0a45 45 0 1 0 -90 0Z" fill="#241a4a"/>
+<path d="M494 316a14 14 0 1 0 28 0a14 14 0 1 0 -28 0Z" fill="#ffffff"/>
+<path d="M300 544l96 -14" fill="none" stroke="#ffffff" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M20 498 74 440 129 354 184 376 238 326 293 232 347 220 402 278 456 206 511 131 565 100 620 92" fill="none" stroke="#c9f26b" stroke-width="23" stroke-linejoin="round" stroke-linecap="butt"/>
+<path d="M84 350 314 238C354 352 324 468 222 494 140 478 82 428 84 350Z" fill="#c9f26b" stroke="#241a4a" stroke-width="16" stroke-linejoin="round" stroke-linecap="round" paint-order="stroke"/>
+<path d="M106 364 302 268C328 358 302 448 222 470 154 456 106 420 106 364Z" fill="none" stroke="#241a4a" stroke-width="6" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="14 10"/>
+</svg>

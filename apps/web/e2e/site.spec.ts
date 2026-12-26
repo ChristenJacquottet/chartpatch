@@ -1,5 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { PATCH } from "../lib/brand/art";
+import { GITHUB_URL } from "../lib/site";
 
 const BLOCKS = [
   "bar-basic",
@@ -127,7 +129,6 @@ test.describe("blocks page", () => {
     await page.goto("/blocks");
     for (const item of ["analytics-overview", "answer-card", "analytics-chat"]) {
       const install = page.locator(`[data-install="${item}"]`);
-      await expect(install).toContainText("stops at the package install");
       const url = install.getByRole("tab", { name: "Direct URL" });
       const namespace = install.getByRole("tab", { name: "@chartpatch namespace" });
       await expect(url, item).toHaveAttribute("aria-selected", "true");
@@ -158,7 +159,7 @@ test.describe("blocks page", () => {
 test.describe("site header", () => {
   test("links to the chat and dashboard demos", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/");
+    await page.goto("/docs");
     const nav = page.getByRole("navigation", { name: "Main" });
     await expect(nav.getByRole("link", { name: "Chat", exact: true })).toHaveAttribute(
       "href",
@@ -167,6 +168,68 @@ test.describe("site header", () => {
     await nav.getByRole("link", { name: "Dashboard", exact: true }).click();
     await expect(page).toHaveURL(/\/examples\/dashboard$/);
     await expect(page.getByText("$4,406,860").first()).toBeVisible();
+  });
+
+  test("marks the section you are in, with Agents apart from Docs", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const current = page.getByRole("navigation", { name: "Main" }).locator('[aria-current="page"]');
+    for (const [path, label] of [
+      ["/docs/theming", "Docs"],
+      ["/docs/agents", "Agents"],
+      ["/charts/bar-basic", "Gallery"],
+    ] as const) {
+      await page.goto(path);
+      await expect(current, path).toHaveText(label);
+    }
+  });
+
+  test("the home page reaches every section through the Explore menu", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/");
+    const button = page.getByRole("button", { name: "Explore" });
+    const menu = page.getByRole("navigation", { name: "Explore" });
+    await expect(menu).toBeHidden();
+    await button.click();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    const hrefs = await menu
+      .getByRole("link")
+      .evaluateAll((links) =>
+        links.filter((l) => l.checkVisibility()).map((l) => l.getAttribute("href")),
+      );
+    expect(hrefs).toEqual([
+      "/docs",
+      "/charts",
+      "/blocks",
+      "/playground",
+      "/examples/chat",
+      "/examples/dashboard",
+      "/docs/agents",
+    ]);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(button).toBeFocused();
+    await button.click();
+    await page.getByRole("heading", { level: 1 }).click();
+    await expect(menu).toBeHidden();
+    await button.click();
+    await menu.getByRole("link", { name: /^Studio/ }).click();
+    await expect(page).toHaveURL(/\/playground$/);
+    await expect(menu).toBeHidden();
+  });
+
+  test("the theme toggle switches the page and is remembered", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/");
+    const ground = () =>
+      page.locator("header").evaluate((el) => getComputedStyle(el).backgroundColor);
+    const light = await ground();
+    await page.getByRole("button", { name: /theme|dark/i }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    const dark = await ground();
+    expect(dark).not.toBe(light);
+    await page.goto("/docs");
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    expect(await ground()).toBe(dark);
   });
 
   // The inline nav appears at 768 px. Every width must fit on one row with nothing cut off.
@@ -204,9 +267,9 @@ test.describe("site header", () => {
       } else {
         await expect(inline).toBeHidden();
         await menu.click();
-        const open = page.getByRole("navigation", { name: "Main" });
-        await expect(open.getByRole("link", { name: "Chat", exact: true })).toBeVisible();
-        await expect(open.getByRole("link", { name: "Dashboard", exact: true })).toBeVisible();
+        const open = page.getByRole("navigation", { name: "Explore" });
+        await expect(open.getByRole("link", { name: /^Chat/ })).toBeVisible();
+        await expect(open.getByRole("link", { name: /^Dashboard/ })).toBeVisible();
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );
@@ -266,13 +329,13 @@ test.describe("site", () => {
 
   test("the front door leads with the general product, not one data source", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("The model wears the patch.");
+    await expect(page.getByRole("contentinfo")).toContainText(
       "Anti-hallucination chart blocks for AI chat and dashboards.",
     );
     const main = page.getByRole("main");
     for (const name of ["shadcn/ui", "Recharts", "Vercel AI SDK", "assistant-ui"])
       await expect(main.getByText(name, { exact: true }).first(), name).toBeVisible();
-    await expect(main).toContainText("Markdown versions of the docs and chart detail pages");
     await expect(main.getByText(/fixture-only|live validation pending/i)).toHaveCount(0);
     // The adapter is one optional link at the end, not part of the pitch.
     await expect(main.getByText(/ThoughtSpot/)).toHaveCount(1);
@@ -286,8 +349,405 @@ test.describe("site", () => {
     await expect(install.getByRole("tabpanel").locator("pre")).toHaveText(
       /^npx shadcn@[\d.]+ add https?:\/\/\S+\/r\/bar-basic\.json$/,
     );
-    await main.getByRole("link", { name: "Try the chat demo" }).click();
+    await main.getByRole("link", { name: /^Chat/ }).click();
     await expect(page).toHaveURL(/\/examples\/chat$/);
+  });
+
+  test("home: Patch covers its eye when shown the data", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    const intro = page.getByRole("region", { name: "Introduction" });
+    await expect(intro.getByText("3 fields, 36 rows. I’d draw a line.")).toBeVisible();
+    await page.getByRole("button", { name: "Show Patch the sample data" }).focus();
+    await expect(intro.getByText("Nope. Not allowed to look at that.")).toBeVisible();
+  });
+
+  test("home: the eyepatch ends up on the eye, with and without motion", async ({ page }) => {
+    for (const reducedMotion of ["no-preference", "reduce"] as const) {
+      await page.emulateMedia({ reducedMotion });
+      await page.goto("/");
+      const patch = page
+        .getByRole("img", { name: /^Patch, a bar chart/ })
+        .locator(`path[d="${PATCH}"]`)
+        .filter({ visible: true });
+      await expect(patch, reducedMotion).toHaveCount(1);
+    }
+  });
+
+  test("home: poking Patch gets a reaction, by pointer and by keyboard", async ({ page }) => {
+    await page.goto("/");
+    const guy = page.getByRole("img", { name: /^Patch, a bar chart/ });
+    const patch = guy.locator('[data-part="patch"]').first();
+    await expect(patch).toHaveAttribute("d", PATCH);
+    const poke = page.getByRole("button", { name: "Poke Patch" });
+    const box = (await guy.boundingBox())!;
+    const press = (x: number, y: number) =>
+      page.mouse.click(box.x + (x / 640) * box.width, box.y + (y / 720) * box.height);
+    // Every shape the head and the eyepatch take from here on.
+    await guy.evaluate((svg) => {
+      const seen: Record<string, Set<string>> = {};
+      Object.assign(window, { seen });
+      for (const part of ["body", "patch"]) {
+        const el = svg.querySelector(`[data-part="${part}"]`)!;
+        seen[part] = new Set([el.getAttribute("d")!]);
+        new MutationObserver(() => seen[part]!.add(el.getAttribute("d")!)).observe(el, {
+          attributes: true,
+        });
+      }
+    });
+    const seen = (part: string) =>
+      page.evaluate(
+        (name) => [...(window as unknown as { seen: Record<string, Set<string>> }).seen[name]!],
+        part,
+      );
+    // At once: a poke right after the entrance counts, too.
+    await press(200, 370);
+    await expect(page.getByText("It’s sewn on. Nice try.")).toBeVisible();
+    // The eyepatch goes behind the head and comes back. The head itself never changes.
+    await expect.poll(() => seen("patch")).toContain("");
+    await expect(patch).toHaveAttribute("d", PATCH);
+    expect(await seen("body")).toHaveLength(1);
+    await press(466, 368);
+    await expect(page.getByText("Ow. That’s my only one.")).toBeVisible();
+
+    await poke.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Under the patch? Another patch.")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("My eye does donuts, too.")).toBeVisible();
+  });
+
+  test("the logo reacts to what happens on the page, unless motion is off", async ({ page }) => {
+    for (const reducedMotion of ["no-preference", "reduce"] as const) {
+      await page.emulateMedia({ reducedMotion });
+      await page.goto("/charts/bar-basic");
+      const logo = page.getByRole("link", { name: "Chartpatch home" });
+      // Every change of the closed eye, which a wink draws and then removes.
+      await logo.locator('[data-part="arc"]').evaluate((el) => {
+        new MutationObserver(() => {
+          if (el.getAttribute("d")) document.body.dataset.winked = "";
+        }).observe(el, { attributes: true });
+      });
+      await page.getByRole("button", { name: "Copy command", exact: true }).click();
+      if (reducedMotion === "no-preference")
+        await expect(page.locator("body")).toHaveAttribute("data-winked", "");
+      else {
+        await page.waitForTimeout(700);
+        await expect(page.locator("body")).not.toHaveAttribute("data-winked", "");
+      }
+    }
+  });
+
+  test("the logo moves when pointed at or pressed, but keeps its patch still", async ({ page }) => {
+    await page.goto("/");
+    for (const logo of [
+      page.getByRole("link", { name: "Chartpatch home" }),
+      page.getByRole("contentinfo").getByText("No peeking."),
+    ]) {
+      await logo.scrollIntoViewIfNeeded();
+      const svg = logo.locator("svg").first();
+      const parts = (name: string) => svg.locator(`[data-part="${name}"]`).first();
+      const held = await Promise.all(["strap", "patch"].map((n) => parts(n).getAttribute("d")));
+      await svg.evaluate((el) => {
+        const seen = new Set<string>();
+        Object.assign(el, { seen });
+        new MutationObserver((all) => {
+          for (const m of all) seen.add((m.target as Element).getAttribute("data-part")!);
+        }).observe(el, { subtree: true, attributes: true, attributeFilter: ["d", "transform"] });
+      });
+      const seen = () => svg.evaluate((el) => [...(el as unknown as { seen: Set<string> }).seen]);
+      await logo.hover();
+      await expect.poll(seen).not.toHaveLength(0);
+      await logo.click();
+      // Pressed, it jumps: the whole face moves.
+      await expect.poll(seen).toContain("root");
+      await page.waitForTimeout(1100);
+      expect(await seen()).not.toContain("patch");
+      expect(await seen()).not.toContain("strap");
+      expect(await Promise.all(["strap", "patch"].map((n) => parts(n).getAttribute("d")))).toEqual(
+        held,
+      );
+    }
+  });
+
+  test("home: charts below the fold wait for Patch, unless someone is quicker", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    // What was there when the strap first showed: the sections, but none of their charts.
+    await page.addInitScript(() => {
+      const look = () => {
+        const strap = document.querySelector('svg[role="img"] [data-part="strap"]');
+        if (!strap?.getAttribute("d")) return requestAnimationFrame(look);
+        const tiles = document.querySelectorAll("#charts li").length;
+        const drawn = document.querySelectorAll("#charts .recharts-surface").length;
+        document.documentElement.dataset.atStart = `${tiles} tiles, ${drawn} drawn`;
+      };
+      requestAnimationFrame(look);
+    });
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-at-start", "7 tiles, 0 drawn");
+    await expect(page.locator("#charts .recharts-surface")).toHaveCount(7);
+
+    // Straight to the chat, and an order before Patch is done.
+    const topWorks = () => expect(page.locator("[data-waiting]")).toHaveCount(0);
+    await page.goto("/", { waitUntil: "commit" });
+    await topWorks();
+    await page.getByRole("link", { name: "Boss a chart around" }).click();
+    await page.getByRole("button", { name: "Show it as bars" }).click();
+    await expect(page.getByText("Bars it is. Same rows, no new query.")).toBeVisible();
+    // A button pressed before its section works is pressed again when it does, once.
+    await page.goto("/", { waitUntil: "commit" });
+    await topWorks();
+    await page
+      .locator("#chat")
+      .getByRole("button", { name: "Show table" })
+      .evaluate((button: HTMLElement) => button.click());
+    await expect(page.locator("#chat").getByRole("table")).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(page.locator("#chat").getByRole("table")).toBeVisible();
+    // Switching the theme meanwhile must not throw the finished HTML away.
+    await page.goto("/", { waitUntil: "commit" });
+    await page.getByRole("button", { name: "Toggle dark mode" }).click();
+    await expect(page.locator("#charts li")).toHaveCount(7);
+    expect(errors).toEqual([]);
+  });
+
+  test("axis labels take the theme's muted text color, in blocks as shipped", async ({ page }) => {
+    for (const block of [
+      "bar-basic",
+      "line-time-series",
+      "area-time-series",
+      "scatter-correlation",
+    ])
+      for (const theme of ["light", "dark"]) {
+        await page.goto(`/preview/${block}?theme=${theme}`);
+        await page.locator(".recharts-cartesian-axis-tick-value").first().waitFor();
+        const colors = await page.evaluate(() => {
+          const probe = document.body.appendChild(document.createElement("i"));
+          probe.style.color = "var(--muted-foreground)";
+          const labels = document.querySelectorAll(".recharts-cartesian-axis-tick-value");
+          return {
+            muted: getComputedStyle(probe).color,
+            labels: [...new Set([...labels].map((el) => getComputedStyle(el).fill))],
+          };
+        });
+        expect(colors.labels, `${block} ${theme}`).toEqual([colors.muted]);
+      }
+  });
+
+  test("home: Patch dozes off when nobody is there, and wakes up", async ({ page }) => {
+    await page.clock.install();
+    await page.goto("/");
+    for (let i = 0; i < 12; i++) await page.clock.runFor(3000);
+    await expect(page.getByText("Zzz. Wake me when there’s a chart.")).toBeVisible();
+    await page.mouse.move(300, 300);
+    await page.clock.runFor(2500);
+    await expect(page.getByText("3 fields, 36 rows. I’d draw a line.")).toBeVisible();
+  });
+
+  test("home: the speech bubble stays on screen and off the text", async ({ page }) => {
+    for (const [width, height] of [
+      [375, 812],
+      [768, 1024],
+      [1024, 768],
+      [1440, 790],
+      [1728, 990],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      const hero = page.getByRole("region", { name: "Introduction" });
+      const bubble = hero.getByText("3 fields, 36 rows.");
+      await expect
+        .poll(async () => (await bubble.boundingBox())?.width ?? 0, `${width}px`)
+        .toBeGreaterThan(180);
+      const b = (await bubble.boundingBox())!;
+      expect(b.x, `${width}px`).toBeGreaterThanOrEqual(0);
+      // Room on both sides: the tail points at the head without touching it.
+      const head = (await hero.getByRole("img", { name: /^Patch, a bar chart/ }).boundingBox())!;
+      const scale = head.width / 640;
+      const firstBar = head.y + 268 * scale;
+      const tail = (await bubble.locator("svg").boundingBox())!;
+      if (width >= 1024) expect(firstBar - (tail.y + 28), `${width}px`).toBeGreaterThan(14);
+      const lines = await page.evaluate(() => {
+        // Line by line: the bubble may sit beside a short line of the heading.
+        const boxes = [...document.querySelectorAll("h1, h1 ~ *")].flatMap((el) => {
+          const r = document.createRange();
+          r.selectNodeContents(el);
+          return [...r.getClientRects()].map((line) => line.toJSON());
+        });
+        return boxes as { x: number; y: number; right: number; bottom: number }[];
+      });
+      for (const text of lines) {
+        const apart =
+          text.right + 24 <= b.x ||
+          text.x >= b.x + b.width ||
+          text.bottom <= b.y ||
+          text.y >= b.y + b.height;
+        expect(apart, `${width}px: bubble over text at ${text.x},${text.y}`).toBe(true);
+      }
+    }
+  });
+
+  test("home: the terminals and the code fit one laptop screen", async ({ page }) => {
+    for (const [width, height] of [
+      [1280, 720],
+      [1440, 700],
+      [1440, 790],
+      [1512, 860],
+      [1728, 990],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/#install");
+      const header = (await page.getByRole("banner").boundingBox())!;
+      const box = (await page.locator("#install").boundingBox())!;
+      expect(box.height, `${width}x${height}`).toBeLessThanOrEqual(height - header.height);
+    }
+  });
+
+  test("home: the logo strip moves, pauses, and holds still on request", async ({ page }) => {
+    await page.goto("/");
+    const strip = page.getByRole("list", { name: "Works with" });
+    await expect(strip.getByRole("listitem")).toHaveCount(11);
+    await page.getByRole("button", { name: "Pause the logo strip" }).focus();
+    const x = async () => (await strip.boundingBox())!.x;
+    const start = await x();
+    await expect.poll(x).toBeLessThan(start);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "Play the logo strip" })).toBeFocused();
+    await expect(strip).toHaveCSS("animation-play-state", "paused");
+
+    // Without motion every logo is in view at once, so there is nothing to pause.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Pause the logo strip" })).toBeHidden();
+    const width = page.viewportSize()!.width;
+    for (const logo of await strip.getByRole("listitem").all()) {
+      const box = (await logo.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+  });
+
+  test("home: the line-up fits one laptop screen and never resizes", async ({ page }) => {
+    // Room for the page in a full-height browser window on 13, 14 and 16-inch MacBook Pros.
+    for (const [width, height] of [
+      [1440, 790],
+      [1512, 860],
+      [1728, 990],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/#line-up");
+      const lineUp = page.locator("#line-up");
+      const wall = page.getByRole("region", { name: "A police line-up of six bad charts" });
+      const box = (await lineUp.boundingBox())!;
+      const header = (await page.getByRole("banner").boundingBox())!;
+      expect(box.height, `${width}x${height}`).toBeLessThanOrEqual(height - header.height + 1);
+      const before = (await wall.boundingBox())!.height;
+      await lineUp.getByRole("button", { name: "Brought its own rows" }).click();
+      await expect(lineUp.getByRole("heading", { level: 3 })).toHaveText("Brought its own rows");
+      expect((await wall.boundingBox())!.height).toBe(before);
+    }
+  });
+
+  test("home: each window copies what it shows from the same corner", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    const setup = page.locator("#install");
+    const command = /^npx shadcn@[\d.]+ add https?:\/\/\S+\/r\/bar-basic\.json$/;
+    const buttons = setup.getByRole("button", { name: /^(Copy (command|code)|Copied)$/ });
+    await expect(buttons).toHaveCount(3);
+    for (const [i, expected] of [command, /^import \{ chartTool \}/, command].entries()) {
+      const button = buttons.nth(i);
+      const frame = (await button.locator("xpath=../..").boundingBox())!;
+      const corner = (await button.boundingBox())!;
+      expect(frame.x + frame.width - (corner.x + corner.width), `window ${i}`).toBeLessThan(12);
+      expect(corner.y - frame.y, `window ${i}`).toBeLessThan(12);
+      await button.focus();
+      await page.keyboard.press("Enter");
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()), `window ${i}`)
+        .toMatch(expected);
+      // Clear it, so the next window cannot pass on this one's text.
+      await page.evaluate(() => navigator.clipboard.writeText(""));
+    }
+    // The command box has its own button too, where the command is.
+    await setup.getByRole("button", { name: "Copy install command" }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(command);
+  });
+
+  test("the GitHub logo links to the repository from the header and footer", async ({ page }) => {
+    for (const width of [375, 800, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const path of ["/", "/docs"]) {
+        await page.goto(path);
+        for (const place of ["banner", "contentinfo"] as const) {
+          const link = page.getByRole(place).getByRole("link", { name: /GitHub/ });
+          await expect(link, `${place} of ${path} at ${width}px`).toBeVisible();
+          await expect(link).toHaveAttribute("href", GITHUB_URL);
+          await expect(link.locator("svg")).toBeVisible();
+        }
+      }
+    }
+  });
+
+  test("home: the divider between the two views moves from the keyboard", async ({ page }) => {
+    await page.goto("/");
+    const slider = page.getByRole("slider", { name: /your user’s view and the model’s view/ });
+    await slider.focus();
+    await page.keyboard.press("ArrowLeft");
+    const before = Number(await slider.getAttribute("aria-valuenow"));
+    await page.keyboard.press("ArrowLeft");
+    await expect(slider).toHaveAttribute("aria-valuenow", String(before - 4));
+    // What the model gets carries no value from the data.
+    await expect(page.getByText("rowCount: 36")).toBeVisible();
+  });
+
+  test("home: every suspect shows its own validator error", async ({ page }) => {
+    await page.goto("/");
+    const lineUp = page.locator("#line-up");
+    for (const [name, code] of [
+      ["The donut of averages", "donut-not-additive"],
+      ["The East twins", "duplicate-keys"],
+      ["Mister Profit", "unknown-field"],
+      ["Half-baked", "donut-incomplete"],
+      ["Brought its own rows", "unknown-key"],
+      ["Three rows in a trench coat", "kpi-needs-one-row"],
+    ] as const) {
+      const suspect = lineUp.getByRole("button", { name });
+      await suspect.focus();
+      await page.keyboard.press("Enter");
+      await expect(suspect).toHaveAttribute("aria-pressed", "true");
+      await expect(lineUp.getByRole("heading", { level: 3 })).toHaveText(name);
+      await expect(lineUp.locator("code")).toHaveText(code);
+    }
+  });
+
+  test("home: chat edits redraw the real chart with no request, and a bad one is refused", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const chat = page.locator("#chat");
+    await expect(chat.locator(".recharts-line")).toHaveCount(3);
+    const requests = countDataRequests(page);
+    await chat.getByRole("button", { name: "Show it as bars" }).click();
+    await expect(chat.locator(".recharts-bar-rectangle")).toHaveCount(36);
+    await chat.getByRole("button", { name: "Make it a donut" }).click();
+    await expect(chat.getByText(/^Refused\. /)).toBeVisible();
+    await expect(chat.locator(".recharts-bar-rectangle")).toHaveCount(36);
+    await chat.getByRole("button", { name: "Undo" }).click();
+    await expect(chat.locator(".recharts-line")).toHaveCount(3);
+    await expect(chat.getByRole("button", { name: "Undo" })).toBeDisabled();
+    expect(requests).toEqual([]);
+  });
+
+  test("an unknown page keeps the site chrome and points somewhere useful", async ({ page }) => {
+    const response = await page.goto("/no-such-page");
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nothing to see here.");
+    await page.getByRole("main").getByRole("link", { name: "Gallery" }).click();
+    await expect(page).toHaveURL(/\/charts$/);
   });
 
   test("the adapter docs page keeps the trademark notice and its fixture-only status", async ({

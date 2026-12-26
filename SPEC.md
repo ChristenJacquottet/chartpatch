@@ -779,7 +779,7 @@ Default interactions: hover tooltip, legend visibility toggles, table toggle, ex
 - Use the host shadcn theme tokens: `--chart-1` … `--chart-12` for data, and `--color-<key>` per series through `ChartConfig`, exactly as the shadcn `chart` primitive does. Ship a Chartpatch theme as an optional `registry:theme` item, not as a requirement.
 - Provide light/dark palettes and accessible foreground/background contrast. Validate every shipped palette with a contrast check in CI.
 - Do not communicate series or status only by color. Use labels, and the `dashed`/`dotted`/`hatched` variants as non-color encodings where series count allows.
-- Every chart has a title, a concise deterministic description, and a keyboard-reachable table view.
+- Every chart has a title, a concise deterministic description, and a keyboard-reachable table view. The table takes the plot’s exact height and scrolls inside it, so switching views never moves the page.
 - Keep the Recharts `accessibilityLayer` enabled; it is on by default in v3. Blocks must not disable it.
 - Controls have accessible names, visible focus, and predictable tab order. Legend controls must be keyboard-operable.
 - A chart card can be understood without operating individual SVG marks. Do not claim full plot accessibility based only on the renderer's ARIA support.
@@ -1197,7 +1197,7 @@ The playground edits validated configuration and displays code; it is not an arb
 ### 16.2 Visual direction
 
 - A focused developer-tool aesthetic: generous spacing, strong typography, restrained surfaces, and charts as the main visual content.
-- Use a neutral UI palette with one Chartpatch accent and distinguishable data palettes. Avoid copying ThoughtSpot product chrome or logos.
+- The site wears the Lilac eyepatch brand in [docs/brand.md](docs/brand.md) ([decision 0009](docs/decisions/0009-lilac-eyepatch-brand.md)); shipped blocks and block previews stay neutral, with distinguishable data palettes. Avoid copying ThoughtSpot product chrome or logos.
 - Showcase believable synthetic data, legible axes, consistent formatting, and purposeful interactions.
 - Desktop gallery uses navigation + content + optional controls. Mobile collapses navigation/controls cleanly and keeps the plot legible.
 - Do not fill the landing page with unsupported claims such as “the first,” “official,” “100% accurate,” or invented customer logos.

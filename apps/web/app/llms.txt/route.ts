@@ -22,7 +22,7 @@ export function GET() {
     "- For a model that charts data, `chartTool()` from `@chartpatch/ai-sdk` returns the full result to the UI and a row-free summary to the model (`toModelOutput`): field metadata and counts, never row values.",
     "- `validateChart` checks a ChartSpec against its dataset and rejects charts that would misstate it (summed duplicates, stacked percentages, a donut over a partial total).",
     "- Presentation edits (type, palette, variant, sort) apply to the spec without a new data request, with a 10-step Undo.",
-    "- Packages: `@chartpatch/core`, `@chartpatch/react`, `@chartpatch/agent`, `@chartpatch/ai-sdk`, `@chartpatch/assistant-ui`. Status: 0.1 preview; the packages are not on npm yet.",
+    "- Packages: `@chartpatch/core`, `@chartpatch/react`, `@chartpatch/agent`, `@chartpatch/ai-sdk`, `@chartpatch/assistant-ui`. Status: 0.1 preview, published on npm.",
     "",
     "## Docs",
     "",

@@ -79,9 +79,8 @@ export function ChartCard({
   const height = plotHeight ?? model.height ?? PLOT_HEIGHT[size];
   const canChart = model.status === "ready" && model.type !== "table";
   const showTable = view === "table" || model.status === "invalid" || model.type === "table";
-  const notes = model.warnings.filter(
-    (w) => w.code !== "excluded-null-dimension" || view === "chart",
-  );
+  // A row left out of the chart is still in the table, so that note hides there. It keeps its space.
+  const chartOnly = (code: string) => code === "excluded-null-dimension" && view === "table";
 
   let body: React.ReactNode;
   if (status === "loading") {
@@ -115,9 +114,19 @@ export function ChartCard({
           />
         ) : null}
         {showTable ? (
-          <ChartDataTable table={model.table} caption={`${model.title} data`} />
+          <ChartDataTable
+            table={model.table}
+            caption={`${model.title} data`}
+            // The table takes the plot's exact place, so switching views never moves the page.
+            height={canChart ? height : undefined}
+          />
         ) : (
-          <div style={{ height }} className="w-full">
+          <div
+            style={{ height }}
+            // Recharts 3 draws axis labels in its own gray, where shadcn's chart styles no longer
+            // reach them. It is too dim on dark cards.
+            className="w-full [&_.recharts-cartesian-axis-tick-value]:fill-muted-foreground"
+          >
             {children}
           </div>
         )}
@@ -183,10 +192,15 @@ export function ChartCard({
           </p>
         ) : null}
         {body}
-        {status === "ready" && notes.length > 0 ? (
+        {status === "ready" && model.warnings.length > 0 ? (
           <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
-            {notes.map((w) => (
-              <li key={w.code + (w.fieldId ?? "")}>{w.message}</li>
+            {model.warnings.map((w) => (
+              <li
+                key={w.code + (w.fieldId ?? "")}
+                className={chartOnly(w.code) ? "invisible" : undefined}
+              >
+                {w.message}
+              </li>
             ))}
           </ul>
         ) : null}

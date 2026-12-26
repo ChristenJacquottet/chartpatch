@@ -53,6 +53,7 @@ Chartpatch is built with coding agents; the spec, tests, and release bar are own
 | `SPEC.md` | Product and implementation specification |
 | `docs/implementation-status.md` | Current phase, gate evidence, blockers |
 | `docs/decisions/` | Architecture decision records |
+| `docs/brand.md` | Logo, colors, fonts, icon rule, mascot, voice, terminal look |
 | `docs/compatibility.md` | Pinned versions, tested matrix, ThoughtSpot notes |
 | `packages/core` | Schemas, validation, edits, suggestions, formatting (no React) |
 | `packages/react` | `useChartModel`: series, colors, formatters, a11y text, table |

@@ -2,7 +2,45 @@
 
 Update this file at the end of every phase or meaningful slice (SPEC.md §24). Record only gates that actually ran and passed; a gate skipped for missing credentials is **blocked**, not passed.
 
-_Last updated: 2026-12-23_
+_Last updated: 2026-12-25_
+
+## Lilac eyepatch brand — 2026-12-25
+
+The site wears the brand in [brand.md](brand.md) ([decision 0009](decisions/0009-lilac-eyepatch-brand.md)).
+
+What changed:
+
+- New home page. Its charts are registry blocks, its line-up errors come from `validateChart`, and its chat edits go through `useChartEditor`.
+- Docs, Gallery, Blocks, Studio, Chat, Dashboard, and Agents share one header, page title band, and icon set, in light and dark. The home page reaches them through an Explore menu.
+- New not-found, error, and loading pages, tab and home-screen icons, and Open Graph images.
+- shadcn CLI install messages use the terminal face. Item layout, files, and dependencies are unchanged.
+- Shipped blocks and `chartpatch-theme` keep their colors.
+- `chart-card` and `chart-data-table`: the table view takes the plot’s exact height and scrolls inside it under a pinned header, so switching views never moves the page. Before, the table grew to 420 px, and its header never stuck because the shadcn table primitive scrolls in a wrapper of its own.
+- Owner review of 2026-12-25, first round: the line-up fits one laptop screen, commands and code sit in windows with a copy button in the corner, GitHub shows its logo, and the footer uses the real mascot art.
+- Second round: the chart and the eyepatch come around from behind together, on one strap. The setup section fits one laptop screen, its logos moved to a strip of their own, and install commands have a copy icon in the box again.
+- Third round: the head is flat again and only the strap has depth. The hero, header, footer, chat, loading, and error pages share one movable Patch with moods, acts, and reactions ([brand.md](brand.md)).
+- Fourth round: the logo in the header and footer keeps its strap and patch still and acts with its eye and bars, a different way each time. The speech bubble stands clear of the head and the headline. Patch starts moving as soon as its own scripts are ready: sections with charts keep their server HTML and start later (`apps/web/app/_home/later.tsx`).
+- New registry item `chartpatch-lilac`: the site’s colors as a shadcn theme, read from `brand.css` by the registry build.
+- `chart-card` gives axis labels the theme’s muted text color. Recharts 3 draws them outside the element shadcn’s `ChartContainer` styles, so they stayed `#666` in dark mode.
+- The notes that said the packages are not on npm are gone. The five packages have been there since 2026-12-24.
+
+Gates run locally on Windows 11, Node 24.14.1:
+
+| Command | Result |
+| --- | --- |
+| `pnpm lint`, `pnpm typecheck` | Passed |
+| `pnpm test` | Passed: 482 tests (web 196, other packages unchanged at 286) |
+| `pnpm build:site` with the production Vercel variables | Passed: 21 registry items valid |
+| `playwright test --project=chromium` against that build | Passed: 89 tests, including axe in light and dark on every main page |
+| `pnpm release:check` | Passed, including the secret scan of 55 client and public files |
+| `pnpm test:deploy` | Passed: 36 tests. One needs `NoDefaultCurrentDirectoryInExePath` unset; where that variable is set, `cmd.exe` cannot find the test's shim |
+| Block previews before and after | Of 132 card screenshots (every block, variant, theme, and `sm`/`md`), 24 are byte-identical. The rest differ in the color of their axis labels, and the four `data-table` ones in the header row, which is now pinned |
+| `pnpm test:consumer --mode url --framework vite` | Passed: every item, the two themes included, installed by URL into a new Vite app using locally packed packages, then built and rendered with zero browser errors |
+| `pnpm test:consumer --mode namespace --framework next` | Passed: the same for a new Next.js app, through the `@chartpatch` namespace |
+| Time until Patch moves, first visit, median of 4 | 0.17 s, was 0.68 s. With a CPU slowed four times and 15 Mbit/s: 1.1 s, was 5.9 s, when the entrance was skipped as well. The older figures include up to half a second because the review server did not compress scripts then |
+| `shadcn@4.23.0 init -t vite`, then `add https://chartpatch.vercel.app/r/bar-basic.json`, with npm | Passed against the deployed site and the public npm packages: `@chartpatch/core` and `@chartpatch/react` resolved at `0.1.0-preview.1`, and the app built and drew the chart with zero browser errors. The deployed blocks predate this branch |
+
+The visual suite needs Linux, so its baselines came from the `visual-baselines` workflow and were compared with the old ones. Of 143, 119 changed: the site header, the color of the axis labels, and the `data-table` header row. Nothing else moved.
 
 ## Public release preparation — 2026-12-23
 
@@ -80,7 +118,7 @@ Not run, and why:
 - **`pnpm test:consumer`.** Not run: it was not attempted on Windows. Its shadcn CLI calls changed with the registry scripts (the CLI now starts through Node instead of the `.bin` shim), so the CI `consumer` job is the first check of that path on Linux.
 - **Deployed verification.** `https://chartpatch.vercel.app` still serves the old origin until this work merges and deploys. Re-check `/r/bar-basic.json` and `/llms.txt` there afterwards.
 - **A05–A09.** Still **blocked**: no tenant and no credentials. They now gate v0.2 only.
-- **A01, A14 against npm.** The `@chartpatch/*` packages are unpublished, so a registry install from the deployed site cannot resolve its package dependencies yet.
+- **A01, A14 against npm.** _Resolved 2026-12-25, see the top section._ The `@chartpatch/*` packages are unpublished, so a registry install from the deployed site cannot resolve its package dependencies yet.
 
 ## Deployment preview preparation — 2026-11-10
 
@@ -335,15 +373,14 @@ All gates below ran on the commit that carries the `0.1.0-preview.1` versions. T
 | A15 Accessibility | **Pass** | axe clean in light and dark on the main pages and the chat; keyboard chart/table switch, legend toggles, type picker; table alternative everywhere. CI-verified in [41881108842](https://github.com/ChristenJacquottet/chartpatch/actions/runs/41881108842) (Phase 2) and [41884050407](https://github.com/ChristenJacquottet/chartpatch/actions/runs/41884050407) (Phase 3) (`e2e`) |
 | A16 Responsive | **Pass** | No horizontal overflow at 375/768/1440 on the main pages and the chat; 375 px tick-clipping checks. CI-verified in [41881108842](https://github.com/ChristenJacquottet/chartpatch/actions/runs/41881108842) (Phase 2) and [41884050407](https://github.com/ChristenJacquottet/chartpatch/actions/runs/41884050407) (Phase 3) (`e2e`, `visual`) |
 | A17 Secret isolation | **Pass** | `pnpm check:secrets` on the production client bundle and public files; browser guard on `@chartpatch/thoughtspot/server` |
-| A18 Repeatable release | **Pass (local RC; nothing published)** | Packages, registry, and docs built from `0828a17` at `0.1.0-preview.1`; a clean rebuild reproduces every tarball and registry hash (`pnpm release:manifest`). Publication, the `v0.1.0-preview.1` tag, and a deployed install test wait for the owner |
+| A18 Repeatable release | **Pass (local RC)** | Packages, registry, and docs built from `0828a17` at `0.1.0-preview.1`; a clean rebuild reproduces every tarball and registry hash (`pnpm release:manifest`). The packages are on npm since 2026-12-24 and a deployed install passed on 2026-12-25; the `v0.1.0-preview.1` tag waits for the owner |
 
 ## Blockers and owner actions
 
 - ThoughtSpot tenant, credentials, and test resource IDs (A05–A09; Phase 0 tenant checks).
-- npm organization `@chartpatch`: the one remaining publication gate for v0.1. Until the five packages are published, the CLI fetches the registry JSON and fails at package installation.
 - The package-naming decision for `@chartpatch/thoughtspot` (§6.1) and written ThoughtSpot EULA clarification (§13.1) gate only the v0.2 adapter ([decision 0006](decisions/0006-v0.1-without-the-thoughtspot-adapter.md)).
 - Registry origin: `https://chartpatch.vercel.app` on a Vercel production build; local builds default to `http://localhost:3000`. The fix is on this branch and is not deployed until it merges.
-- Release: push the `v0.1.0-preview.1` tag on the release commit, which the root `registry.json` pins; then publish with a CI token (release checklist).
+- Release: push the `v0.1.0-preview.1` tag on the release commit, which the root `registry.json` pins; the packages themselves are already on npm (release checklist).
 - Repository settings and launch: social preview, topics, Discussions, private vulnerability reporting at public release, and squash-only merges (`docs/launch/`). Private collaborators can use the reporting routes in `CODE_OF_CONDUCT.md` and `SECURITY.md` now. Firefox, Safari, and mobile smoke checks have not run.
 
 ## Next work

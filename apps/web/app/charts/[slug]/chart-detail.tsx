@@ -89,7 +89,7 @@ function Switch<T extends string>({
           type="button"
           aria-pressed={o === value}
           onClick={() => onChange(o)}
-          className="rounded-md border px-2 py-0.5 aria-pressed:bg-secondary aria-pressed:font-medium"
+          className="rounded-lg border bg-card px-2.5 py-1 hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
         >
           {o}
         </button>

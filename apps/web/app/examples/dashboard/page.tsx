@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageHeader } from "@/components/page-header";
 import { AnalyticsOverviewDemo } from "./demo";
 import { PersonaSwitch } from "./persona";
 
@@ -10,13 +11,14 @@ export const metadata: Metadata = {
 
 export default function DashboardPage() {
   return (
-    <main className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-10">
-      <h1 className="text-3xl font-semibold tracking-tight">Dashboard example</h1>
-      <p className="text-sm text-muted-foreground">
+    <main>
+      <PageHeader title="Dashboard example" icon="dashboard">
         Sample data · fixture mode. Filters run on the server, not in the browser.
-      </p>
-      <PersonaSwitch />
-      <AnalyticsOverviewDemo />
+      </PageHeader>
+      <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-8">
+        <PersonaSwitch />
+        <AnalyticsOverviewDemo />
+      </div>
     </main>
   );
 }

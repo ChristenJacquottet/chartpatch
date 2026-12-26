@@ -49,6 +49,103 @@
     },
     {
       "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "chartpatch-lilac",
+      "type": "registry:theme",
+      "title": "Lilac theme",
+      "description": "The colors of the Chartpatch site as a full shadcn theme: surfaces, text, and chart tokens --chart-1 … --chart-12 for light and dark mode.",
+      "docs": "◗ ● Lilac is on\n    It replaced the shadcn color tokens in your CSS. Your version control has the old ones.",
+      "categories": [
+        "theme"
+      ],
+      "cssVars": {
+        "light": {
+          "radius": "0.8rem",
+          "background": "#fcfbff",
+          "foreground": "#241a4a",
+          "card": "#ffffff",
+          "card-foreground": "#241a4a",
+          "popover": "#ffffff",
+          "popover-foreground": "#241a4a",
+          "primary": "#241a4a",
+          "primary-foreground": "#c9f26b",
+          "secondary": "#e6deff",
+          "secondary-foreground": "#241a4a",
+          "muted": "#f3efff",
+          "muted-foreground": "#5d5484",
+          "accent": "#ebe5ff",
+          "accent-foreground": "#241a4a",
+          "destructive": "#b01745",
+          "border": "#ddd5f5",
+          "input": "#cfc5ee",
+          "ring": "#6a4df5",
+          "chart-1": "#5b3df0",
+          "chart-2": "#d9488f",
+          "chart-3": "#5b9a10",
+          "chart-4": "#2b8fd6",
+          "chart-5": "#a8560a",
+          "chart-6": "#3c25b0",
+          "chart-7": "#7a62ee",
+          "chart-8": "#8f7bf0",
+          "chart-9": "#6d5f9e",
+          "chart-10": "#0f8a94",
+          "chart-11": "#8a3fc0",
+          "chart-12": "#6f6788",
+          "sidebar": "var(--card)",
+          "sidebar-foreground": "var(--card-foreground)",
+          "sidebar-primary": "var(--primary)",
+          "sidebar-primary-foreground": "var(--primary-foreground)",
+          "sidebar-accent": "var(--accent)",
+          "sidebar-accent-foreground": "var(--accent-foreground)",
+          "sidebar-border": "var(--border)",
+          "sidebar-ring": "var(--ring)"
+        },
+        "dark": {
+          "background": "#140e2c",
+          "foreground": "#f1ecff",
+          "card": "#261c58",
+          "card-foreground": "#f1ecff",
+          "popover": "#2b2062",
+          "popover-foreground": "#f1ecff",
+          "primary": "#c9f26b",
+          "primary-foreground": "#1a1238",
+          "secondary": "#3e317e",
+          "secondary-foreground": "#f1ecff",
+          "muted": "#2f2468",
+          "muted-foreground": "#b5abdb",
+          "accent": "#372a72",
+          "accent-foreground": "#f1ecff",
+          "destructive": "#ff8a9f",
+          "border": "#42357f",
+          "input": "#54459a",
+          "ring": "#c9f26b",
+          "chart-1": "#b9e45a",
+          "chart-2": "#ff7fb8",
+          "chart-3": "#8f80ff",
+          "chart-4": "#f2b84b",
+          "chart-5": "#5cc4e8",
+          "chart-6": "#8fb43c",
+          "chart-7": "#a8d24c",
+          "chart-8": "#d3f089",
+          "chart-9": "#e6f7ba",
+          "chart-10": "#4fd0c0",
+          "chart-11": "#c79bff",
+          "chart-12": "#a79fce",
+          "sidebar": "var(--card)",
+          "sidebar-foreground": "var(--card-foreground)",
+          "sidebar-primary": "var(--primary)",
+          "sidebar-primary-foreground": "var(--primary-foreground)",
+          "sidebar-accent": "var(--accent)",
+          "sidebar-accent-foreground": "var(--accent-foreground)",
+          "sidebar-border": "var(--border)",
+          "sidebar-ring": "var(--ring)"
+        }
+      },
+      "meta": {
+        "version": "0.1.0-preview.1"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
       "name": "chart-data-table",
       "type": "registry:component",
       "title": "Chart data table",
@@ -158,6 +255,7 @@
       "type": "registry:component",
       "title": "Chart card",
       "description": "Editable card chrome for Chartpatch charts: title, chart/table switch, loading skeleton, empty, error, stale, and source states.",
+      "docs": "▃▅█ chartpatch\n    rows sent to the model: 0",
       "categories": [
         "primitive"
       ],
@@ -194,7 +292,7 @@
       "type": "registry:block",
       "title": "Bar chart",
       "description": "Categorical comparison from a zero baseline, vertical or horizontal, rendered from a validated Chartpatch dataset and ChartSpec.",
-      "docs": "Render <BarBasic dataset={dataset} spec={spec} />. Validate data at your server boundary; see the dataset contract in the Chartpatch docs.",
+      "docs": "◗ ● bar-basic copied to your repo\n    Render <BarBasic dataset={dataset} spec={spec} />. Validate data at your server boundary; see the dataset contract in the Chartpatch docs.",
       "categories": [
         "bar",
         "chart"
@@ -271,7 +369,7 @@
       "type": "registry:block",
       "title": "Analytics overview",
       "description": "Dashboard with KPI cards, a trend, a breakdown, and a table, loaded through governed queries with a server-side region filter.",
-      "docs": "Pass panels with application resource keys and a query function that calls your authorized server. The default calls POST /api/chartpatch/query.",
+      "docs": "◗ ● analytics-overview copied to your repo\n    Pass panels with application resource keys and a query function that calls your authorized server. The default calls POST /api/chartpatch/query.",
       "categories": [
         "dashboard",
         "block"
@@ -299,7 +397,7 @@
       "type": "registry:block",
       "title": "Answer card",
       "description": "Narrative answer with an inline chart, chart/table switch, safe presentation controls with Undo, source, and a mapping fallback.",
-      "docs": "Pass a validated ChartToolResult from @chartpatch/agent. Narrative text renders as plain text.",
+      "docs": "◗ ● answer-card copied to your repo\n    Pass a validated ChartToolResult from @chartpatch/agent. Narrative text renders as plain text.",
       "categories": [
         "chat",
         "block"
@@ -334,7 +432,7 @@
       "type": "registry:block",
       "title": "Analytics chat",
       "description": "assistant-ui thread with starter prompts, streaming status, plain-text narrative, inline Answer cards, Stop and Retry, and a fixture or live mode badge.",
-      "docs": "Pass a ChatTransport from @chartpatch/assistant-ui (default: same-origin HTTP/SSE at /api/chartpatch). For demos use createScriptedTransport with mode=\"fixture\". History is in memory only.",
+      "docs": "◗ ● analytics-chat copied to your repo\n    Pass a ChatTransport from @chartpatch/assistant-ui (default: same-origin HTTP/SSE at /api/chartpatch). For demos use createScriptedTransport with mode=\"fixture\". History is in memory only.",
       "categories": [
         "chat",
         "block"
@@ -366,7 +464,7 @@
       "type": "registry:block",
       "title": "Grouped bar chart",
       "description": "Comparable series side by side within each category.",
-      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-revenue-by-region-channel.json in the Chartpatch repository.",
+      "docs": "◗ ● bar-grouped copied to your repo\n    Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-revenue-by-region-channel.json in the Chartpatch repository.",
       "categories": [
         "bar",
         "chart"
@@ -402,7 +500,7 @@
       "type": "registry:block",
       "title": "Stacked bar chart",
       "description": "Nonnegative additive parts stacked into a total; refuses percentages, averages, and negatives.",
-      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-orders-by-month-channel.json in the Chartpatch repository.",
+      "docs": "◗ ● bar-stacked copied to your repo\n    Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-orders-by-month-channel.json in the Chartpatch repository.",
       "categories": [
         "bar",
         "chart"
@@ -438,7 +536,7 @@
       "type": "registry:block",
       "title": "Line chart",
       "description": "One or several measures over time, in time order, with gaps for missing values.",
-      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-monthly-revenue-by-region.json in the Chartpatch repository.",
+      "docs": "◗ ● line-time-series copied to your repo\n    Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-monthly-revenue-by-region.json in the Chartpatch repository.",
       "categories": [
         "line",
         "chart"
@@ -476,7 +574,7 @@
       "type": "registry:block",
       "title": "Area chart",
       "description": "A single additive measure over time, filled from a zero baseline.",
-      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-monthly-orders.json in the Chartpatch repository.",
+      "docs": "◗ ● area-time-series copied to your repo\n    Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-monthly-orders.json in the Chartpatch repository.",
       "categories": [
         "area",
         "chart"
@@ -517,7 +615,7 @@
       "type": "registry:block",
       "title": "Donut chart",
       "description": "Shares of a complete, positive total with at most eight slices.",
-      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-orders-by-channel.json in the Chartpatch repository.",
+      "docs": "◗ ● donut-share copied to your repo\n    Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-orders-by-channel.json in the Chartpatch repository.",
       "categories": [
         "donut",
         "chart"
@@ -554,7 +652,7 @@
       "type": "registry:block",
       "title": "Scatter chart",
       "description": "Two numeric measures across records, with optional color groups.",
-      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-accounts.json in the Chartpatch repository.",
+      "docs": "◗ ● scatter-correlation copied to your repo\n    Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-accounts.json in the Chartpatch repository.",
       "categories": [
         "scatter",
         "chart"
@@ -591,7 +689,7 @@
       "type": "registry:block",
       "title": "KPI",
       "description": "One validated value in large tabular numerals; never an implicit sum.",
-      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-total-orders.json in the Chartpatch repository.",
+      "docs": "◗ ● kpi-single copied to your repo\n    Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-total-orders.json in the Chartpatch repository.",
       "categories": [
         "kpi",
         "chart"
@@ -625,7 +723,7 @@
       "type": "registry:block",
       "title": "KPI with trend",
       "description": "The latest value, labeled as latest, with a sparkline of its history.",
-      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-active-customers.json in the Chartpatch repository.",
+      "docs": "◗ ● kpi-trend copied to your repo\n    Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-active-customers.json in the Chartpatch repository.",
       "categories": [
         "kpi",
         "chart"
@@ -662,7 +760,7 @@
       "type": "registry:block",
       "title": "Data table",
       "description": "Exact, unrounded values with unit formatting and 50-row pagination.",
-      "docs": "Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-detail.json in the Chartpatch repository.",
+      "docs": "◗ ● data-table copied to your repo\n    Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-detail.json in the Chartpatch repository.",
       "categories": [
         "data",
         "chart"

@@ -39,6 +39,23 @@ test("registry:build writes every item for the requested origin, and it validate
       item.registryDependencies.filter((dep) => dep.includes("://")),
       [`${ORIGIN}/r/chart-card.json`, `${ORIGIN}/r/chart-defs.json`],
     );
+
+    // Lilac is a whole shadcn theme, so it must set every token the neutral one defines.
+    const lilac = JSON.parse(readFileSync(path.join(out, "chartpatch-lilac.json"), "utf8")).cssVars;
+    const globals = readFileSync(path.join(root, "apps/web/app/globals.css"), "utf8");
+    for (const [mode, rule] of [
+      ["light", "\n:root {"],
+      ["dark", "\n.dark {"],
+    ]) {
+      const from = globals.indexOf(rule);
+      const names = [...globals.slice(from, globals.indexOf("}", from)).matchAll(/--([\w-]+):/g)];
+      assert.ok(names.length > 25, mode);
+      for (const [, name] of names) assert.ok(lilac[mode][name], `${mode} --${name}`);
+      assert.ok(lilac[mode]["sidebar-ring"], mode);
+    }
+    const theme = JSON.parse(readFileSync(path.join(out, "chartpatch-theme.json"), "utf8")).cssVars;
+    assert.ok(Object.keys(theme.light).every((name) => name.startsWith("chart-")));
+
     for (const file of files) {
       const origins = readFileSync(path.join(out, file), "utf8").match(
         /https?:\/\/[^/"\\\s]+\/r\//g,

@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-on-dark.svg">
+  <img src="docs/brand/banner.svg" alt="Chartpatch: a bar chart character wearing an eyepatch">
+</picture>
+
 # Chartpatch
 
 **AI chat chart blocks where the model never sees your data rows.**
@@ -112,12 +117,12 @@ Copied blocks own the visible composition. The packages own schemas, validation,
 
 ## Registry items
 
-Twenty items, each installable by URL or as `@chartpatch/<item>`:
+Twenty-one items, each installable by URL or as `@chartpatch/<item>`:
 
 - **Presentations (10):** `bar-basic`, `bar-grouped`, `bar-stacked`, `line-time-series`, `area-time-series`, `donut-share`, `scatter-correlation`, `kpi-single`, `kpi-trend`, `data-table`
 - **Product blocks (3):** `analytics-overview`, `answer-card`, `analytics-chat` ([live previews](https://chartpatch.vercel.app/blocks))
 - **Primitives (6):** `chart-card`, `chart-data-table`, `chart-defs`, `chart-toolbar`, `chart-view`, `field-mapping`
-- **Theme (1):** `chartpatch-theme`, optional chart tokens `--chart-1` … `--chart-12`
+- **Themes (2):** `chartpatch-theme`, optional chart tokens `--chart-1` … `--chart-12`; `chartpatch-lilac`, the colors of the Chartpatch site as a full shadcn theme
 
 ## How it compares
 
@@ -135,14 +140,14 @@ These are summaries of each project's public docs, not benchmarks; check them fo
 - A table alternative on every chart, keyboard legends, and axe-clean pages in light and dark. Gate evidence is in [docs/implementation-status.md](docs/implementation-status.md).
 - Recharts is the only renderer. There is no waterfall, heatmap, funnel, treemap, box plot, or Sankey yet.
 - Copied blocks never update themselves; upgrades follow the release notes.
-- The ThoughtSpot adapter is experimental and outside v0.1.
+- The npm packages are a 0.1 preview. The ThoughtSpot adapter is experimental, unpublished, and outside v0.1.
 
 ## Tests
 
 | Command | What it covers |
 | --- | --- |
-| `pnpm test` | 356 unit and contract tests across the packages and the reference app, including the recovery eval |
-| `pnpm test:e2e` | 58 Chromium tests against a production build: demos, keyboard use, axe in light and dark |
+| `pnpm test` | 482 unit and contract tests across the packages and the reference app, including the recovery eval |
+| `pnpm test:e2e` | 89 Chromium tests against a production build: demos, keyboard use, axe in light and dark |
 | `pnpm test:consumer` | Installs the blocks into new Next.js and Vite apps from packed tarballs, builds them, and checks the rendered chart |
 | `pnpm --filter @chartpatch/web test:visual` | 78 screenshot comparisons, run on Linux in CI |
 

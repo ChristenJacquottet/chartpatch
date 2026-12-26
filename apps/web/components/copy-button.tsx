@@ -3,6 +3,7 @@
 import { Check, Copy } from "lucide-react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { cue } from "@/lib/brand/cue";
 
 export function CopyButton({
   text,
@@ -24,6 +25,7 @@ export function CopyButton({
         try {
           await navigator.clipboard.writeText(typeof text === "function" ? text() : text);
           setCopied(true);
+          cue("wink");
           setTimeout(() => setCopied(false), 1500);
         } catch {
           setCopied(false);

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import * as React from "react";
+import { BrandIcon } from "@/components/brand/art";
+import { Live } from "@/components/brand/live";
 import { ChartView as BlockView } from "@/components/chartpatch/chart-view/chart-view";
 import { BLOCKS, EXAMPLES } from "@/lib/examples";
 
@@ -37,8 +39,9 @@ export function Gallery() {
               type="button"
               aria-pressed={family === f}
               onClick={() => setFamily(f)}
-              className="rounded-md border px-2.5 py-1 text-sm aria-pressed:bg-secondary aria-pressed:font-medium"
+              className="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-sm font-medium [--art-paper:var(--card)] hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:[--art-paper:var(--primary)] dark:aria-pressed:[--patch:var(--card)]"
             >
+              <BrandIcon name={f === "all" ? "gallery" : f} className="size-5" />
               {f === "kpi" ? "KPI" : f[0]!.toUpperCase() + f.slice(1)}
             </button>
           ))}
@@ -75,7 +78,12 @@ export function Gallery() {
           </li>
         ))}
       </ul>
-      {shown.length === 0 ? <p className="text-muted-foreground">No charts match.</p> : null}
+      {shown.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 py-10">
+          <Live mood="puzzled" watch idle className="size-36" />
+          <p className="text-muted-foreground">No charts match.</p>
+        </div>
+      ) : null}
     </div>
   );
 }

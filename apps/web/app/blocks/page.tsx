@@ -3,6 +3,7 @@ import Link from "next/link";
 import type * as React from "react";
 import { AnalyticsChatDemo } from "@/app/examples/chat/demo";
 import { InstallTabs } from "@/components/install-tabs";
+import { PageHeader } from "@/components/page-header";
 import { AnswerCardDemo } from "./answer-demo";
 import { AnalyticsOverviewPreview } from "./overview-demo";
 
@@ -72,57 +73,65 @@ const BLOCKS: Block[] = [
 
 export default function BlocksPage() {
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-12 px-4 py-10">
-      <div className="flex flex-col gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight">Blocks</h1>
-        <p className="max-w-2xl text-muted-foreground">
+    <main>
+      <PageHeader title="Blocks" icon="blocks" width="max-w-5xl">
+        <p>
           Compositions built from the chart blocks. Each one is live below, runs on synthetic sample
           data, and installs as source you own.
         </p>
-        <nav aria-label="Blocks on this page" className="-mx-1 flex flex-wrap gap-1 text-sm">
+        <nav aria-label="Blocks on this page" className="mt-3 -ml-2 flex flex-wrap gap-1 text-sm">
           {BLOCKS.map((block) => (
             <a
               key={block.id}
               href={`#${block.id}`}
-              className="rounded-md px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="rounded-md px-2 py-1 font-medium underline-offset-4 hover:bg-on-ground/10"
             >
               {block.title}
             </a>
           ))}
         </nav>
+      </PageHeader>
+      <div className="mx-auto flex max-w-5xl flex-col gap-16 px-4 py-12">
+        {BLOCKS.map((block) => (
+          <section key={block.id} className="flex flex-col gap-4" aria-labelledby={block.id}>
+            <div className="flex flex-col gap-2">
+              <h2 id={block.id} className="scroll-mt-20 font-display text-3xl">
+                {block.title}{" "}
+                <code className="font-mono text-sm font-normal tracking-normal text-muted-foreground">
+                  {block.item}
+                </code>
+              </h2>
+              <p className="max-w-2xl text-muted-foreground">{block.summary}</p>
+              <ul className="max-w-2xl list-disc pl-5 text-sm text-muted-foreground">
+                {block.points.map((point) => (
+                  <li key={point}>{point}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="flex min-w-0 flex-col gap-3 rounded-2xl bg-muted p-3 sm:p-5">
+              <p className="text-xs font-medium text-muted-foreground">
+                Live preview · sample data
+              </p>
+              {block.preview}
+              <p className="text-xs text-muted-foreground">{block.previewNote}</p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">Install {block.item}</h3>
+              <InstallTabs item={block.item} />
+            </div>
+            {block.example ? (
+              <p className="text-sm">
+                <Link
+                  href={block.example.href}
+                  className="font-medium underline underline-offset-4"
+                >
+                  {block.example.label}
+                </Link>
+              </p>
+            ) : null}
+          </section>
+        ))}
       </div>
-      {BLOCKS.map((block) => (
-        <section key={block.id} className="flex flex-col gap-4" aria-labelledby={block.id}>
-          <div className="flex flex-col gap-2">
-            <h2 id={block.id} className="scroll-mt-20 text-xl font-semibold">
-              {block.title}{" "}
-              <code className="text-sm font-normal text-muted-foreground">{block.item}</code>
-            </h2>
-            <p className="max-w-2xl text-muted-foreground">{block.summary}</p>
-            <ul className="max-w-2xl list-disc pl-5 text-sm text-muted-foreground">
-              {block.points.map((point) => (
-                <li key={point}>{point}</li>
-              ))}
-            </ul>
-          </div>
-          <div className="flex min-w-0 flex-col gap-3 rounded-xl border p-3 sm:p-5">
-            <p className="text-xs font-medium text-muted-foreground">Live preview · sample data</p>
-            {block.preview}
-            <p className="text-xs text-muted-foreground">{block.previewNote}</p>
-          </div>
-          <div className="flex flex-col gap-2">
-            <h3 className="text-sm font-medium">Install {block.item}</h3>
-            <InstallTabs item={block.item} />
-          </div>
-          {block.example ? (
-            <p className="text-sm">
-              <Link href={block.example.href} className="font-medium underline underline-offset-4">
-                {block.example.label}
-              </Link>
-            </p>
-          ) : null}
-        </section>
-      ))}
     </main>
   );
 }

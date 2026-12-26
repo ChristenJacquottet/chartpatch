@@ -1,5 +1,6 @@
 import type { ChartSpec } from "@chartpatch/core";
 import { notFound } from "next/navigation";
+import { Face, Wordmark } from "@/components/brand/art";
 import { ChartView } from "@/components/chartpatch/chart-view/chart-view";
 import { BLOCKS, type BlockName, EXAMPLES } from "@/lib/examples";
 import { SITE_TAGLINE } from "@/lib/site";
@@ -17,17 +18,20 @@ export default async function OgFrame({ params }: { params: Promise<{ slug: stri
   return (
     <div
       data-og-frame
-      className="flex h-[640px] w-[1280px] items-center gap-12 bg-background px-16"
+      className="flex h-[640px] w-[1280px] items-center gap-12 bg-ground px-16 text-on-ground"
     >
       <div className="flex w-[420px] shrink-0 flex-col gap-4">
-        <p className="text-lg font-medium text-muted-foreground">Chartpatch</p>
+        <p className="mb-2 flex items-center gap-4">
+          <Face className="size-16" />
+          <Wordmark className="h-9" />
+        </p>
         {slug === "home" ? (
           // The site tagline is longer than a block title, so it sets one size smaller.
-          <p className="text-4xl font-semibold tracking-tight text-balance">{SITE_TAGLINE}</p>
+          <p className="font-display text-[40px] text-balance">{SITE_TAGLINE}</p>
         ) : (
-          <p className="text-5xl font-semibold tracking-tight text-balance">{ex.title}</p>
+          <p className="font-display text-[52px] text-balance">{ex.title}</p>
         )}
-        <p className="text-xl text-muted-foreground">
+        <p className="text-xl font-medium">
           {slug === "home" ? "shadcn/ui · Recharts · Vercel AI SDK · assistant-ui" : ex.summary}
         </p>
       </div>

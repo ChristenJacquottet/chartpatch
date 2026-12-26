@@ -75,6 +75,8 @@ const EXTRA_ITEMS = [
   "answer-card",
   "analytics-chat",
 ];
+/** One after the other: each replaces the colors of the one before. */
+const THEMES = ["chartpatch-theme", "chartpatch-lilac"];
 
 function run(cmd: string, argv: string[], cwd: string, env: NodeJS.ProcessEnv = {}) {
   console.log(`$ ${cmd} ${argv.join(" ")}  (${path.relative(work, cwd) || "."})`);
@@ -272,10 +274,19 @@ async function consumer(framework: string) {
   run(...shadcn("add", address, "-y"), dir);
   // A14: every presentation and product block must also install and pass the production build.
   if (mode !== "github" && process.env.CHARTPATCH_SMOKE_ALL !== "0") {
-    const all = EXTRA_ITEMS.map((n) =>
-      mode === "namespace" ? `@chartpatch/${n}` : `http://localhost:${REGISTRY_PORT}/r/${n}.json`,
-    );
-    run(...shadcn("add", ...all, "-y"), dir);
+    const ref = (n: string) =>
+      mode === "namespace" ? `@chartpatch/${n}` : `http://localhost:${REGISTRY_PORT}/r/${n}.json`;
+    run(...shadcn("add", ...EXTRA_ITEMS.map(ref), "-y"), dir);
+    for (const theme of THEMES) {
+      run(...shadcn("add", ref(theme), "-y"), dir);
+      const { cssVars } = JSON.parse(
+        readFileSync(path.join(work, "registry", "r", `${theme}.json`), "utf8"),
+      );
+      const css = readFileSync(path.join(dir, cfg.tailwind.css), "utf8");
+      for (const [token, value] of Object.entries({ ...cssVars.light, ...cssVars.dark }))
+        if (!css.includes(`--${token}: ${value};`))
+          throw new Error(`${theme} did not set --${token} to ${value} in ${cfg.tailwind.css}.`);
+    }
   }
 
   verifyInstalledPackages(dir);

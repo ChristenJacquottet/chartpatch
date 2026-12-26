@@ -6,10 +6,12 @@ import { describe, expect, it } from "vitest";
  * Palette contrast (SPEC.md §10.4): every chart token must reach 3:1 against the card surface
  * (WCAG 1.4.11 non-text contrast); muted text must reach 4.5:1 against background and card.
  */
-const css = readFileSync(resolve(__dirname, "../app/globals.css"), "utf8");
+const neutral = readFileSync(resolve(__dirname, "../app/globals.css"), "utf8");
+/** The site's colors, shipped as `chartpatch-lilac`. */
+const lilac = readFileSync(resolve(__dirname, "../app/brand.css"), "utf8");
 
-function block(selector: string): Record<string, string> {
-  const start = css.indexOf(`${selector} {`);
+function block(css: string, selector: string): Record<string, string> {
+  const start = css.indexOf(`\n${selector} {`);
   const body = css.slice(start, css.indexOf("}", start));
   return Object.fromEntries(
     [...body.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]),
@@ -36,8 +38,16 @@ function oklchToLinearRgb(value: string): [number, number, number] {
   ];
 }
 
+function hexToLinearRgb(value: string): [number, number, number] {
+  const channel = (i: number) => {
+    const v = Number.parseInt(value.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return [channel(1), channel(3), channel(5)];
+}
+
 function luminance(value: string) {
-  const [r, g, b] = oklchToLinearRgb(value);
+  const [r, g, b] = value.startsWith("#") ? hexToLinearRgb(value) : oklchToLinearRgb(value);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
@@ -47,8 +57,10 @@ function contrast(a: string, b: string) {
 }
 
 describe.each([
-  ["light", block(":root")],
-  ["dark", block(".dark")],
+  ["light", block(neutral, ":root")],
+  ["dark", block(neutral, ".dark")],
+  ["Lilac light", block(lilac, "html:not(:has([data-neutral]))")],
+  ["Lilac dark", block(lilac, "html:not(:has([data-neutral])) .dark")],
 ])("%s palette", (_name, tokens) => {
   it.each(Array.from({ length: 12 }, (_, i) => `chart-${i + 1}`))(
     "%s reaches 3:1 on the card surface",
@@ -60,4 +72,12 @@ describe.each([
     expect(contrast(tokens["muted-foreground"]!, tokens.background!)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(tokens["muted-foreground"]!, tokens.card!)).toBeGreaterThanOrEqual(4.5);
   });
+  it.each(["card", "popover", "primary", "secondary", "accent"])(
+    "text on %s reaches 4.5:1",
+    (surface) => {
+      expect(contrast(tokens[`${surface}-foreground`]!, tokens[surface]!)).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    },
+  );
 });

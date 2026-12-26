@@ -143,11 +143,12 @@ test("site header at 375px", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 });
   await page.goto("/examples/dashboard?theme=light");
   const header = page.locator("header").first();
-  await expectGeistLoaded(page);
+  // The site itself uses the brand fonts (docs/brand.md); only block previews are in Geist.
+  await page.evaluate(() => document.fonts.ready);
   await settled(header);
   await expect(header).toHaveScreenshot("header-375-closed.png");
   await page.getByRole("button", { name: "Open menu" }).click();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Explore" })).toBeVisible();
   const hidden = await page.evaluate(() => {
     const nav = document.querySelector("header nav:not(.hidden)")!;
     return [...nav.querySelectorAll("a")].filter(

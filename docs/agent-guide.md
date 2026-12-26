@@ -9,13 +9,11 @@ This guide is for coding agents that install Chartpatch into someone's app, and 
 
 ## Discover and install
 
-During the pre-publish preview, the CLI can fetch the registry JSON. The package installation step requires the v0.1 `@chartpatch/*` packages to be published on npm. Run `pnpm test:consumer` in this repository to try a complete install from local tarballs.
-
 - **Direct URL.** One command, nothing to configure: `pnpm dlx shadcn@4.23.0 add https://chartpatch.vercel.app/r/<item>.json`.
 - **Registry namespace.** Add `"registries": { "@chartpatch": "https://chartpatch.vercel.app/r/{name}.json" }` to `components.json`, then run `pnpm dlx shadcn@4.23.0 add @chartpatch/<item>`. `@chartpatch/<item>` resolves only after that entry exists. For a local checkout, use the origin of the local docs server (`pnpm dev`, port 3000 by default).
 - **shadcn MCP server.** Run `pnpm dlx shadcn@4.23.0 mcp init --client <tool>`. With the namespace configured, the agent can search and install `@chartpatch` items. No Chartpatch-specific server is needed.
 - **Skill.** `skills/chartpatch/SKILL.md` in the repository holds these recipes in Agent Skills format.
-- **Items (20):** presentations `bar-basic`, `bar-grouped`, `bar-stacked`, `line-time-series`, `area-time-series`, `donut-share`, `scatter-correlation`, `kpi-single`, `kpi-trend`, `data-table`; product blocks `analytics-overview`, `answer-card`, `analytics-chat`; primitives `chart-card`, `chart-data-table`, `chart-defs`, `chart-toolbar`, `chart-view`, `field-mapping`; theme `chartpatch-theme`.
+- **Items (21):** presentations `bar-basic`, `bar-grouped`, `bar-stacked`, `line-time-series`, `area-time-series`, `donut-share`, `scatter-correlation`, `kpi-single`, `kpi-trend`, `data-table`; product blocks `analytics-overview`, `answer-card`, `analytics-chat`; primitives `chart-card`, `chart-data-table`, `chart-defs`, `chart-toolbar`, `chart-view`, `field-mapping`; themes `chartpatch-theme` (chart colors only) and `chartpatch-lilac` (replaces every shadcn color token; install it only when asked).
 - **Machine-readable docs:** `/llms.txt`, `/llms-full.txt`, a `.md` twin of every docs and gallery page, and JSON Schemas under `/schema/v1/`.
 
 ## Recipe: render my dataset

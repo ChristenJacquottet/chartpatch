@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="dataset">
+<path d="M6 11V37c0 8 36 8 36 0V11Z" fill="#a996ff" stroke="#a996ff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M6 11a18 6.5 0 1 0 36 0a18 6.5 0 1 0 -36 0Z" fill="#c9f26b" stroke="#a996ff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M7 24c3 6 31 6 34 0" fill="none" stroke="#1a113d" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>
