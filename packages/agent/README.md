@@ -46,4 +46,32 @@ JSON Schema cannot express every runtime rule (for example, no markup or URLs in
 
 `chartToolDescription()` and `chartSystemPrompt({ toolName })` are generated from core's chart types, variants, palettes, lint codes, and limits, so prompts cannot drift from validation.
 
-See `@chartpatch/ai-sdk` for a ready-made Vercel AI SDK tool. MIT licensed.
+## Use with any LLM SDK (OpenAI, Anthropic, Gemini, AI SDK v6)
+
+`@chartpatch/agent` has no dependency on `ai`. Use the same zero-row validation loop with any provider SDK:
+
+```ts
+import {
+  buildChartToolResult,
+  chartSystemPrompt,
+  chartToolDescription,
+  summarizeChartToolResult,
+  toJsonSchema,
+} from "@chartpatch/agent";
+
+// Register the schema + description on your OpenAI, Anthropic, Gemini, or AI SDK v6 tool.
+const parameters = toJsonSchema("chart-tool-input", { target: "draft-7", refs: false });
+const description = chartToolDescription();
+const system = chartSystemPrompt({ toolName: "chart" });
+
+// On tool call: resolve `datasetId` with your own authorization, build the full result for your
+// UI, and send ONLY the row-free summary back to the model's conversation history.
+const result = buildChartToolResult(authorizedDataset, {
+  resultId: `chart-${toolCallId}`,
+  spec: args.spec,
+  preferredType: args.preferredType,
+});
+const forModel = summarizeChartToolResult(result);
+```
+
+See `@chartpatch/ai-sdk` for a ready-made Vercel AI SDK (`ai@7`) tool. MIT licensed.

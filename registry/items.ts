@@ -144,6 +144,31 @@ export const items: RegistryItemSource[] = [
     files: ["registry/chartpatch/chart-view/chart-view.tsx"],
   },
   {
+    name: "chart-insights",
+    type: "registry:component",
+    title: "Chart insights strip",
+    description:
+      "Deterministic, zero-LLM callout pills for validated chart takeaways. Browser-only; never sends row values to a model.",
+    categories: ["primitive"],
+    files: ["registry/chartpatch/chart-insights/chart-insights.tsx"],
+  },
+  {
+    name: "analytics-workbench",
+    type: "registry:block",
+    title: "Analytics workbench",
+    description:
+      "AI + BI dashboard split view with KPIs, deterministic insight pills, click-to-focus zero-refetch edits with 10-step Undo, governed filters, Prompt Inspector, and live Chart Crimes sandbox.",
+    docs: copied(
+      "analytics-workbench",
+      "Pass panels with application resource keys and an optional governed query function. Presentation edits run locally with zero refetch.",
+    ),
+    categories: ["dashboard", "chat", "block"],
+    files: [
+      "registry/chartpatch/analytics-workbench/analytics-workbench.tsx",
+      "registry/chartpatch/analytics-workbench/workbench-crimes.tsx",
+    ],
+  },
+  {
     name: "analytics-overview",
     type: "registry:block",
     title: "Analytics overview",
@@ -245,6 +270,34 @@ export const items: RegistryItemSource[] = [
       "Exact, unrounded values with unit formatting and 50-row pagination.",
       ["default"],
       "retail-detail",
+    ],
+    [
+      "combo-bar-line",
+      "Combo bar + line chart",
+      "Bars from a zero baseline paired with lines, refusing unlabeled or deceptive dual axes.",
+      ["default", "gradient", "dashed", "glow"],
+      "retail-combo-revenue-margin",
+    ],
+    [
+      "funnel-conversion",
+      "Conversion funnel",
+      "Ordered stage funnel with exact counts and deterministic step and overall conversion rates.",
+      ["default", "gradient"],
+      "retail-conversion-funnel",
+    ],
+    [
+      "waterfall-variance",
+      "Waterfall variance bridge",
+      "Opening, delta, subtotal, and total steps with explicit role separation so totals never double-count.",
+      ["default", "gradient", "hatched"],
+      "retail-profit-bridge",
+    ],
+    [
+      "heatmap-matrix",
+      "Heatmap matrix",
+      "Accessible 2D intensity grid with sequential and diverging ramps, arrow-key navigation, and table toggle.",
+      ["default", "dotted"],
+      "retail-region-quarter-heatmap",
     ],
   ]),
 ];

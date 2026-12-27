@@ -1,4 +1,10 @@
-import { isAdditive, isTemporal } from "../fields.js";
+import {
+  findWaterfallRoleField,
+  isAdditive,
+  isTemporal,
+  toPlotNumber,
+  unitSignature,
+} from "../fields.js";
 import { LIMITS } from "../limits.js";
 import type { ChartDataset, Field } from "../schemas/dataset.js";
 import type { ChartSpec, ChartSuggestion, ChartType } from "../schemas/spec.js";
@@ -25,12 +31,17 @@ export const SUGGESTION_SCORES = {
   kpi: 100,
   multiSeriesLine: 92,
   line: 90,
+  waterfallWithRoles: 86,
   groupedBar: 82,
   bar: 80,
+  combo: 75,
   area: 70,
   stackedBar: 60,
   scatter: 50,
+  heatmap: 45,
+  waterfall: 42,
   donut: 40,
+  funnel: 35,
   table: 10,
   ambiguityPenalty: 30,
   preferredBonus: 1000,
@@ -86,7 +97,7 @@ export function suggestCharts(
     const n = distinct(f);
     return n >= 2 && n <= LIMITS.seriesPerPlot;
   });
-  const units = new Set(measures.map((m) => `${m.unit ?? "number"}:${m.currency ?? ""}`));
+  const units = new Set(measures.map(unitSignature));
   const sameUnit = units.size <= 1;
   const uncertainty = uncertain
     ? `No field is marked as a measure; "${measures.map((m) => m.label).join('", "')}" ${measures.length === 1 ? "is" : "are"} numeric with an unknown role.`
@@ -256,6 +267,180 @@ export function suggestCharts(
         SUGGESTION_SCORES.scatter,
         [
           `"${m0.label}" and "${m1.label}" are both numeric, so a scatter can show their relationship.`,
+        ],
+      );
+
+      // Combo: 1 category/temporal axis + >= 2 measures (dualAxis with labels when units differ).
+      const axis = t0 ?? c0;
+      if (axis) {
+        const byUnit = new Map<string, Field[]>();
+        for (const m of measures) {
+          const k = unitSignature(m);
+          const list = byUnit.get(k);
+          if (list) list.push(m);
+          else byUnit.set(k, [m]);
+        }
+        const unitGroups = [...byUnit.values()];
+        if (unitGroups.length >= 2) {
+          // Prefer an additive measure for zero-based bars and another unit group for the line.
+          const barGroupIndex = unitGroups.findIndex((g) => g.some(isAdditive));
+          const barGroup = unitGroups[Math.max(barGroupIndex, 0)]!;
+          const lineGroup = unitGroups.find((g) => g !== barGroup)!;
+          const barM = barGroup[0]!;
+          const lineM = lineGroup[0]!;
+          push(
+            {
+              ...base(
+                dataset,
+                "combo",
+                [axis.id, barM.id, lineM.id],
+                `${barM.label} and ${lineM.label} by ${axis.label}`,
+              ),
+              type: "combo",
+              category: axis.id,
+              barMeasures: [barM.id],
+              lineMeasures: [lineM.id],
+              dualAxis: true,
+              barAxisLabel: toSafeTitle(barM.label),
+              lineAxisLabel: toSafeTitle(lineM.label),
+            },
+            SUGGESTION_SCORES.combo,
+            [
+              `"${barM.label}" and "${lineM.label}" use different units, so a dual-axis combo chart labels both scales explicitly.`,
+            ],
+          );
+        } else {
+          push(
+            {
+              ...base(
+                dataset,
+                "combo",
+                [axis.id, m0.id, m1.id],
+                `${m0.label} and ${m1.label} by ${axis.label}`,
+              ),
+              type: "combo",
+              category: axis.id,
+              barMeasures: [m0.id],
+              lineMeasures: [m1.id],
+            },
+            SUGGESTION_SCORES.combo,
+            [
+              `"${m0.label}" and "${m1.label}" share one unit and can be compared as bars and a line on one scale.`,
+            ],
+          );
+        }
+      }
+    }
+
+    // Funnel: ordered additive nonnegative categories (or explicitly preferred).
+    if (c0 && dataset.completeness.status === "complete" && isAdditive(m0)) {
+      const stageVals = dataset.rows
+        .filter((r) => r[c0.id] !== null)
+        .map((r) => toPlotNumber(m0, r[m0.id]));
+      const allNonNeg =
+        stageVals.length >= 2 &&
+        stageVals.length <= LIMITS.funnelStages &&
+        stageVals.every((v): v is number => v !== null && v >= 0) &&
+        (stageVals[0] ?? 0) > 0;
+      const monotonic =
+        allNonNeg &&
+        stageVals.every((v, i) => i === 0 || (v as number) <= (stageVals[i - 1] as number));
+      if (monotonic || options.preferredType === "funnel") {
+        push(
+          {
+            ...base(dataset, "funnel", [c0.id, m0.id], `${m0.label} funnel by ${c0.label}`),
+            type: "funnel",
+            stage: c0.id,
+            value: m0.id,
+            showConversion: true,
+          },
+          SUGGESTION_SCORES.funnel,
+          [
+            `The result is complete and "${m0.label}" is additive across ordered stages in "${c0.label}".`,
+          ],
+        );
+      }
+    }
+
+    // Waterfall: explicit step-role dimension (start/delta/subtotal/total) or preferredType.
+    if (isAdditive(m0)) {
+      const roleField = findWaterfallRoleField(dataset, { requireAnchor: false });
+      if (roleField) {
+        const wfCat = categorical.find((f) => f.id !== roleField.id);
+        if (wfCat) {
+          push(
+            {
+              ...base(
+                dataset,
+                "waterfall",
+                [wfCat.id, m0.id, roleField.id],
+                `${m0.label} bridge by ${wfCat.label}`,
+              ),
+              type: "waterfall",
+              category: wfCat.id,
+              value: m0.id,
+              roleField: roleField.id,
+            },
+            SUGGESTION_SCORES.waterfallWithRoles,
+            [
+              `"${roleField.label}" classifies start, delta, subtotal, and total steps for an additive waterfall bridge.`,
+            ],
+          );
+        }
+      } else if (c0 && options.preferredType === "waterfall") {
+        push(
+          {
+            ...base(dataset, "waterfall", [c0.id, m0.id], `${m0.label} bridge by ${c0.label}`),
+            type: "waterfall",
+            category: c0.id,
+            value: m0.id,
+          },
+          SUGGESTION_SCORES.waterfall,
+          [`"${m0.label}" is additive across "${c0.label}" steps.`],
+        );
+      }
+    }
+
+    // Heatmap: two distinct categorical dimensions (or temporal + categorical when preferred) + measure.
+    const hmX =
+      categorical.length >= 2
+        ? categorical[0]
+        : options.preferredType === "heatmap"
+          ? t0
+          : undefined;
+    const hmY =
+      categorical.length >= 2
+        ? categorical[1]
+        : options.preferredType === "heatmap"
+          ? c0
+          : undefined;
+    if (hmX && hmY && hmX.id !== hmY.id) {
+      let hasNeg = false;
+      let hasPos = false;
+      for (const r of dataset.rows) {
+        const n = toPlotNumber(m0, r[m0.id]);
+        if (n === null) continue;
+        if (n < 0) hasNeg = true;
+        if (n > 0) hasPos = true;
+      }
+      const scale: "sequential" | "diverging" = hasNeg && hasPos ? "diverging" : "sequential";
+      push(
+        {
+          ...base(
+            dataset,
+            "heatmap",
+            [hmX.id, hmY.id, m0.id],
+            `${m0.label} by ${hmX.label} and ${hmY.label}`,
+          ),
+          type: "heatmap",
+          x: hmX.id,
+          y: hmY.id,
+          value: m0.id,
+          scale,
+        },
+        SUGGESTION_SCORES.heatmap,
+        [
+          `"${hmX.label}" and "${hmY.label}" form a two-dimensional matrix of "${m0.label}" values.`,
         ],
       );
     }

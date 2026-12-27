@@ -1,6 +1,6 @@
 import type { Issue } from "../errors.js";
 import { warning } from "../errors.js";
-import { fieldMap, isTemporal } from "../fields.js";
+import { fieldMap, isTemporal, toPlotNumber, unitSignature } from "../fields.js";
 import type { ChartDataset, Field } from "../schemas/dataset.js";
 import type { ChartSpec } from "../schemas/spec.js";
 
@@ -17,6 +17,8 @@ export const LINT_CODES = {
   sampledData: "lint/sampled-data",
   unknownAggregation: "lint/unknown-aggregation",
   possibleTotalRow: "lint/possible-total-row",
+  funnelNonMonotonic: "lint/funnel-non-monotonic",
+  heatmapDivergingRecommended: "lint/heatmap-diverging-recommended",
 } as const;
 
 /** Lints that should make a suggestion require confirmation before use. */
@@ -69,7 +71,7 @@ export function lintChart(dataset: ChartDataset, spec: ChartSpec): Issue[] {
         out.push(
           warning(
             LINT_CODES.lineOverCategories,
-            `A ${spec.type} implies order, but "${dimension.label}" is not a date. Consider bars.`,
+            `A ${spec.type} implies order, but "${dimension.id}" is not a date. Consider bars.`,
             { fieldId: dimension.id },
           ),
         );
@@ -88,10 +90,74 @@ export function lintChart(dataset: ChartDataset, spec: ChartSpec): Issue[] {
       break;
     case "table":
       break;
+    case "combo":
+      measures = [...spec.barMeasures, ...spec.lineMeasures].map(get).filter(isField);
+      dimension = get(spec.category);
+      break;
+    case "funnel": {
+      const valueField = get(spec.value);
+      const stageField = get(spec.stage);
+      measures = [valueField].filter(isField);
+      dimension = stageField;
+      if (valueField && stageField) {
+        let prev: number | null = null;
+        let nonMonotonic = false;
+        for (const r of dataset.rows) {
+          if (r[stageField.id] === null) continue;
+          const n = toPlotNumber(valueField, r[valueField.id]);
+          if (n === null) continue;
+          if (prev !== null && n > prev) {
+            nonMonotonic = true;
+            break;
+          }
+          prev = n;
+        }
+        if (nonMonotonic) {
+          out.push(
+            warning(
+              LINT_CODES.funnelNonMonotonic,
+              `A later stage in "${valueField.id}" exceeds the preceding stage; verify stage ordering or use bars.`,
+              { fieldId: valueField.id },
+            ),
+          );
+        }
+      }
+      break;
+    }
+    case "waterfall":
+      measures = [get(spec.value)].filter(isField);
+      dimension = get(spec.category);
+      break;
+    case "heatmap": {
+      const valueField = get(spec.value);
+      measures = [valueField].filter(isField);
+      dimension = get(spec.x);
+      if (valueField && (spec.scale ?? "sequential") === "sequential") {
+        let hasNeg = false;
+        let hasPos = false;
+        for (const r of dataset.rows) {
+          const n = toPlotNumber(valueField, r[valueField.id]);
+          if (n === null) continue;
+          if (n < 0) hasNeg = true;
+          if (n > 0) hasPos = true;
+          if (hasNeg && hasPos) break;
+        }
+        if (hasNeg && hasPos) {
+          out.push(
+            warning(
+              LINT_CODES.heatmapDivergingRecommended,
+              `"${valueField.id}" contains both negative and positive values; consider scale: "diverging" to anchor zero visually.`,
+              { fieldId: valueField.id },
+            ),
+          );
+        }
+      }
+      break;
+    }
   }
 
   if (spec.type === "bar" || spec.type === "line" || spec.type === "area") {
-    const units = new Set(measures.map((m) => `${m.unit ?? "number"}:${m.currency ?? ""}`));
+    const units = new Set(measures.map(unitSignature));
     if (units.size > 1) {
       out.push(
         warning(
@@ -104,7 +170,7 @@ export function lintChart(dataset: ChartDataset, spec: ChartSpec): Issue[] {
 
   const seriesCount = series
     ? new Set(dataset.rows.map((r) => r[series.id]).filter((v) => v !== null)).size
-    : spec.type === "bar" || spec.type === "line" || spec.type === "area"
+    : spec.type === "bar" || spec.type === "line" || spec.type === "area" || spec.type === "combo"
       ? measures.length
       : 0;
   if (seriesCount > 8) {
@@ -121,14 +187,14 @@ export function lintChart(dataset: ChartDataset, spec: ChartSpec): Issue[] {
       out.push(
         warning(
           LINT_CODES.unknownAggregation,
-          `The aggregation of "${m.label}" is unknown; read values with care.`,
+          `The aggregation of "${m.id}" is unknown; read values with care.`,
           { fieldId: m.id },
         ),
       );
     }
   }
 
-  if (dimension && dimension.type === "string") {
+  if (dimension && dimension.type === "string" && !(spec.type === "waterfall" && spec.roleField)) {
     const hasTotal = dataset.rows.some(
       (r) =>
         typeof r[dimension.id] === "string" && TOTAL_LABEL.test((r[dimension.id] as string).trim()),
@@ -137,8 +203,8 @@ export function lintChart(dataset: ChartDataset, spec: ChartSpec): Issue[] {
       out.push(
         warning(
           LINT_CODES.possibleTotalRow,
-          // Names the field, not the cell: warnings reach the model, and cell text must not.
-          `A row in "${dimension.label}" looks like a total. Plotting it beside its parts misleads; separate it first.`,
+          // Names the field id, not the cell or arbitrary label: warnings reach the model.
+          `A row in "${dimension.id}" looks like a total. Plotting it beside its parts misleads; separate it first.`,
           { fieldId: dimension.id },
         ),
       );

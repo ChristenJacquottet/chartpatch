@@ -1,3 +1,17 @@
+export {
+  type AdapterOptions,
+  type AdapterResult,
+  type ColumnarColumn,
+  type CubeAnnotationMember,
+  type CubeResultSet,
+  type FieldOverride,
+  fromColumnar,
+  fromCubeResponse,
+  fromMetabaseDataset,
+  fromRows,
+  type MetabaseColumn,
+  type MetabaseDatasetPayload,
+} from "./adapters/index.js";
 export { applyChartEdit, ChartHistory } from "./edits/apply.js";
 export * from "./errors.js";
 export {
@@ -18,8 +32,10 @@ export {
   suggestCharts,
   toSafeTitle,
 } from "./inference/suggest.js";
+export { summarizeInsights } from "./insights/index.js";
 export { LIMITS } from "./limits.js";
 export * from "./schemas/dataset.js";
+export * from "./schemas/insights.js";
 export * from "./schemas/spec.js";
 export { validateChart } from "./validate/chart.js";
 export { parseDataset, validateDataset } from "./validate/dataset.js";

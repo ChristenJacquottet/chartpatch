@@ -6,11 +6,12 @@ import { InstallTabs } from "@/components/install-tabs";
 import { PageHeader } from "@/components/page-header";
 import { AnswerCardDemo } from "./answer-demo";
 import { AnalyticsOverviewPreview } from "./overview-demo";
+import { AnalyticsWorkbenchPreview } from "./workbench-demo";
 
 export const metadata: Metadata = {
   title: "Blocks · Chartpatch",
   description:
-    "Three product blocks with live previews and install commands: analytics overview, answer card, and analytics chat.",
+    "Four product blocks with live previews and install commands: analytics workbench, analytics overview, answer card, and analytics chat.",
 };
 
 interface Block {
@@ -25,6 +26,22 @@ interface Block {
 }
 
 const BLOCKS: Block[] = [
+  {
+    id: "block-workbench",
+    item: "analytics-workbench",
+    title: "Analytics workbench",
+    summary:
+      "Split-view executive dashboard and zero-row AI chart assistant with deterministic insight pills, Prompt Inspector, and live Chart Crimes validator.",
+    points: [
+      "Click any card to focus it in the assistant; presentation edits and 10-step Undo run locally with zero data refetch.",
+      "Every card displays deterministic, zero-LLM takeaways via chart-insights while the model receives row-free descriptors only.",
+      "Includes a live Prompt Inspector (rows sent to model: 0) and interactive Chart Crimes sandbox.",
+    ],
+    preview: <AnalyticsWorkbenchPreview />,
+    previewNote:
+      "This preview resolves bundled sample data in the browser with zero network requests. The workbench example routes global filters through the server gateway.",
+    example: { href: "/examples/workbench", label: "Open the full workbench example" },
+  },
   {
     id: "block-overview",
     item: "analytics-overview",

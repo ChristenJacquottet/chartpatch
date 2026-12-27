@@ -17,7 +17,7 @@ Chartpatch is a registry of React chart blocks. Each block is a file you copy in
 One command, nothing to configure:
 
 ```bash
-npx shadcn@4.23.0 add https://chartpatch.vercel.app/r/bar-basic.json
+npx shadcn@4.23.0 add https://chartpatch.dev/r/bar-basic.json
 ```
 
 `pnpm dlx shadcn@4.23.0 add …` works the same way. `4.23.0` is the CLI version the install tests run against.
@@ -30,7 +30,7 @@ To install by name, and to let the shadcn MCP server search Chartpatch items, ad
 
 ```json
 {
-  "registries": { "@chartpatch": "https://chartpatch.vercel.app/r/{name}.json" }
+  "registries": { "@chartpatch": "https://chartpatch.dev/r/{name}.json" }
 }
 ```
 

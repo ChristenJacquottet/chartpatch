@@ -14,6 +14,7 @@
     "format": "biome format --write .",
     "typecheck": "turbo run typecheck && tsc -p tsconfig.scripts.json",
     "test": "turbo run test",
+    "benchmark": "turbo run build --filter=@chartpatch/agent && tsx packages/ai-sdk/examples/benchmark/run.ts",
     "eval:recovery": "turbo run build --filter=@chartpatch/ai-sdk && pnpm --filter @chartpatch/ai-sdk exec vitest run test/recovery.eval.test.ts --reporter=verbose",
     "test:e2e": "pnpm --filter @chartpatch/web test:e2e",
     "test:consumer": "tsx scripts/smoke-consumer.ts",

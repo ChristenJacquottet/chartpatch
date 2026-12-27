@@ -22,15 +22,29 @@ export const DOC_ORDER = [
   "",
   "concepts",
   "data-contracts",
+  "adapters",
+  "caching",
+  "bi-features",
   "theming",
   "accessibility",
+  "ai-chat",
   "agents",
+  "mcp",
   "troubleshooting",
+  "echarts",
   "thoughtspot",
 ];
 
-/** Pages about optional, experimental integrations; llms.txt lists them under "Optional". */
-export const OPTIONAL_DOCS: readonly string[] = ["thoughtspot"];
+/**
+ * Pages about optional, workspace-private preview packages and experimental integrations;
+ * llms.txt lists them under "Optional".
+ */
+export const OPTIONAL_DOCS: readonly string[] = [
+  "caching",
+  "bi-features",
+  "echarts",
+  "thoughtspot",
+];
 
 function parse(slug: string, raw: string): DocPage {
   const m = /^---\n([\s\S]*?)\n---\n/.exec(raw);
@@ -54,10 +68,9 @@ export function getDoc(slug: string): DocPage | null {
       : path.join(contentDir, `${slug || "index"}.md`);
   if (!DOC_ORDER.includes(slug) || !existsSync(file)) return null;
   // The checked-in Markdown has usable production install URLs for readers on GitHub.
-  const raw = readFileSync(file, "utf8").replaceAll(
-    "https://chartpatch.vercel.app/r/",
-    () => `${registryOrigin()}/r/`,
-  );
+  const raw = readFileSync(file, "utf8")
+    .replaceAll("https://chartpatch.dev/r/", () => `${registryOrigin()}/r/`)
+    .replaceAll("https://chartpatch.vercel.app/r/", () => `${registryOrigin()}/r/`);
   return parse(slug, raw);
 }
 

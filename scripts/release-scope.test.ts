@@ -36,9 +36,10 @@ const withPublicAdapter = [...V01_PACKAGES.map((name) => pkg(name)), pkg(ADAPTER
 const names = (packages: WorkspacePackage[]) => packages.map((p) => p.json.name);
 const checks = (result: ReturnType<typeof releaseScope>) => result.failures.map((f) => f.check);
 
-test("v0.1 releases the five packages with no live or legal gate", () => {
+test("v0.1 releases the six packages with no live or legal gate", () => {
   const result = releaseScope(input());
   assert.deepEqual(result.failures, []);
+  assert.equal(result.released.length, 6);
   assert.deepEqual(names(result.released), [...V01_PACKAGES]);
 });
 

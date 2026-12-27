@@ -13,12 +13,12 @@ describe("home page line-up", () => {
         [
           "The donut of averages",
           "donut-not-additive",
-          ""Average order value" is not additive, so it cannot be shown as parts of a whole.",
+          "Field "avg_order_value" is not additive, so it cannot be shown as parts of a whole.",
         ],
         [
           "The East twins",
           "duplicate-keys",
-          "More than one row has the same Region. Chartpatch does not sum them silently; aggregate upstream or use the table.",
+          "More than one row has the same region. Chartpatch does not sum them silently; aggregate upstream or use the table.",
         ],
         [
           "Mister Profit",

@@ -163,7 +163,7 @@ function manifest(depRef: (name: string) => string) {
   return {
     $schema: "https://ui.shadcn.com/schema/registry.json",
     name: "chartpatch",
-    homepage: "https://github.com/christenjacquottet/chartpatch",
+    homepage: "https://chartpatch.dev",
     items: items.map((i) => toItem(i, depRef)),
   };
 }

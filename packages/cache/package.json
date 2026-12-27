@@ -1,0 +1,30 @@
+{
+  "name": "@chartpatch/cache",
+  "version": "0.1.0-preview.2",
+  "private": true,
+  "description": "Tenant-safe, pluggable dataset caching for Chartpatch: mandatory scope-bound keys, canonical filter hashing, singleflight coalescing, stale-while-revalidate, and memory/KV/Redis/Upstash adapters.",
+  "license": "MIT",
+  "author": "Christen Jacquottet",
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChristenJacquottet/chartpatch.git",
+    "directory": "packages/cache"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  }
+}

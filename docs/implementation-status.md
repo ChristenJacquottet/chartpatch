@@ -2,11 +2,254 @@
 
 Update this file at the end of every phase or meaningful slice (SPEC.md §24). Record only gates that actually ran and passed; a gate skipped for missing credentials is **blocked**, not passed.
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-26_
+
+## Cache adapter typing, promise-chain hygiene, & atomic LRU swap (`v0.1.0-preview.2`) — 2026-12-26
+
+Branch `feat/chartpatch-dev-launch`. Resolved the final 3 items in `@chartpatch/cache`:
+
+- **Mandatory atomic Redis `eval()` + mode-specific client types (`adapters/redis.ts`):** Removed the non-atomic `GET`+`SET` generation fallback, required `client.eval()` at runtime (failing fast with `CacheValidationError`), routed generation `set`/`compareAndSwapGeneration`/`advanceGeneration` strictly through Lua `EVAL`, and split `RedisClientLike` into `IoredisClientLike`, `NodeRedisClientLike`, and `UpstashRedisClientLike` with strict `eval` signatures.
+- **Zero `unhandledRejection` serializer tails (`adapters/kv.ts`, `adapters/upstash.ts`, `cache.ts`):** Replaced detached `void next.finally(...)` chains with `tail = run.then(cleanup, cleanup)` while returning `run` directly so caught write failures never emit Node `unhandledRejection` events.
+- **Pre-eviction size check & atomic `commitBypassSwap` (`memory-lru.ts`, `store.ts`, `cache.ts`):** Checked `sizeBytes > maxBytes` before removing any existing entry and added atomic `commitBypassSwap` on `MemoryLruStore` so oversized bypasses never lose prior good entries and concurrent bypasses under `maxEntries: 1` always leave a valid cached hit.
+
+Gates run locally on Windows 11, Node 24.14.1, pnpm 10.28.0 with `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev`:
+
+| Command | Result |
+| --- | --- |
+| `pnpm --filter @chartpatch/cache test` | Passed: 60 tests across 5 files (incl. strict Redis mode typing & missing-`eval` rejection, `unhandledRejection` listener checks across KV/Redis/Upstash/fallback, oversized bypass preservation, and concurrent bypass under `maxEntries: 1`) |
+| `pnpm lint` | Passed (492 files, 0 errors, 0 warnings) |
+| `pnpm typecheck` | Passed (all 12 workspace packages + `tsconfig.scripts.json`) |
+| `pnpm test` (`turbo run test --force`) | Passed: 813 tests across 65 files in 11 workspaces (`core` 141, `react` 24, `agent` 25, `ai-sdk` 45, `assistant-ui` 37, `mcp` 18, `echarts` 38, `cache` 60, `bi-kit` 38, `thoughtspot` 134, `web` 253) |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm release:check` | Passed: 6 v0.1 packages at `0.1.0-preview.2`, 27 registry items for `https://chartpatch.dev`, 72 client/public files scanned clean |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm release:manifest` | Verified on clean committed HEAD on Windows (6 v0.1 packages + 28 registry files) |
+
+## Cache concurrency & tag-cardinality hardening (`v0.1.0-preview.2`) — 2026-12-26
+
+Branch `feat/chartpatch-dev-launch`. Resolved the final 4 concurrency and tag-cardinality items in `@chartpatch/cache`:
+
+- **Staged bypass + atomic conditional generation CAS (`store.ts`, `memory-lru.ts`, `adapters/{kv,redis,upstash}.ts`, `cache.ts`):** Added `compareAndSwapGeneration` and monotonic `advanceGeneration` (synchronous atomic on Memory LRU, atomic Lua `EVAL` on Redis/Upstash, serialized non-regressing guards on KV and raw `set()`), staging bypass payloads first under a globally unique candidate generation key and publishing the generation only conditional on the starting generation still matching.
+- **Post-`GET` generation re-verification (`cache.ts`):** Re-reads and verifies all generation counters immediately after asynchronous payload `store.get()` returns, discarding any payload whose generation moved during `GET` and retrying cleanly or falling through to a fresh miss.
+- **Preserve previous good entry on failed bypass (`cache.ts`):** Defers cleanup of the superseded physical entry until BOTH staged payload write AND atomic generation publish succeed; cleans up unpublished orphans on failure while leaving the prior entry intact.
+- **Bounded tag-set cardinality (`cache.ts`, `adapters/{redis,upstash}.ts`):** Passes tags into `store.delete(key, tags)` and executes `SREM` on obsolete physical keys on delete/supersede/expiration so 100 consecutive bypasses keep tag membership bounded to 1 live entry instead of 101.
+
+Gates run locally on Windows 11, Node 24.14.1, pnpm 10.28.0 with `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev`:
+
+| Command | Result |
+| --- | --- |
+| `pnpm --filter @chartpatch/cache test` | Passed: 55 tests across 5 files (incl. delayed metadata-write, delayed payload-GET, failed-bypass-write, and 100-bypass Redis/Upstash tag-cardinality regression tests) |
+| `pnpm lint` | Passed (492 files, 0 errors, 0 warnings) |
+| `pnpm typecheck` | Passed (all 12 workspace packages + `tsconfig.scripts.json`) |
+| `pnpm test` (`turbo run test --force`) | Passed: 808 tests across 65 files in 11 workspaces (`core` 141, `react` 24, `agent` 25, `ai-sdk` 45, `assistant-ui` 37, `mcp` 18, `echarts` 38, `cache` 55, `bi-kit` 38, `thoughtspot` 134, `web` 253) |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm release:check` | Passed: 6 v0.1 packages at `0.1.0-preview.2`, 27 registry items for `https://chartpatch.dev`, 72 client/public files scanned clean |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm release:manifest` | Verified on clean committed HEAD on Windows (6 v0.1 packages + 28 registry files) |
+
+## Pre-merge adversarial review hardening — Final surgical pass (`v0.1.0-preview.2`) — 2026-12-26
+
+Branch `feat/chartpatch-dev-launch`. Resolved the final 5 edge cases (4 P1 + 1 P2; zero P0s remaining):
+
+- **Strict `rows` path truncation & segment allowlist (`@chartpatch/agent`, `@chartpatch/mcp`):** Truncated all `rows` error paths immediately after the numeric index regardless of issue code (preventing undeclared row keys with nested object values from leaking) and allowlisted all schema path segments in `packages/agent/src/tools/model-summary.ts` and `packages/mcp/src/model-safe.ts`.
+- **MCP async eviction/revision fencing (`@chartpatch/mcp`):** Added monotonic `revision` tracking, `isCurrent`, `deleteIfCurrent`, and expected-entry guards on `applyRevision`/`undo` in `packages/mcp/src/store.ts` and rechecked exact entry identity + revision after `await resolveDataset(...)` across all reads, lists, edits, insights, and undo in `packages/mcp/src/server.ts`.
+- **Required `scopeKey` on `PinChartInput` (`@chartpatch/bi-kit`, `/docs/bi-features`):** Made `scopeKey: string` mandatory on `PinChartInput` at both compile time and runtime so stale saved `pinChart` callbacks from a prior scope can never attach Scope A data into Scope B after a rerender.
+- **Generation-specific physical cache keys & bypass `keyGen` bump (`@chartpatch/cache`):** Keyed physical store entries by `${scoped.key}:g:${tenantGen}:${resourceGen}:${scopeGen}:${keyGen}` and advanced `keyGeneration` on `bypassCache` writes so a paused `store.set` from an older miss can never overwrite a post-invalidation replacement or completed bypass.
+- **Drilled `Pin starter chart` filter preservation (`bi-liveboard`):** Reused memoized `regionPinFilters` (including `drilledRegionValue`) on the empty Pinned Liveboard `"Pin starter chart"` button so reloading a pinned drilled chart re-resolves cleanly without `unknown-field`.
+
+Gates run locally on Windows 11, Node 24.14.1, pnpm 10.28.0 with `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev`:
+
+| Command | Result |
+| --- | --- |
+| `pnpm exec turbo run build --force --filter=./packages/*` | Passed: all 10 workspace packages built cleanly; verified `packages/mcp/dist/server.js` reports `0.1.0-preview.2` |
+| `pnpm lint` | Passed (492 files, 0 errors, 0 warnings) |
+| `pnpm typecheck` | Passed (all 12 workspace packages + `tsconfig.scripts.json`) |
+| `pnpm test` (`turbo run test --force`) | Passed: 804 tests across 65 files in 11 workspaces (`core` 141, `react` 24, `agent` 25, `ai-sdk` 45, `assistant-ui` 37, `mcp` 18, `echarts` 38, `cache` 51, `bi-kit` 38, `thoughtspot` 134, `web` 253) |
+| `pnpm test:deploy` | Passed: 43 tests (29 node + 14 tsx) |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm build:site` | Passed: all 10 packages built, 27 valid registry items for `https://chartpatch.dev`, 113 static pages built |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm release:check` | Passed: 6 v0.1 packages at `0.1.0-preview.2` (`agent`, `ai-sdk`, `assistant-ui`, `core`, `mcp`, `react`), 27 registry items for `https://chartpatch.dev`, 72 client/public files scanned clean |
+| `pnpm --filter @chartpatch/web exec playwright test --project=chromium --workers=4` | Passed: 125 Chromium tests against production build (0 failures), including drilled `"Pin starter chart"` reload verification |
+| `pnpm test:consumer --mode namespace --framework vite` | Passed: all 27 items installed via `@chartpatch` namespace from packed `0.1.0-preview.2` tarballs into a fresh Vite 8 app, `tsc -b && vite build` clean (524 ms), Chromium verification passed with 0 browser errors |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm release:manifest` | Verified on clean committed HEAD on Windows (6 v0.1 packages + 28 registry files) |
+
+## Pre-merge adversarial review hardening — Round 2 (`v0.1.0-preview.2`) — 2026-12-26
+
+Branch `feat/chartpatch-dev-launch`. Resolved all 11 remaining high-precision edge cases (3 P0, 8 P1) surfaced by live Node probes:
+
+- **MCP fresh row-level reauthorization, byte-exact principals, closed warning allowlist, & full MCP Apps lifecycle (`@chartpatch/mcp`, `@chartpatch/agent`, `@chartpatch/ai-sdk`):** Removed cached HTML/row snapshots from `ResultStore`, stored original requested `datasetKey` (never substituted with `dataset.id`), and re-resolved + re-validated + freshly rendered on every `resources/list`, `resources/read`, `chart_edit`, `chart_insights`, and `undoResult` (evicting immediately on denial or post-narrowing validation failure); eliminated silent `.trim()` principal collapse with strict byte-exact validation and JSON-tuple keys (`JSON.stringify([tenantId, subjectId, scope ?? null])`); enforced shared closed allowlists (`MODEL_SAFE_WARNING_CODES`, `MODEL_SAFE_ISSUE_CODES`) and declared-`fieldId` filtering across `@chartpatch/agent`, `@chartpatch/ai-sdk`, and `@chartpatch/mcp`; upgraded `ui://chartpatch/app` to send JSON-RPC `resources/read` on `ui/notifications/tool-result` and mount sanitized SVG marks + exact tables with working Chart/Table toggle and revocation clearing.
+- **Cache per-key shared generations, `authRevision` KV guard, BI-Kit/Liveboard scope isolation, & adapter percent/currency semantics (`@chartpatch/cache`, `@chartpatch/bi-kit`, `bi-liveboard`, `@chartpatch/core`):** Added store-backed `keyGeneration` (`__chartpatch_gen__:key:<keyHash>`), tuple-keyed singleflight/SWR maps across all 4 generations + `authRevision`, active-flight tracking, and pre-write re-reads so superseded or cross-instance invalidated flights never overwrite newer entries; added optional strongly-consistent `authRevision` binding and honest Cloudflare KV eventual-consistency documentation; quarantined legacy unscoped/cross-scope pins, stripped raw `dataset` rows before persistence, partitioned custom storage keys, and keyed `BiLiveboard` on `JSON.stringify([tenantId, scope])` so scope-only changes synchronously reset filters/drills/in-flight fetches; made percent measures, unresolved percent scales, and percent+currency metadata conflicts strictly non-additive across Cube, Metabase, `validateChart`, and `summarizeInsights`.
+- **Production deploy branch/tag/npm/SHA guards & Cloudflare preflight (`deploy-production.yml`, `/api/health`, `docs/go-live-checklist.md`):** Enforced `refs/heads/main` fail-fast + job guards, removed `skip_npm_check`, required `v<version>` tag at `HEAD` and all 6 v0.1 packages on npm, exposed safe public `buildSha` on `/api/health` and asserted `buildSha === github.sha` + `meta.version` in `smoke-check`, disabled Cloudflare auto-fallback (`auto` selects Vercel only; explicit `cloudflare` fails preflight without `apps/web/open-next.config.ts` and `next >= 16.5.2`), and updated `docs/go-live-checklist.md` to make Vercel Path A.
+
+Gates run locally on Windows 11, Node 24.14.1, pnpm 10.28.0 with `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev`:
+
+| Command | Result |
+| --- | --- |
+| `pnpm exec turbo run build --force --filter=./packages/*` | Passed: all 10 workspace packages built cleanly; verified `packages/mcp/dist/server.js` reports `0.1.0-preview.2` |
+| `pnpm lint` | Passed (492 files, 0 errors, 0 warnings) |
+| `pnpm typecheck` | Passed (all 12 workspace packages + `tsconfig.scripts.json`) |
+| `pnpm test` (`turbo run test --force`) | Passed: 800 tests across 65 files in 11 workspaces (`core` 141, `react` 24, `agent` 25, `ai-sdk` 45, `assistant-ui` 37, `mcp` 17, `echarts` 38, `cache` 49, `bi-kit` 37, `thoughtspot` 134, `web` 253) |
+| `pnpm test:deploy` | Passed: 43 tests (29 node + 14 tsx) |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm build:site` | Passed: all 10 packages built, 27 valid registry items for `https://chartpatch.dev`, 113 static pages built |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm release:check` | Passed: 6 v0.1 packages at `0.1.0-preview.2` (`agent`, `ai-sdk`, `assistant-ui`, `core`, `mcp`, `react`), 27 registry items for `https://chartpatch.dev`, 72 client/public files scanned clean |
+| `pnpm --filter @chartpatch/web exec playwright test --project=chromium --workers=4` | Passed: 124 Chromium tests against production build (0 failures), including Liveboard scope-only reset, legacy pin quarantine, and tuple-partitioned row-free storage |
+| `pnpm test:consumer --mode namespace --framework vite` | Passed: all 27 items installed via `@chartpatch` namespace from packed `0.1.0-preview.2` tarballs into a fresh Vite 8 app, `tsc -b && vite build` clean (559 ms), Chromium verification passed with 0 browser errors |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm release:manifest` | Verified on clean committed HEAD on Windows (6 v0.1 packages + 28 registry files) |
+
+## Pre-merge adversarial review hardening (`v0.1.0-preview.2`) — 2026-12-26
+
+Branch `feat/chartpatch-dev-launch`. Resolved all 20 findings (2 P0, 15 P1, 3 P2) from the independent pre-merge review prior to `v0.1.0-preview.2` merge/release:
+
+- **MCP principal isolation, model-safe boundary, HTTP hardening, & MCP Apps handshake (`@chartpatch/mcp`):** Partitioned result storage and every read/list/edit/insights/undo path by explicit authenticated `McpPrincipal` with fresh dataset reauthorization and revocation eviction; enforced a strict model-safe allowlist stripping `rows`, `field.label`, `warnings[].message`, `spec.title`/`description`/`presentation.series`, and `uiInsights` from tool text/JSON/errors; hardened HTTP with `Origin` allowlisting (`403`), mandatory `resolvePrincipal` (`401`), `application/json` `Content-Type` (`415`), streaming `maxBodyBytes` cancellation (`413`), and batch size capping (`-32600`); served preloadable `ui://chartpatch/app` implementing the MCP Apps `postMessage` handshake (`ui/initialize` / `ui/notifications/tool-result`); rendered escaped dual-axis labels in combo HTML; fixed `fromRows` docs in `packages/mcp/README.md` and `/docs/mcp`.
+- **Agent model-summary boundary, core validation, & adapters (`@chartpatch/agent`, `@chartpatch/ai-sdk`, `@chartpatch/core`, `@chartpatch/react`):** Enforced an explicit model-safe allowlist in `packages/agent/src/tools/model-summary.ts` and opaque field IDs in validator/lint messages, verified with planted-canary tests across `@chartpatch/agent` and `@chartpatch/ai-sdk`; rejected omitted `roleField` (`waterfall-role-required`) on step-role waterfall datasets like `retail-profit-bridge`; enforced `percentScale` unit compatibility on shared axes (`combo`, stacked bars, lints, suggestions); fixed Cube `offset > 0` pagination completeness (`partial` / `unknown`) and preserved non-additive Metabase `type/Percentage` semantics; added non-string metadata guards and pass-1 unsafe integer rejection across all core adapters.
+- **Tenant-safe cache hardening & BI Liveboard scope isolation (`@chartpatch/cache`, `@chartpatch/bi-kit`, `bi-liveboard`):** Embedded and verified full binding metadata + shared store-backed monotonic generation tokens on cache reads, singleflight joins, SWR refreshes, and `bypassCache` writes (enabling multi-instance KV/Redis invalidation); replaced raw upstream error messages in telemetry/stale metadata with safe codes and guarded synchronous `fetcher()` throws; switched canonical key serialization to disjoint type tags (`Date` vs plain objects); hardened `useLiveboard` and `BiLiveboard` to clear ready slots, cross-filters, drills, and in-flight requests immediately on tenant/scope/`storageKey` change; aligned `/docs/caching` and `/docs/bi-features` with implemented options and `0.1.0-preview.2`.
+- **Studio privacy/completeness & standalone template typechecking (`apps/web`, `templates/`):** Separated and synchronously reset pasted-row consent across share links and React exports, stripped value-keyed `presentation.series` on schema-only zero-row exports, marked truncated React exports `completeness.status = "partial"` (raising the complete-only inline cap to 50 rows), added missing BI chart labels (`combo`, `funnel`, `waterfall`, `heatmap`) to `templates/vite-react-dashboard`, and added full `tsc` semantic typechecking across all 3 templates in `apps/web/test/template-integrity.test.ts`.
+- **Deploy workflow, build pipeline, Windows release manifest, & docs polish (`.github/`, `scripts/`, `apps/web`):** Switched `.github/workflows/deploy-production.yml` `auto` default to Vercel, added npm package readiness check and live `/r/bar-basic.json` `meta.version` smoke assertion; updated `scripts/build-site.mjs` to build `./packages/*` (keeping `@chartpatch/mcp` in sync at `0.1.0-preview.2`); updated `scripts/release-manifest.ts` to use `scripts/windows-shell.mjs` on Windows; updated catalog `homepage` to `https://chartpatch.dev`, clarified client Canvas/SVG wording in `/llms.txt`, and added `caching` and `bi-features` to `OPTIONAL_DOCS`.
+
+Gates run locally on Windows 11, Node 24.14.1, pnpm 10.28.0 with `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev`:
+
+| Command | Result |
+| --- | --- |
+| `pnpm exec turbo run build --force --filter=./packages/*` | Passed: all 10 workspace packages built cleanly; verified `packages/mcp/dist/server.js` reports `0.1.0-preview.2` |
+| `pnpm lint` | Passed (491 files, 0 errors, 0 warnings) |
+| `pnpm typecheck` | Passed (all 12 workspace packages + `tsconfig.scripts.json`) |
+| `pnpm test` (`turbo run test --force`) | Passed: 779 tests across 64 files in 11 workspaces (`core` 138, `react` 24, `agent` 25, `ai-sdk` 45, `assistant-ui` 37, `mcp` 13, `echarts` 38, `cache` 44, `bi-kit` 33, `thoughtspot` 134, `web` 248) |
+| `pnpm test:deploy` | Passed: 38 tests (24 node + 14 tsx) |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm build:site` | Passed: all 10 packages built, 27 valid registry items for `https://chartpatch.dev`, 113 static pages built |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm release:check` | Passed: 6 v0.1 packages at `0.1.0-preview.2` (`agent`, `ai-sdk`, `assistant-ui`, `core`, `mcp`, `react`), 27 registry items for `https://chartpatch.dev`, 72 client/public files scanned clean |
+| `pnpm --filter @chartpatch/web exec playwright test --project=chromium --workers=4` | Passed: 123 Chromium tests against production build (0 failures), including tenant-switch Liveboard isolation, synchronous Studio consent reset, Chart Crimes `waterfall-role-required`, light/dark `axe`, and 375/768/1440 checks |
+| `pnpm test:consumer --mode namespace --framework vite` | Passed: all 27 items installed via `@chartpatch` namespace from packed `0.1.0-preview.2` tarballs into a fresh Vite 8 app, `tsc -b && vite build` clean (575 ms), Chromium verification passed with 0 browser errors |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm release:manifest` | Passed cleanly on Windows: wrote `.release/0.1.0-preview.2/manifest.json` covering all 6 v0.1 packages and 28 registry files |
+
+## Unified `chartpatch.dev` launch consolidation — 2026-12-26
+
+Branch `feat/chartpatch-dev-launch`. Unified three completed feature branches with zero regressions:
+
+1. `feat/star-blitz-dashboards-adapters-mcp` (universal adapters, deterministic insights + `chart-insights`, 4 BI chart blocks, `analytics-workbench`, `@chartpatch/mcp`, `https://chartpatch.dev` cutover).
+2. `feat/growth-starter-and-benchmark` (two-tool AI SDK starter, 18-case benchmark, multi-provider adapters, browser-only Studio CSV/TSV/JSON paste + share links + React/CLI export, 3 standalone templates, `hero-loop.webp`, `/docs/ai-chat`, production deploy workflow).
+3. `feat/bi-cache-and-liveboard` (workspace-private v0.2 preview packages `@chartpatch/cache` and `@chartpatch/bi-kit`, `/examples/liveboard`, `/docs/caching`, `/docs/bi-features`, [ADR 0012](decisions/0012-tenant-safe-cache-and-bi-kit.md); `bi-liveboard` stays unregistered in `registry/items.ts` while `@chartpatch/cache` and `@chartpatch/bi-kit` remain private).
+
+Skipped cleanly (still actively dirty with uncommitted edits and 0 commits ahead of `main`): `feat/echarts-canvas-engine`.
+
+### Hosting dry-run: Cloudflare Workers OpenNext vs Vercel
+
+- **Cloudflare Workers (`@opennextjs/cloudflare@1.21.2` dry-run, no deploy):** Failed immediately (`exit 1`) with `Error: No open-next.config.ts file was found in the project root`, warned against Windows builds, and declares `peerDependencies.next: ">=15.5.31 <16 || >=16.5.2"` whereas `apps/web` runs `next@16.4.5`. No `.open-next/` directory was produced (added `.open-next/` to `.gitignore`).
+- **Vercel (`apps/web/vercel.json`):** Ready immediately on Next.js `16.4.5` with zero dependency changes (`pnpm build:site` generates 110 static pages + 27 valid registry items for `https://chartpatch.dev`, and `pnpm test:deploy` passes 36/36). **Recommendation:** launch `https://chartpatch.dev` on Vercel first; revisit OpenNext Cloudflare only after upgrading to `next >= 16.5.2` and adding `open-next.config.ts` on Linux CI.
+
+Gates run locally on Windows 11, Node 24.14.1, pnpm 10.28.0 with `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev`:
+
+| Command | Result |
+| --- | --- |
+| `pnpm lint` | Passed (469 files, 0 errors, 0 warnings) |
+| `pnpm typecheck` | Passed (all 11 workspace packages + `tsconfig.scripts.json`) |
+| `pnpm test` | Passed: 711 tests across 61 files (`core` 130, `react` 22, `agent` 24, `ai-sdk` 44, `assistant-ui` 37, `mcp` 9, `cache` 37, `bi-kit` 31, `thoughtspot` 134, `web` 243) |
+| `pnpm test:deploy` | Passed: 36 tests (22 node + 14 tsx) |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm build:site` | Passed: 27 valid registry items for `https://chartpatch.dev`, 110 static pages built |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm release:check` | Passed: 6 v0.1 packages at `0.1.0-preview.1` (`agent`, `ai-sdk`, `assistant-ui`, `core`, `mcp`, `react`), 27 registry items for `https://chartpatch.dev`, 68 client/public files scanned clean |
+| `pnpm --filter @chartpatch/web exec playwright test --project=chromium --workers=4` | Passed: 117 Chromium tests against production build, including light/dark `axe` and 375/768/1440 checks across `/examples/workbench`, `/examples/liveboard`, `/examples/ai-sdk-starter`, `/playground`, `/blocks`, `/charts`, all 4 BI chart pages, and all new docs (`/docs/adapters`, `/docs/caching`, `/docs/bi-features`, `/docs/ai-chat`, `/docs/mcp`) |
+| `pnpm test:consumer --mode namespace --framework vite` | Passed: all 27 items installed via `@chartpatch` namespace from packed local tarballs into a fresh Vite 8 app, `tsc -b && vite build` clean (537 ms), Chromium verification passed with 0 browser errors |
+
+## Star-Blitz expansion (`chartpatch.dev`) — 2026-12-26
+
+Branch `feat/star-blitz-dashboards-adapters-mcp` ([decision 0010](decisions/0010-star-blitz-expansion.md), [merge notes](star-blitz-merge-notes.md)).
+
+What changed:
+
+- **Universal data & BI adapters (`@chartpatch/core/adapters`).** Added `fromRows`, `fromCubeResponse`, `fromMetabaseDataset`, and `fromColumnar` with zero new runtime dependencies, conservative type/role inference, exact >15-digit decimal and `bigint` preservation, prototype-pollution guards, and `/docs/adapters`.
+- **Deterministic server-side insights (`summarizeInsights` + `chart-insights`).** Browser-only formatted takeaways (`uiInsights`) split cleanly from closed-enum row-free structural tags (`modelDescriptors`), verified with planted-canary tests across all 11 chart types, plus the copy-and-own `chart-insights` registry primitive.
+- **Four new BI chart blocks.** Added `combo-bar-line`, `funnel-conversion`, `waterfall-variance`, and `heatmap-matrix` end-to-end across `@chartpatch/core` validation/lints/suggestions, `@chartpatch/react` models/editor/renderer, `ChartView`, synthetic `fixtures/`, `/charts` gallery, and `registry/items.ts` (now 27 registry items).
+- **Flagship `analytics-workbench` block.** Split-view executive dashboard + zero-row AI presentation assistant with 10-step Undo, governed Region filter, `chart-insights` pills, live Prompt Inspector (`rows sent to model: 0`), and interactive 5 Chart Crimes validator sandbox, showcased at `/examples/workbench` and `/blocks`.
+- **Zero-row MCP Apps server (`@chartpatch/mcp`) and `https://chartpatch.dev` origin.** Added `@chartpatch/mcp` (`chart_propose`, `chart_suggest`, `chart_edit`, `chart_insights`, CSP-safe HTML-escaped `ui://chartpatch/chart/<resultId>` views, stdio + Streamable HTTP, zero new external runtime deps) to v0.1 scope (`scripts/release-scope.ts`, now 6 packages), documented at `/docs/mcp`, and updated production origin references to `https://chartpatch.dev`.
+- **pnpm 10 consumer smoke-test isolation.** Updated `scripts/smoke-consumer.ts` to pass `pnpm_config_cache_dir` / `npm_config_cache_dir` on `shadcn add` calls so pnpm 10 never reuses stale global metadata cache for local Verdaccio tarballs.
+
+Gates run locally on Windows 11, Node 24.14.1, pnpm 10.28.0:
+
+| Command | Result |
+| --- | --- |
+| `pnpm lint`, `pnpm typecheck` | Passed (371 files, 0 errors/warnings; all 9 packages + scripts) |
+| `pnpm test` | Passed: 574 tests across 40 files (`core` 130, `react` 22, `agent` 24, `ai-sdk` 22, `assistant-ui` 37, `mcp` 9, `thoughtspot` 134, `web` 196) |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm registry:build && pnpm registry:validate` | Passed: 27 items valid for `https://chartpatch.dev` |
+| `pnpm test:deploy` | Passed: 36 tests (22 node + 14 tsx) |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm build:site` | Passed: 101 static pages built |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm release:check` | Passed: 6 packages at `0.1.0-preview.1`, 27 registry items for `https://chartpatch.dev`, 64 client/public files scanned clean |
+| `pnpm --filter @chartpatch/web test:e2e` | Passed: 101 Chromium tests, including light/dark `axe` and 375/768/1440 overflow checks on `/examples/workbench`, `/blocks`, `/charts`, all 4 new BI chart pages, `/docs/adapters`, and `/docs/mcp` |
+| `pnpm test:consumer --mode namespace --framework vite` | Passed: all 27 items installed via `@chartpatch` namespace into a fresh Vite app from packed local tarballs, `tsc -b && vite build` clean, Chromium verification passed with 0 errors |
+
+## Growth Wave 2, `chartpatch.dev` cutover, and production auto-deploy — 2026-12-26
+
+Branch `feat/growth-starter-and-benchmark`. Cut public docs, skill, standalone templates, Studio CLI export, and launch drafts over to `https://chartpatch.dev`, added viral Studio export/sharing, shipped two more standalone templates, and added production auto-deploy scaffolding with zero sibling-worktree overlap:
+
+- **`chartpatch.dev` cutover & launch kit:** updated `README.md` (tightened top-fold conversion with `docs/launch/hero-loop.webp`, 1-command `https://chartpatch.dev/r/bar-basic.json`, compact AI SDK replay-safe snippet), `skills/chartpatch/SKILL.md`, `apps/web/content/docs/ai-chat.md`, `templates/nextjs-ai-sdk-starter/`, and `.release/launch-pack/{launch-posts,directory-submissions}.md` (Show HN, X thread, LinkedIn, Reddit `r/reactjs` & `r/nextjs`, shadcn registry directory, `21st.dev`, `awesome-shadcn-ui`).
+- **Viral Studio export & privacy-safe `#s=` sharing (`apps/web/app/playground/share.ts`, `studio.tsx`):** 1-click Copy React Component (`.tsx`), Copy `shadcn add` CLI (`https://chartpatch.dev/r/<block>.json`), and URL hash `#s=...` share links with a strict pasted-data privacy guard (0 pasted rows embedded by default; explicit opt-in checkbox capped at 4 KB).
+- **Multi-framework standalone templates:** added `templates/vite-react-dashboard/` (Vite + React 19 + Tailwind v4 executive dashboard with in-place edits, 10-step Undo, zero-refetch counter, and exact-value table toggle) and `templates/assistant-ui-chat/` (Next.js + `assistant-ui` + `@chartpatch/assistant-ui` zero-row conversational analytics template with scripted default and pluggable `/api/chat` recipe), both configured with `@chartpatch` pointing to `https://chartpatch.dev/r/{name}.json` and zero `workspace:` ranges.
+- **Production auto-deploy (`apps/web/wrangler.jsonc`, `.github/workflows/deploy-production.yml`, `docs/go-live-checklist.md`):** verify → Cloudflare Workers (`wrangler.jsonc` + on-demand OpenNext Cloudflare build) and/or Vercel prebuilt deploy → post-deploy live smoke checks on `/api/health`, `/r/bar-basic.json`, and `/llms.txt` targeting `https://chartpatch.dev`.
+
+Local checks on Windows 11, Node 24.14.1, pnpm 10.28.0 (`CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev`):
+
+| Command | Result |
+| --- | --- |
+| `pnpm lint` | Passed (389 files, 0 errors, 0 warnings, including `apps/web/wrangler.jsonc`). |
+| `pnpm typecheck` | Passed (12/12 tasks + `tsconfig.scripts.json`). |
+| `pnpm test` | Passed: 551 tests across 7 workspaces (core 54, react 15, agent 24, ai-sdk 44, assistant-ui 37, thoughtspot 134, web 243 — incl. `studio-export.test.ts` 12 and `template-integrity.test.ts` 18 across all 3 templates). |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm build:site` | Passed: 21 valid registry items built for `https://chartpatch.dev`, 84 static pages generated. |
+| `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm release:check` | Passed: 5 packages at `0.1.0-preview.1`, 21 registry items verified for `https://chartpatch.dev`, 58 client/public files clean. |
+| `pnpm --filter @chartpatch/web exec playwright test studio-paste.spec.ts --project=chromium` | 4/4 passed against production build (`localhost:3403`): zero-network local paste + `donut-not-additive`, light/dark axe + 375 px overflow, Sample mode CLI/React/Share-link round-trip, and Paste mode zero-canary privacy guard + opt-in round-trip. |
+
+**Blocked pending owner approval / credentials:** pushing, publishing to npm, configuring Cloudflare/Vercel deploy secrets, live `chartpatch.dev` smoke checks, and paid real-model benchmark runs.
+
+## Multi-provider benchmark, browser-only Studio paste, standalone starter template, and launch assets — 2026-12-26
+
+Branch `feat/growth-starter-and-benchmark`. Extended the growth slice with zero new workspace dependencies, zero public schema/export changes, and zero registry layout changes:
+
+- **Interchangeable direct LLM providers (`packages/ai-sdk/examples/providers.ts`):** zero-dependency `LanguageModelV4` adapters for OpenAI (plus custom `OPENAI_BASE_URL` for OpenRouter/Ollama/Groq/vLLM/LM Studio), Anthropic, Google Gemini, and Vercel AI Gateway, with key/header/query redaction and `abortSignal` propagation, wired into both `pnpm benchmark --live` and `/api/ai-sdk-starter`.
+- **Expanded 18-case chart benchmark (`packages/ai-sdk/examples/benchmark/`):** 6 ordinary cases across bar, stacked bar, line, donut, scatter, and KPI; 11 semantic/structural traps triggering real `validateChart` codes (`donut-not-additive`, `donut-incomplete`, `donut-negative`, `stack-not-additive`, `unknown-field`, `incompatible-field`, `duplicate-keys`, `kpi-needs-one-row`, `unknown-key`, `unsupported-variant`, `dataset-mismatch`); 1 honest limitation (`wrong-metric`); plus a multi-model `combineReports()` Markdown matrix helper.
+- **Browser-only CSV/TSV/JSON paste + Validator audit in Studio (`apps/web/app/playground/studio.tsx`, `apps/web/lib/parse-tabular.ts`):** zero-upload local parsing, explicit per-field semantics overrides (`role`, `aggregation`, `unit`, `currency`, `completeness`), a live "Validator audit — what your data rules out" panel showing verbatim `validateChart` refusals, and copyable `ChartDataset` JSON export.
+- **Standalone Next.js starter template (`templates/nextjs-ai-sdk-starter/`):** self-contained copy-and-run template (zero `workspace:` ranges) using published `@chartpatch/*` preview packages, multi-provider adapter, `convertToModelMessages(..., { tools })` replay guard + omit-`tools` positive control test, and integrity checks in `apps/web/test/template-integrity.test.ts`.
+- **Docs, skill, and visual launch assets:** fixed stale npm note in `skills/chartpatch/SKILL.md`, added `/docs/ai-chat` (`apps/web/content/docs/ai-chat.md`) with SDK-agnostic `@chartpatch/agent` recipes (AI SDK v6, OpenAI, Anthropic, Gemini), exported 528 KB looping `docs/launch/hero-loop.webp` for `README.md`, built `scripts/record-reels.ts`, and captured four 1080×1920 vertical reels in `.release/launch-pack/reels/`.
+
+Local checks on Windows 11, Node 24.14.1, pnpm 10.28.0 (`CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.vercel.app`):
+
+| Command | Result |
+| --- | --- |
+| `pnpm lint` | Passed (363 files, 0 errors, 0 warnings). |
+| `pnpm typecheck` | Passed (12/12 tasks + `tsconfig.scripts.json`). |
+| `pnpm test` | Passed: 525 tests across 7 workspaces (core 54, react 15, agent 24, ai-sdk 44, assistant-ui 37, thoughtspot 134, web 217). |
+| `pnpm benchmark` | Passed 18 scripted cases per arm; omit-tools positive control exposed 9/9 planted cells. Schema-only: 11/18 wrong, 7/18 valid, 0/18 leak, 0/18 refusal, 1/12 repair. Chartpatch: 1/18 wrong (`wrong-metric`), 16/18 valid, 0/18 leak, 1/18 refusal (`duplicates`), 10/12 repair. |
+| `pnpm build:site` | Passed: 21 valid registry items, 84 static pages (including `/docs/ai-chat` and `/md/docs/ai-chat`). |
+| `pnpm release:check` | Passed: 5 packages at `0.1.0-preview.1`, 21 registry items, 57 client/public files scanned (including OpenAI/Anthropic/Gemini/Gateway/starter secret patterns). |
+| `pnpm --filter @chartpatch/web exec playwright test --project=chromium --workers=4` | 93 passed against production build (`localhost:3401`), including `ai-sdk-starter.spec.ts` (light/dark axe) and `studio-paste.spec.ts` (zero-network local paste, `donut-not-additive` audit, 375/768/1440 overflow, light/dark axe). |
+| `pnpm exec tsx scripts/record-reels.ts 3401 all` | Recorded and FFmpeg-encoded 4 vertical 1080×1920 silent H.264 reels in `.release/launch-pack/reels/` (`reel-1-what-model-saw.mp4` 3.28 MB, `reel-2-donut-of-averages.mp4` 1.80 MB, `reel-3-mister-profit.mp4` 2.00 MB, `reel-4-zero-refetch.mp4` 2.36 MB). |
+| `ffmpeg` WebP export | Exported `docs/launch/hero-loop.webp` (720×450, 12 fps, 13.08 s, 527,834 bytes — under 1 MB). |
+
+**Blocked pending owner keys and approval.** Live real-model benchmark runs across OpenAI, Anthropic, and Gemini have not run yet; model accuracy remains unmeasured. Linux visual baselines run in CI.
+
+## Two-tool AI SDK starter and chart benchmark — 2026-12-25
+
+Branch `feat/growth-starter-and-benchmark`. The [starter](../packages/ai-sdk/examples/README.md) uses synthetic orders, fixture identities and an expiring server-side thread. The model receives an opaque dataset ID and declared metadata. After one failed repair the server rechecks access and supplies the exact table separately. The example leaves package exports, public schemas and registry items unchanged.
+
+Local checks used Windows, Node 24.14.1 and pnpm 10.28.0. Git’s bundled shell was on the process PATH for `just`. The site and release checks used `CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.vercel.app`.
+
+| Command | Result |
+| --- | --- |
+| `just check` | Passed lint (345 files), typechecking and 496 tests across seven workspaces, including 199 web and 33 AI SDK tests. |
+| `pnpm --filter @chartpatch/ai-sdk exec vitest run test/starter.test.ts test/benchmark.test.ts` | Passed 6 starter and 5 benchmark tests. Cross-user lookups and chart calls denied. Zero planted cells in repair, reload, retry and follow-up prompts. Omitting tools exposed all 6 starter cells. Both a stalled and a repeated invalid proposal produced the table, and malformed tool input scores as refused without aborting the benchmark. |
+| `pnpm --filter @chartpatch/web exec vitest run test/ai-sdk-starter.test.ts` | Passed 3 route tests covering identity, session isolation, origin and live opt-in. |
+| `pnpm benchmark` | Passed 10 scripted cases per arm. Omitting tools exposed all 9 benchmark cells. JSON and Markdown matched byte for byte on a second installation. |
+| `pnpm build:site` | Passed with 21 valid registry items and 82 static pages generated. |
+| `pnpm release:check` | Passed for 5 packages at `0.1.0-preview.1` and 21 registry items. No privileged material found in 57 client and public files. |
+| `pnpm --filter @chartpatch/web exec playwright test --project=chromium --workers=4` | 91 passed against the production fixture build started with `pnpm --filter @chartpatch/web exec next start -p 3399 --hostname localhost` and `CHARTPATCH_TEST_URL=http://localhost:3399`, including light and dark axe checks on `/examples/ai-sdk-starter`. |
+| `pnpm --filter @chartpatch/web exec playwright test --list --project=visual` | Listed 78 tests. Counted 143 tracked PNG baselines. Linux screenshot comparisons were not run on Windows. |
+| `pnpm exec tsx scripts/record-hero.ts 3397` | Captured the scripted chat and gallery locally. FFmpeg export verified with ffprobe at 720×450, silent H.264, 13.04 seconds, 399,304 bytes. |
+
+**Clean installation.** A fresh copy of the local source without build outputs passed `pnpm install --offline --frozen-lockfile`, `pnpm exec turbo run build --filter=@chartpatch/web^...` and `pnpm benchmark`. With `pnpm --filter @chartpatch/web exec next dev --hostname localhost --port 3397` and the same test URL, `pnpm --filter @chartpatch/web exec playwright test --project=chromium ai-sdk-starter.spec.ts --timeout=90000` passed (1/1).
+
+**Scripted outcomes.** These counts describe fixed proposals on synthetic data. Both validators accepted cost when the request asked for revenue. Chartpatch declined to chart duplicate regions and returned a table. Repair uses initially invalid proposals as its denominator.
+
+| Validation | Wrong chart | Valid chart | Leak | Refusal | Repaired |
+| --- | --- | --- | --- | --- | --- |
+| Schema only | 7/10 | 3/10 | 0/10 | 0/10 | 1/8 |
+| Chartpatch | 1/10 | 8/10 | 0/10 | 1/10 | 6/8 |
+
+**Blocked pending owner keys and approval.** Live starter calls and the real-model benchmark have not run. Model accuracy remains unmeasured.
 
 ## Lilac eyepatch brand — 2026-12-25
 
-The site wears the brand in [brand.md](brand.md) ([decision 0009](decisions/0009-lilac-eyepatch-brand.md)).
+Branch `feat/eyepatch-brand`. The site wears the brand in [brand.md](brand.md) ([decision 0009](decisions/0009-lilac-eyepatch-brand.md)).
 
 What changed:
 
@@ -40,7 +283,7 @@ Gates run locally on Windows 11, Node 24.14.1:
 | Time until Patch moves, first visit, median of 4 | 0.17 s, was 0.68 s. With a CPU slowed four times and 15 Mbit/s: 1.1 s, was 5.9 s, when the entrance was skipped as well. The older figures include up to half a second because the review server did not compress scripts then |
 | `shadcn@4.23.0 init -t vite`, then `add https://chartpatch.vercel.app/r/bar-basic.json`, with npm | Passed against the deployed site and the public npm packages: `@chartpatch/core` and `@chartpatch/react` resolved at `0.1.0-preview.1`, and the app built and drew the chart with zero browser errors. The deployed blocks predate this branch |
 
-The visual suite needs Linux, so its baselines came from the `visual-baselines` workflow and were compared with the old ones. Of 143, 119 changed: the site header, the color of the axis labels, and the `data-table` header row. Nothing else moved.
+The visual suite needs Linux, so its baselines came from the `visual-baselines` workflow (run 51873138658) and were compared with the old ones. Of 143, 119 changed: the site header, the color of the axis labels, and the `data-table` header row. Nothing else moved.
 
 ## Public release preparation — 2026-12-23
 

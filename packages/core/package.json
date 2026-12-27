@@ -1,10 +1,10 @@
 {
   "name": "@chartpatch/core",
-  "version": "0.1.0-preview.1",
+  "version": "0.1.0-preview.2",
   "description": "Chartpatch data and chart contracts: runtime schemas, validation, chart edits, suggestions, and formatting.",
   "license": "MIT",
   "author": "Christen Jacquottet",
-  "homepage": "https://chartpatch.vercel.app/docs",
+  "homepage": "https://chartpatch.dev/docs",
   "bugs": "https://github.com/ChristenJacquottet/chartpatch/issues",
   "keywords": ["chartpatch", "charts", "data-visualization", "schema", "validation", "zod", "llm"],
   "publishConfig": { "access": "public" },
@@ -13,6 +13,7 @@
   "repository": { "type": "git", "url": "git+https://github.com/ChristenJacquottet/chartpatch.git", "directory": "packages/core" },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./adapters": { "types": "./dist/adapters/index.d.ts", "import": "./dist/adapters/index.js" },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",

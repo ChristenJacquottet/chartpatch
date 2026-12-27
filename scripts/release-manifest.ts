@@ -7,14 +7,21 @@
  * registry item whose meta.version differs, or a registry.json pinned to another tag.
  * Nothing is published.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { V01_PACKAGES } from "./release-scope.ts";
+import { isShim, shellLine } from "./windows-shell.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
-const sh = (cmd: string, args: string[], cwd = root) =>
-  execFileSync(cmd, args, { cwd, encoding: "utf8" }).trim();
+/** Runs a command; routes pnpm/npm/npx through cmd.exe on Windows where they are `.cmd` shims. */
+const sh = (cmd: string, args: string[], cwd = root) => {
+  const options = { cwd, encoding: "utf8" } as const;
+  return (
+    isShim(cmd) ? execSync(shellLine(cmd, args), options) : execFileSync(cmd, args, options)
+  ).trim();
+};
 const sha256 = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
 const fail = (message: string): never => {
   console.error(`release:manifest failed: ${message}`);
@@ -27,11 +34,16 @@ if (dirty && process.env.CHARTPATCH_ALLOW_DIRTY !== "1")
 const commit = sh("git", ["rev-parse", "HEAD"]);
 
 const packages = readdirSync(path.join(root, "packages"))
+  .sort()
   .map((dir) => ({
     dir,
     json: JSON.parse(readFileSync(path.join(root, "packages", dir, "package.json"), "utf8")),
   }))
   .filter((p) => p.json.private !== true);
+const publicNames = new Set(packages.map((p) => p.json.name as string));
+for (const name of V01_PACKAGES) {
+  if (!publicNames.has(name)) fail(`v0.1 package ${name} is missing or marked private`);
+}
 const versions = new Set(packages.map((p) => p.json.version as string));
 if (versions.size !== 1) fail(`packages disagree on version: ${[...versions].join(", ")}`);
 const version = [...versions][0] as string;
@@ -71,9 +83,18 @@ const registry = readdirSync(registryDir)
       fail(`registry item ${file} has meta.version ${item.meta?.version}, expected ${version}`);
     return { file, sha256: sha256(full) };
   });
-const rootRegistry = readFileSync(path.join(root, "registry.json"), "utf8");
-for (const ref of new Set(rootRegistry.match(/#[0-9A-Za-z.-]+/g) ?? [])) {
-  if (ref !== `#v${version}`) fail(`registry.json pins ${ref}, expected #v${version}`);
+const rootRegistryPath = path.join(root, "registry.json");
+const rootRegistry = JSON.parse(readFileSync(rootRegistryPath, "utf8")) as {
+  items?: { name?: string; registryDependencies?: string[] }[];
+};
+for (const item of rootRegistry.items ?? []) {
+  for (const dep of item.registryDependencies ?? []) {
+    const hash = dep.indexOf("#");
+    if (hash < 0) continue;
+    const ref = dep.slice(hash);
+    if (ref !== `#v${version}`)
+      fail(`registry.json (${item.name ?? "unknown"}) pins ${ref}, expected #v${version}`);
+  }
 }
 
 const manifest = {

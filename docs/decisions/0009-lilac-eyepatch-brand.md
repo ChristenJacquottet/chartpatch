@@ -17,3 +17,4 @@
 - The rest of SPEC §16.2 still applies: charts are the main content, no unsupported claims, and the landing page uses Chartpatch’s own blocks.
 - `apps/web` self-hosts three more fonts under the SIL Open Font License 1.1 (see `NOTICE`).
 - Install messages printed by the shadcn CLI changed wording. One item was added, `chartpatch-lilac`. No existing item gained or lost files, dependencies, or exports.
+- `brainstorm/` keeps the explorations that led here. Nothing imports it.

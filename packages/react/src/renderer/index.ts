@@ -1,6 +1,10 @@
 export { BarPlot } from "./bar.js";
 export { ChartRenderer, type ChartRendererProps } from "./chart-renderer.js";
+export { ComboPlot } from "./combo.js";
 export type { PlotProps } from "./common.js";
 export { DonutPlot } from "./donut.js";
+export { FunnelPlot } from "./funnel.js";
+export { HeatmapPlot } from "./heatmap.js";
 export { LinePlot } from "./line.js";
 export { ScatterPlot } from "./scatter.js";
+export { WaterfallPlot } from "./waterfall.js";

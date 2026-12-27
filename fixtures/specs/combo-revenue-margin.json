@@ -1,0 +1,21 @@
+{
+  "schemaVersion": "1",
+  "id": "combo-revenue-margin",
+  "datasetId": "retail-combo-revenue-margin",
+  "title": "Monthly revenue and gross margin",
+  "description": "Revenue in USD (bars) paired with gross margin percentage (line) on labeled dual axes.",
+  "type": "combo",
+  "category": "month",
+  "barMeasures": ["revenue"],
+  "lineMeasures": ["gross_margin"],
+  "dualAxis": true,
+  "barAxisLabel": "Revenue (USD)",
+  "lineAxisLabel": "Gross margin (%)",
+  "presentation": {
+    "palette": "default",
+    "legend": "show",
+    "height": 320,
+    "showGrid": true,
+    "showLabels": false
+  }
+}

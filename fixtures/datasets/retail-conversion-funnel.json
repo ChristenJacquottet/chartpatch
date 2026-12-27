@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "1",
+  "id": "retail-conversion-funnel",
+  "fields": [
+    {
+      "id": "stage",
+      "label": "Stage",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "sessions",
+      "label": "Sessions",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "count",
+      "aggregation": "sum"
+    }
+  ],
+  "rows": [
+    { "stage": "Storefront visit", "sessions": 48200 },
+    { "stage": "Product view", "sessions": 26510 },
+    { "stage": "Added to cart", "sessions": 9840 },
+    { "stage": "Checkout started", "sessions": 4620 },
+    { "stage": "Order completed", "sessions": 2940 }
+  ],
+  "grain": "aggregated",
+  "primaryKey": ["stage"],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 5,
+    "totalRows": 5
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample checkout conversion funnel (synthetic)",
+    "resourceRef": "retail-conversion-funnel",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

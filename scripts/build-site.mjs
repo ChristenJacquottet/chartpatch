@@ -13,7 +13,9 @@ function pnpm(...args) {
     : execFileSync("pnpm", args, options);
 }
 
-pnpm("exec", "turbo", "run", "build", "--filter=@chartpatch/web^...");
+// Build every workspace package (including @chartpatch/mcp and @chartpatch/ai-sdk, which
+// @chartpatch/web does not depend on directly) so no stale dist/ artifacts survive a version bump.
+pnpm("exec", "turbo", "run", "build", "--filter=./packages/*");
 pnpm("registry:build");
 pnpm("registry:validate");
 pnpm("--filter", "@chartpatch/web", "build");

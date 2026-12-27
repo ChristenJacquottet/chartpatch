@@ -42,19 +42,28 @@ importers:
         specifier: 0.15.32
         version: 0.15.32(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(ai@7.0.162(zod@4.6.7))(immer@11.2.9)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
       '@chartpatch/agent':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../../packages/agent
       '@chartpatch/assistant-ui':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../../packages/assistant-ui
+      '@chartpatch/bi-kit':
+        specifier: workspace:0.1.0-preview.2
+        version: link:../../packages/bi-kit
+      '@chartpatch/cache':
+        specifier: workspace:0.1.0-preview.2
+        version: link:../../packages/cache
       '@chartpatch/core':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../../packages/core
+      '@chartpatch/echarts':
+        specifier: workspace:0.1.0-preview.2
+        version: link:../../packages/echarts
       '@chartpatch/react':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../../packages/react
       '@chartpatch/thoughtspot':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../../packages/thoughtspot
       class-variance-authority:
         specifier: 0.7.1
@@ -124,7 +133,7 @@ importers:
   packages/agent:
     dependencies:
       '@chartpatch/core':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../core
       zod:
         specifier: 4.6.7
@@ -133,10 +142,10 @@ importers:
   packages/ai-sdk:
     dependencies:
       '@chartpatch/agent':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../agent
       '@chartpatch/core':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../core
     devDependencies:
       ai:
@@ -149,10 +158,10 @@ importers:
   packages/assistant-ui:
     dependencies:
       '@chartpatch/agent':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../agent
       '@chartpatch/core':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../core
     devDependencies:
       '@assistant-ui/react':
@@ -180,8 +189,81 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
 
+  packages/bi-kit:
+    dependencies:
+      '@chartpatch/core':
+        specifier: workspace:0.1.0-preview.2
+        version: link:../core
+    devDependencies:
+      '@testing-library/jest-dom':
+        specifier: 6.9.1
+        version: 6.9.1
+      '@testing-library/react':
+        specifier: 16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/react':
+        specifier: 19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: 30.1.3
+        version: 30.1.3
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+
+  packages/cache: {}
+
   packages/core:
     dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
+  packages/echarts:
+    dependencies:
+      '@chartpatch/core':
+        specifier: workspace:0.1.0-preview.2
+        version: link:../core
+      echarts:
+        specifier: 6.1.0
+        version: 6.1.0
+    devDependencies:
+      '@testing-library/jest-dom':
+        specifier: 6.9.1
+        version: 6.9.1
+      '@testing-library/react':
+        specifier: 16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/react':
+        specifier: 19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: 30.1.3
+        version: 30.1.3
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+
+  packages/mcp:
+    dependencies:
+      '@chartpatch/agent':
+        specifier: workspace:0.1.0-preview.2
+        version: link:../agent
+      '@chartpatch/core':
+        specifier: workspace:0.1.0-preview.2
+        version: link:../core
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -189,7 +271,7 @@ importers:
   packages/react:
     dependencies:
       '@chartpatch/core':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../core
     devDependencies:
       '@testing-library/jest-dom':
@@ -223,10 +305,10 @@ importers:
   packages/thoughtspot:
     dependencies:
       '@chartpatch/agent':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../agent
       '@chartpatch/core':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../core
       papaparse:
         specifier: 5.7.0
@@ -245,16 +327,22 @@ importers:
         specifier: 0.15.32
         version: 0.15.32(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(ai@7.0.162(zod@4.6.7))(immer@11.2.9)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
       '@chartpatch/agent':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../packages/agent
       '@chartpatch/assistant-ui':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../packages/assistant-ui
+      '@chartpatch/bi-kit':
+        specifier: workspace:0.1.0-preview.2
+        version: link:../packages/bi-kit
+      '@chartpatch/cache':
+        specifier: workspace:0.1.0-preview.2
+        version: link:../packages/cache
       '@chartpatch/core':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../packages/core
       '@chartpatch/react':
-        specifier: workspace:0.1.0-preview.1
+        specifier: workspace:0.1.0-preview.2
         version: link:../packages/react
       lucide-react:
         specifier: 1.68.0
@@ -2526,6 +2614,9 @@ packages:
     resolution: {integrity: sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw==}
     engines: {node: '>=12'}
 
+  echarts@6.1.0:
+    resolution: {integrity: sha512-q0yaFPggC9FUdsWH4blavRWFmxdrIodbkoKNAjJudAI6CA9gNPxHtV2RcZNEepZVlk4yvBYkOkbk6HIVpIyHZA==}
+
   electron-to-chromium@1.5.476:
     resolution: {integrity: sha512-LnPnRZ0esKB9NjsSIaC+mffW+5dAtBui6kbK5f9Qykblj4Q33cn6yIhuCcTVjwpvL3YJPqqQ4IlsNyriGNpyFQ==}
 
@@ -3668,6 +3759,7 @@ packages:
 
   tldts-core@7.4.20:
     resolution: {integrity: sha512-C630TWXZCZmLq0F2bW4QqwnaaxCQ/svpAqvJwnC4JvgEM5ohhBnGsEzTLSOXcN+xjz+kEaHS5uoWIw2klnqd0A==}
+    deprecated: Partial release, see https://github.com/remusao/tldts/issues/2735. Use >=7.4.22.
 
   tldts@7.4.19:
     resolution: {integrity: sha512-48dH6aSpQnpbzDUc4vIQZ1VjB8tkK+e8c1yx05/SZK+rkssgjEOlxDd/yU8/a4vGYQ9vRgJr9dwMq9TJ0b3X2Q==}
@@ -3697,6 +3789,9 @@ packages:
   tsconfig-paths@4.2.0:
     resolution: {integrity: sha512-NoZ4roiN7LnbKn9QqE1amc9DJfzvZXxF4xDavcOWt1BPkdx+m+0gJuPM+S0vCe7zTJMYUP0R8pO2XMr+Y8oLIg==}
     engines: {node: '>=6'}
+
+  tslib@2.3.0:
+    resolution: {integrity: sha512-N82ooyxVNm6h1riLCoyS9e3fuJ3AMG2zIZs2Gd1ATcSFjSA23Q0fzjjZeh0jbJvWVDZ0cJT8yaNNaaXHzueNjg==}
 
   tslib@2.9.1:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
@@ -3977,6 +4072,9 @@ packages:
 
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
+
+  zrender@6.1.0:
+    resolution: {integrity: sha512-oEGMDB6pOP2S6OwRR4PdVv610zrjnA3Bh+JnSG12fYJlBKjtNAoEb5fSUoCOOINlH96I2fU38/A2UpRKs67xYQ==}
 
   zustand@5.0.16:
     resolution: {integrity: sha512-Uv7e327ihlCfayfja3hDc0M64Upev1LWBKpRobdK4NyovDDPeeX4imWXc/wzC1yc6fkYPoAY/ncKVPAs2jrtQw==}
@@ -6133,6 +6231,11 @@ snapshots:
 
   dotenv@17.4.2: {}
 
+  echarts@6.1.0:
+    dependencies:
+      tslib: 2.3.0
+      zrender: 6.1.0
+
   electron-to-chromium@1.5.476: {}
 
   emoji-regex@10.6.0: {}
@@ -7583,6 +7686,8 @@ snapshots:
       minimist: 1.2.8
       strip-bom: 3.0.0
 
+  tslib@2.3.0: {}
+
   tslib@2.9.1: {}
 
   tsx@4.23.15:
@@ -7807,6 +7912,10 @@ snapshots:
   yoctocolors@2.2.0: {}
 
   zod@4.6.7: {}
+
+  zrender@6.1.0:
+    dependencies:
+      tslib: 2.3.0
 
   zustand@5.0.16(@types/react@19.3.0)(immer@11.2.9)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)):
     optionalDependencies:

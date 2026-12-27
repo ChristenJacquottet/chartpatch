@@ -1,5 +1,11 @@
 {
   "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": [
+    "packages/ai-sdk/examples/model.ts",
+    "packages/ai-sdk/examples/providers.ts",
+    "packages/ai-sdk/examples/starter.ts",
+    "packages/ai-sdk/src/chart-tool.ts"
+  ],
   "tasks": {
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**", ".next/**", "!.next/cache/**"] },
     "typecheck": { "dependsOn": ["^build"] },

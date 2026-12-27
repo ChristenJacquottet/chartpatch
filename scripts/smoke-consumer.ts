@@ -68,10 +68,16 @@ const EXTRA_ITEMS = [
   "kpi-single",
   "kpi-trend",
   "data-table",
+  "combo-bar-line",
+  "funnel-conversion",
+  "waterfall-variance",
+  "heatmap-matrix",
+  "chart-insights",
   "chart-view",
   "chart-toolbar",
   "field-mapping",
   "analytics-overview",
+  "analytics-workbench",
   "answer-card",
   "analytics-chat",
 ];
@@ -256,6 +262,10 @@ async function consumer(framework: string) {
   // resolve a previous run's tarball instead of the one just built.
   // Forward slashes: .npmrc is an ini file, where a backslash starts an escape.
   const cacheDir = path.join(work, "pnpm-cache").replaceAll("\\", "/");
+  const cacheEnv = {
+    pnpm_config_cache_dir: cacheDir,
+    npm_config_cache_dir: cacheDir,
+  };
   writeFileSync(
     path.join(dir, ".npmrc"),
     `@chartpatch:registry=http://localhost:${NPM_PORT}/\ncache-dir=${cacheDir}\n`,
@@ -271,14 +281,14 @@ async function consumer(framework: string) {
       : mode === "url"
         ? `http://localhost:${REGISTRY_PORT}/r/bar-basic.json`
         : `${githubRepo}/bar-basic#${githubRef}`;
-  run(...shadcn("add", address, "-y"), dir);
+  run(...shadcn("add", address, "-y"), dir, cacheEnv);
   // A14: every presentation and product block must also install and pass the production build.
   if (mode !== "github" && process.env.CHARTPATCH_SMOKE_ALL !== "0") {
     const ref = (n: string) =>
       mode === "namespace" ? `@chartpatch/${n}` : `http://localhost:${REGISTRY_PORT}/r/${n}.json`;
-    run(...shadcn("add", ...EXTRA_ITEMS.map(ref), "-y"), dir);
+    run(...shadcn("add", ...EXTRA_ITEMS.map(ref), "-y"), dir, cacheEnv);
     for (const theme of THEMES) {
-      run(...shadcn("add", ref(theme), "-y"), dir);
+      run(...shadcn("add", ref(theme), "-y"), dir, cacheEnv);
       const { cssVars } = JSON.parse(
         readFileSync(path.join(work, "registry", "r", `${theme}.json`), "utf8"),
       );

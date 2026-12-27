@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "1",
+  "id": "heatmap-region-quarter",
+  "datasetId": "retail-region-quarter-heatmap",
+  "title": "YoY revenue growth by region and quarter",
+  "description": "Zero-anchored diverging matrix across four regions and four quarters.",
+  "type": "heatmap",
+  "x": "quarter",
+  "y": "region",
+  "value": "growth_pct",
+  "scale": "diverging",
+  "presentation": {
+    "palette": "diverging",
+    "legend": "show",
+    "height": 320,
+    "showLabels": true
+  }
+}

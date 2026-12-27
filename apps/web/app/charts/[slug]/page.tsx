@@ -7,15 +7,29 @@ import { PageHeader } from "@/components/page-header";
 import { Window } from "@/components/window";
 import { blockSource } from "@/lib/block-source";
 import type { IconName } from "@/lib/brand/art";
-import { BLOCKS, type BlockName, EXAMPLES } from "@/lib/examples";
+import { BLOCKS, type BlockExample, type BlockName, EXAMPLES } from "@/lib/examples";
 import { urlInstallCommand } from "@/lib/install";
 import { aiPrompt, chartPageMarkdown, usageSnippet } from "@/lib/markdown-pages";
 import { ChartDetail } from "./chart-detail";
 
-/** The bar family has an icon per arrangement; every other family shares one. */
+/** The bar family has an icon per arrangement; every other family maps safely to a brand icon. */
 const HEADER_ICON: Partial<Record<BlockName, IconName>> = {
   "bar-grouped": "grouped",
   "bar-stacked": "stacked",
+};
+
+const FAMILY_ICON: Record<BlockExample["family"], IconName> = {
+  bar: "bar",
+  line: "line",
+  area: "area",
+  donut: "donut",
+  scatter: "scatter",
+  combo: "dashboard",
+  funnel: "stacked",
+  waterfall: "grouped",
+  heatmap: "gallery",
+  kpi: "kpi",
+  table: "table",
 };
 
 export function generateStaticParams() {
@@ -46,7 +60,7 @@ export default async function ChartPage({ params }: { params: Promise<{ slug: st
     <main>
       <PageHeader
         title={ex.title}
-        icon={HEADER_ICON[ex.name] ?? ex.family}
+        icon={HEADER_ICON[ex.name] ?? FAMILY_ICON[ex.family]}
         width="max-w-5xl"
         above={
           <p>

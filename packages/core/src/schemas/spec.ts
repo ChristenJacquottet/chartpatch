@@ -26,10 +26,22 @@ export const PALETTES = ["default", "categorical", "sequential", "diverging"] as
 export const PaletteSchema = z.enum(PALETTES);
 export type Palette = z.infer<typeof PaletteSchema>;
 
-export const CHART_TYPES = ["bar", "line", "area", "donut", "scatter", "kpi", "table"] as const;
+export const CHART_TYPES = [
+  "bar",
+  "line",
+  "area",
+  "donut",
+  "scatter",
+  "kpi",
+  "table",
+  "combo",
+  "funnel",
+  "waterfall",
+  "heatmap",
+] as const;
 export type ChartType = (typeof CHART_TYPES)[number];
 
-/** Variants each chart type supports (§8, §10.5). Unsupported variants are validation errors. */
+/** Variants each chart type supports (§8, §10.5, ADR 0010). Unsupported variants are validation errors. */
 export const SUPPORTED_VARIANTS: Record<ChartType, readonly Variant[]> = {
   bar: ["default", "gradient", "dotted", "hatched", "glow"],
   line: ["default", "dashed", "glow"],
@@ -38,6 +50,10 @@ export const SUPPORTED_VARIANTS: Record<ChartType, readonly Variant[]> = {
   scatter: ["default", "glow"],
   kpi: ["default", "gradient"],
   table: ["default"],
+  combo: ["default", "gradient", "dashed", "glow"],
+  funnel: ["default", "gradient"],
+  waterfall: ["default", "gradient", "hatched"],
+  heatmap: ["default", "dotted"],
 };
 
 export const COLOR_TOKENS = [
@@ -149,6 +165,49 @@ export const TableSpecSchema = z.strictObject({
   columns: z.array(IdSchema).check(z.minLength(1), z.maxLength(LIMITS.fields)),
 });
 
+export const ComboSpecSchema = z.strictObject({
+  ...base,
+  type: z.literal("combo"),
+  category: IdSchema,
+  barMeasures: measures,
+  lineMeasures: measures,
+  /** Required when bar and line measures use different units; enables explicit dual axes. */
+  dualAxis: z.optional(z.boolean()),
+  /** Required when dualAxis is true so both scales are explicitly labeled. */
+  barAxisLabel: z.optional(SafeTextSchema),
+  lineAxisLabel: z.optional(SafeTextSchema),
+  connectNulls: z.optional(z.literal(false)),
+});
+
+export const FunnelSpecSchema = z.strictObject({
+  ...base,
+  type: z.literal("funnel"),
+  stage: IdSchema,
+  value: IdSchema,
+  showConversion: z.optional(z.boolean()),
+});
+
+export const WaterfallSpecSchema = z.strictObject({
+  ...base,
+  type: z.literal("waterfall"),
+  category: IdSchema,
+  value: IdSchema,
+  /**
+   * Optional string dimension classifying each step as "start", "delta", "subtotal", or "total".
+   * Explicitly separates totals so they are never double-counted in the running bridge.
+   */
+  roleField: z.optional(IdSchema),
+});
+
+export const HeatmapSpecSchema = z.strictObject({
+  ...base,
+  type: z.literal("heatmap"),
+  x: IdSchema,
+  y: IdSchema,
+  value: IdSchema,
+  scale: z.optional(z.enum(["sequential", "diverging"])),
+});
+
 export const ChartSpecSchema = z.discriminatedUnion("type", [
   BarSpecSchema,
   LineSpecSchema,
@@ -157,6 +216,10 @@ export const ChartSpecSchema = z.discriminatedUnion("type", [
   ScatterSpecSchema,
   KpiSpecSchema,
   TableSpecSchema,
+  ComboSpecSchema,
+  FunnelSpecSchema,
+  WaterfallSpecSchema,
+  HeatmapSpecSchema,
 ]);
 export type ChartSpec = z.infer<typeof ChartSpecSchema>;
 export type BarSpec = z.infer<typeof BarSpecSchema>;
@@ -166,6 +229,10 @@ export type DonutSpec = z.infer<typeof DonutSpecSchema>;
 export type ScatterSpec = z.infer<typeof ScatterSpecSchema>;
 export type KpiSpec = z.infer<typeof KpiSpecSchema>;
 export type TableSpec = z.infer<typeof TableSpecSchema>;
+export type ComboSpec = z.infer<typeof ComboSpecSchema>;
+export type FunnelSpec = z.infer<typeof FunnelSpecSchema>;
+export type WaterfallSpec = z.infer<typeof WaterfallSpecSchema>;
+export type HeatmapSpec = z.infer<typeof HeatmapSpecSchema>;
 
 export const ChartEditSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("setTitle"), value: SafeTitleSchema }),

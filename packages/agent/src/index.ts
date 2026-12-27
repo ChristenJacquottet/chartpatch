@@ -15,6 +15,16 @@ export { type BuildChartToolResultOptions, buildChartToolResult } from "./tools/
 export {
   type ChartToolResultSummary,
   type DatasetSummary,
+  MODEL_SAFE_ISSUE_CODES,
+  MODEL_SAFE_WARNING_CODES,
+  type ModelSafeField,
+  type ModelSafePresentation,
+  type ModelSafeSpec,
+  type ModelSafeSuggestion,
+  type ModelSafeToolWarning,
+  type ModelSafeWarning,
+  sanitizeModelIssueCode,
+  sanitizeModelWarningCode,
   summarizeChartToolResult,
   summarizeDataset,
 } from "./tools/model-summary.js";

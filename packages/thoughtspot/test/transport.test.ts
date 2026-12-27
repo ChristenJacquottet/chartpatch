@@ -74,7 +74,7 @@ describe("requests", () => {
     expect(call.headers["content-type"]).toBe("application/json");
     expect(call.headers["user-agent"]).toBe(DEFAULT_USER_AGENT);
     expect(DEFAULT_USER_AGENT).toBe(
-      "chartpatch/0.1.0-preview.1 (+https://github.com/christenjacquottet/chartpatch)",
+      "chartpatch/0.1.0-preview.2 (+https://github.com/christenjacquottet/chartpatch)",
     );
   });
 

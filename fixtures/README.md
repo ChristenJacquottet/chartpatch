@@ -11,3 +11,8 @@ Every file in this directory is **synthetic**: hand-written or generated test da
   - **Active customers:** distinct customers with at least one order in the month. Reported per month and never summed across months.
   - **Accounts:** 48 synthetic accounts with annual account size and average order value (USD).
   - Every aggregate is derived from the same detail cube (`retail-detail`), so totals reconcile across cards; `packages/core/test/fixtures.test.ts` checks this.
+- BI presentation synthetic fixtures (hand-authored synthetic datasets paired with specs in `specs/`):
+  - `datasets/retail-combo-revenue-margin.json` + `specs/combo-revenue-margin.json`: 12 months of synthetic USD revenue paired with gross margin percentage for dual-axis combo charts.
+  - `datasets/retail-conversion-funnel.json` + `specs/funnel-conversion.json`: 5 ordered synthetic checkout stages with complete session counts.
+  - `datasets/retail-profit-bridge.json` + `specs/waterfall-profit-bridge.json`: 8-step synthetic operating profit bridge with explicit `step_role` (`start`, `delta`, `subtotal`, `total`) reconciling to the dollar.
+  - `datasets/retail-region-quarter-heatmap.json` + `specs/heatmap-region-quarter.json`: 4×4 synthetic regional YoY growth matrix with negative and positive percentages for diverging heatmaps.

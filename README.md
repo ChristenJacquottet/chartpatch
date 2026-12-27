@@ -7,17 +7,60 @@
 
 **AI chat chart blocks where the model never sees your data rows.**
 
-The model picks the chart. Your server supplies the rows. A validator stands between them, so a bad chart request comes back as an error the model can fix, not as a wrong chart.
+The model proposes the chart. Your server supplies the rows. A runtime validator sits between them — catching misleading specs (like a donut of averages) as structured errors the model can repair, never silently rendering a wrong chart.
 
-**[Live demo](https://chartpatch.vercel.app)** (no signup, sample data) · [Chat](https://chartpatch.vercel.app/examples/chat) · [Dashboard](https://chartpatch.vercel.app/examples/dashboard) · [Studio](https://chartpatch.vercel.app/playground) · [Gallery](https://chartpatch.vercel.app/charts) · [Docs](https://chartpatch.vercel.app/docs)
+**[Live demo](https://chartpatch.dev)** (no signup, sample data) · [Workbench](https://chartpatch.dev/examples/workbench) · [Liveboard](https://chartpatch.dev/examples/liveboard) · [50k Canvas](https://chartpatch.dev/examples/high-density) · [Chat](https://chartpatch.dev/examples/chat) · [Studio](https://chartpatch.dev/playground) · [AI SDK Starter](https://chartpatch.dev/examples/ai-sdk-starter) · [Dashboard](https://chartpatch.dev/examples/dashboard) · [Gallery](https://chartpatch.dev/charts) · [Docs](https://chartpatch.dev/docs)
 
 [![CI](https://github.com/ChristenJacquottet/chartpatch/actions/workflows/ci.yml/badge.svg)](https://github.com/ChristenJacquottet/chartpatch/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 ![Status: v0.1 preview](https://img.shields.io/badge/status-v0.1%20preview-orange)
 
-[![A monthly revenue line chart rendered by a Chartpatch block](apps/web/public/og/home.png)](https://chartpatch.vercel.app)
+[![Chartpatch demo loop: scripted chat answer, in-place bar switch, gallery, and shadcn install](docs/launch/hero-loop.webp)](https://chartpatch.dev)
 
-Copy-and-own React blocks on shadcn/ui and Recharts, with adapters for the Vercel AI SDK and assistant-ui. Built with coding agents; spec, tests and release bar owned by Christen Jacquottet.
+Copy-and-own React blocks on shadcn/ui and Recharts, with zero-row adapters for the Vercel AI SDK, `assistant-ui`, MCP Apps (`@chartpatch/mcp`), and direct provider SDKs.
+
+## Install in one command
+
+Add any block directly to a shadcn/ui project:
+
+```bash
+npx shadcn@4.23.0 add https://chartpatch.dev/r/bar-basic.json
+```
+
+Or register the `@chartpatch` namespace once in `components.json`, then install by name (`npx shadcn@4.23.0 add @chartpatch/bar-basic`):
+
+```json
+{
+  "registries": { "@chartpatch": "https://chartpatch.dev/r/{name}.json" }
+}
+```
+
+`4.23.0` is the CLI version tested in CI. With the namespace registered, `npx shadcn@4.23.0 mcp init --client <your-agent>` lets coding agents search and add blocks.
+
+## Zero-row AI loop in ~10 lines
+
+Your server's `query` tool authorizes the user and returns only an opaque `datasetId` plus field metadata. `chartTool` resolves rows server-side for the UI while `toModelOutput` strips rows from model history:
+
+```ts
+import { chartSystemPrompt } from "@chartpatch/agent";
+import { chartTool } from "@chartpatch/ai-sdk";
+import { convertToModelMessages, streamText } from "ai";
+
+const tools = {
+  query, // returns { datasetId, fields, completeness } — never rows
+  chart: chartTool({ resolveDataset: (id) => lookupForUser(user, id) }),
+};
+const result = streamText({
+  model,
+  system: chartSystemPrompt({ toolName: "chart" }),
+  tools,
+  messages: await convertToModelMessages(uiMessages, { tools }), // keeps replays row-free
+});
+```
+
+> **Protect every replay:** Always pass the same `tools` object to `convertToModelMessages(uiMessages, { tools })` on reload, retry, and follow-up. Omitting `{ tools }` can serialize full UI tool results (including rows) back into the prompt.
+
+**Not on AI SDK 7?** `@chartpatch/agent` has zero dependency on `ai` and runs the exact same zero-row validation loop on **AI SDK v6**, **OpenAI**, **Anthropic**, and **Gemini SDKs** via `toJsonSchema`, `buildChartToolResult`, and `summarizeChartToolResult` — see [AI chat docs](apps/web/content/docs/ai-chat.md) and [`@chartpatch/agent`](packages/agent/README.md).
 
 ## How it works
 
@@ -29,9 +72,8 @@ flowchart LR
   tool -- "rows + valid spec" --> ui["Chart block<br/>in your UI"]
 ```
 
-**One tool call, two outputs.** `chartTool()` returns the full result to your UI. The AI SDK's `toModelOutput` hook gives the model a summary instead: field names, types and units, the row count, the spec, and validation findings. Findings can state facts about the data, such as how many values a field has, but never quote a cell. ([source](packages/agent/src/tools/model-summary.ts))
-
-**Bad specs are recoverable.** Every spec is checked against the real dataset. If the model invents a field, sends its own rows, or asks for a donut of averages, it gets `CHART_INVALID` with a code, a path, and what was expected:
+- **One tool call, two outputs.** `chartTool()` returns rows + validated spec to your UI, while `toModelOutput` sends the model only field names, types, units, row count, spec, and validation findings — never a cell value. ([source](packages/agent/src/tools/model-summary.ts))
+- **Bad specs are recoverable.** Every spec is checked against the real dataset. Duplicate categories are never silently summed, percentages never stack, and a donut requires a complete additive total. Invalid proposals return `CHART_INVALID` with a code, path, and allowed options:
 
 ```json
 {
@@ -41,33 +83,36 @@ flowchart LR
 }
 ```
 
-It can fix the spec, or omit it and let the tool suggest charts that fit. A model that keeps repeating its mistake gets errors, never a chart.
+The model can repair its spec, omit it so Chartpatch suggests fitting charts, or fall back to an authorized exact-value table if repairs stall.
 
-**You can check both claims offline.** `pnpm eval:recovery` runs ten kinds of bad spec through the real tool, validators, and AI SDK loop, then searches every prompt for planted row values. The model in that eval is scripted: it tests the error contract, not how well any particular LLM recovers. ([eval](packages/ai-sdk/test/recovery.eval.test.ts))
+- **Edit without refetching.** Switching a card with *"Show it as bars"* updates `ChartSpec` locally with zero data requests and a 10-step Undo stack. Try it live in the **[Analytics Workbench](https://chartpatch.dev/examples/workbench)** with a built-in Prompt Inspector (`rows sent to model: 0`) and 5 interactive Chart Crimes.
+- **Universal data & BI adapters (`@chartpatch/core/adapters`).** Feed Postgres (`pg`), Drizzle, Prisma, DuckDB, Arrow/columnar payloads, Cube, or Metabase results straight into validated `ChartDataset`s in 3 lines with zero extra runtime dependencies (`fromRows`, `fromColumnar`, `fromCubeResponse`, `fromMetabaseDataset` — see [adapters docs](apps/web/content/docs/adapters.md)).
+- **Deterministic server-side insights (`summarizeInsights` + `chart-insights`).** Browser users get exact, locale-formatted callout pills (leaders, complete additive shares, temporal trends, conversion drop-offs, outliers, null disclosures) while the model receives strictly row-free `modelDescriptors` only.
+- **Zero-row MCP Apps server (`@chartpatch/mcp`).** Expose `chart_propose`, `chart_suggest`, `chart_edit`, and `chart_insights` to Claude Desktop, Cursor, and VS Code over stdio or Streamable HTTP with CSP-safe, HTML-escaped `ui://chartpatch/chart/<resultId>` interactive views and zero rows sent to the model ([MCP docs](apps/web/content/docs/mcp.md)).
+- **Verifiable offline.** `pnpm eval:recovery` runs 10 bad-spec classes through the real tool, validators, and AI SDK loop, then scans every prompt for planted canary cells ([eval](packages/ai-sdk/test/recovery.eval.test.ts)). `pnpm benchmark` runs an 18-case offline comparison against schema-only validation, plus opt-in live runs across OpenAI, Anthropic, Gemini, OpenAI-compatible endpoints, and Vercel AI Gateway ([benchmark guide](packages/ai-sdk/examples/README.md#benchmark)). Both offline suites use scripted proposals — they verify the validation and leak contract, not a specific LLM's accuracy.
 
-## Install
+## Templates & browser-only Studio
 
-The `@chartpatch/*` packages (`0.1.0-preview.1`) are live on npm (`@chartpatch/core`, `@chartpatch/agent`, `@chartpatch/ai-sdk`, `@chartpatch/react`, `@chartpatch/assistant-ui`).
+Copy a self-contained template (zero `workspace:` ranges, ready to run standalone) or inspect your own data in the browser:
 
-In any shadcn/ui project:
+- **[`templates/nextjs-ai-sdk-starter/`](templates/nextjs-ai-sdk-starter/)** — Next.js App Router + Vercel AI SDK (`ai@7`) two-tool chat starter with scripted offline default, interchangeable OpenAI / Anthropic / Gemini / Ollama / OpenRouter / AI Gateway adapters, and a replay-leak test with an omit-`tools` positive control.
+- **[`templates/vite-react-dashboard/`](templates/vite-react-dashboard/)** — Vite + React analytics dashboard using validated `ChartDataset` + `ChartSpec` contracts, KPI cards, interactive type/palette controls, and exact-value tables.
+- **[`templates/assistant-ui-chat/`](templates/assistant-ui-chat/)** — `assistant-ui` conversational analytics starter wired to `@chartpatch/assistant-ui` and copy-and-own `AnswerCard` / `AnalyticsChat` blocks.
+- **[Studio (`https://chartpatch.dev/playground`)](https://chartpatch.dev/playground)** — Paste or drop CSV, TSV, or JSON **100% in the browser (zero upload)**, declare field roles, units, aggregations, and completeness, see every chart type your data rules out verbatim, and share validated specs with **shareable spec links**.
+
+**Run the interactive starter from this checkout:**
 
 ```bash
-npx shadcn@4.23.0 add https://chartpatch.vercel.app/r/bar-basic.json
+pnpm install --frozen-lockfile
+pnpm exec turbo run build --filter=@chartpatch/web^...
+pnpm dev
 ```
 
-Or register the namespace once in `components.json`, then install by name with `npx shadcn@4.23.0 add @chartpatch/bar-basic`:
+Open [http://localhost:3000/examples/ai-sdk-starter](http://localhost:3000/examples/ai-sdk-starter), ask for a donut of account averages, inspect the rejection and repaired bars across reloads, then click **Repeat the mistake** to see the exact-value table fallback. ([Starter guide](packages/ai-sdk/examples/README.md) · [AI chat docs](apps/web/content/docs/ai-chat.md))
 
-```json
-{
-  "registries": { "@chartpatch": "https://chartpatch.vercel.app/r/{name}.json" }
-}
-```
+## Render a copied block
 
-`4.23.0` is the CLI version the install tests run against. With the namespace registered, `npx shadcn@4.23.0 mcp init --client <your-agent>` lets a coding agent search and add blocks.
-
-## Use it
-
-Render a block from a validated dataset and a spec:
+Copied blocks own the visible composition. The packages own schemas, validation, edits, and formatting, so you can restyle a card without forking them:
 
 ```tsx
 import type { ChartDataset, ChartSpec } from "@chartpatch/core";
@@ -78,80 +123,59 @@ export function RevenueChart({ dataset, spec }: { dataset: ChartDataset; spec: C
 }
 ```
 
-Let a model chart your data without ever seeing it:
+**Readable by coding agents:** [`/llms.txt`](https://chartpatch.dev/llms.txt), Markdown twins of the docs, JSON Schemas for [ChartSpec](https://chartpatch.dev/schema/v1/chart-spec.json) and [ChartToolResult](https://chartpatch.dev/schema/v1/chart-tool-result.json), an installable [agent skill](skills/chartpatch/SKILL.md), and an [agent guide](docs/agent-guide.md).
 
-```ts
-import { chartSystemPrompt } from "@chartpatch/agent";
-import { chartTool } from "@chartpatch/ai-sdk";
-import { streamText } from "ai";
+## Registry items (27)
 
-const result = streamText({
-  model,
-  system: chartSystemPrompt({ toolName: "chart" }),
-  tools: { chart: chartTool({ resolveDataset: async (id) => datasets.get(id) }) },
-  messages,
-});
-```
+Every item is installable by URL (`https://chartpatch.dev/r/<item>.json`) or as `@chartpatch/<item>`:
 
-The model names a `datasetId` and may propose a `ChartSpec`. Your server resolves the rows, the tool validates the pair, and the UI renders the result with the same blocks.
-
-## Also in the box
-
-- **Charts that refuse to mislead.** Duplicate categories are never summed, percentages never stack, and a donut needs a complete total. A spec that does not fit shows the reason and the exact-value table.
-- **Edit without refetching.** "Show it as bars" changes the spec in place with zero data requests, and a 10-step Undo walks it back.
-- **Readable by agents.** [`/llms.txt`](https://chartpatch.vercel.app/llms.txt), Markdown twins of the docs, JSON Schemas for [ChartSpec](https://chartpatch.vercel.app/schema/v1/chart-spec.json) and [ChartToolResult](https://chartpatch.vercel.app/schema/v1/chart-tool-result.json), and an [agent guide](docs/agent-guide.md).
-
-Copied blocks own the visible composition. The packages own schemas, validation, edits, and formatting, so you can restyle a card without forking them.
+- **Presentations (14):** `bar-basic`, `bar-grouped`, `bar-stacked`, `line-time-series`, `area-time-series`, `donut-share`, `scatter-correlation`, `kpi-single`, `kpi-trend`, `data-table`, `combo-bar-line`, `funnel-conversion`, `waterfall-variance`, `heatmap-matrix`
+- **Product blocks (4):** `analytics-workbench`, `analytics-overview`, `answer-card`, `analytics-chat` ([live previews](https://chartpatch.dev/blocks))
+- **Primitives (7):** `chart-card`, `chart-data-table`, `chart-defs`, `chart-insights`, `chart-toolbar`, `chart-view`, `field-mapping`
+- **Themes (2):** `chartpatch-theme` (optional `--chart-1` … `--chart-12` tokens), `chartpatch-lilac` (the Chartpatch site palette as a full shadcn theme)
 
 ## Packages
 
 | Package | What it owns |
 | --- | --- |
-| `@chartpatch/core` | ChartDataset, ChartSpec, and ChartEdit schemas; `validateDataset`, `validateChart`, `suggestCharts`, `applyChartEdit`, `ChartHistory`; exact formatting. No React. |
-| `@chartpatch/react` | `useChartModel` and `useChartEditor`: series, colors, formatters, accessible description, table data. `ChartRenderer` for quick embeds. |
-| `@chartpatch/agent` | ChartToolResult, tool-input, and conversation-event schemas; generated JSON Schemas; model instructions. |
-| `@chartpatch/ai-sdk` | `chartTool()` for the Vercel AI SDK. The model gets a row-free summary. |
-| `@chartpatch/assistant-ui` | Runtime, transports, and tool UI that put Chartpatch results in an assistant-ui thread. |
+| `@chartpatch/core` | `ChartDataset`, `ChartSpec`, `ChartEdit`, and `ChartInsights` schemas; `validateDataset`, `validateChart`, `suggestCharts`, `applyChartEdit`, `ChartHistory`, `summarizeInsights`, exact formatting, and `@chartpatch/core/adapters` (`fromRows`, `fromColumnar`, `fromCubeResponse`, `fromMetabaseDataset`). No React. |
+| `@chartpatch/react` | `useChartModel` and `useChartEditor`: series, colors, formatters, accessible description, table data. `ChartRenderer` for quick embeds across all chart families. |
+| `@chartpatch/agent` | `ChartToolResult`, tool-input, and conversation-event schemas; generated JSON Schemas; model instructions. Zero `ai` dependency (AI SDK v6, OpenAI, Anthropic, Gemini). |
+| `@chartpatch/ai-sdk` | `chartTool()` for the Vercel AI SDK (`ai@7`). Sends a row-free summary to the model via `toModelOutput`. |
+| `@chartpatch/assistant-ui` | Runtime, transports, and tool UI that put Chartpatch results in an `assistant-ui` thread. |
+| `@chartpatch/mcp` | Zero-row Model Context Protocol server (`chart_propose`, `chart_suggest`, `chart_edit`, `chart_insights`) over stdio/HTTP with CSP-safe `ui://chartpatch/chart/<resultId>` MCP Apps views. |
 
-`@chartpatch/thoughtspot` is an experimental adapter for ThoughtSpot® data, planned for v0.2. It lives in this repository and is not published with v0.1. Status: fixture-only, live validation pending. It is tested against synthetic payloads, and no tenant has been tested. Nothing above depends on it. See [docs/thoughtspot-integration.md](docs/thoughtspot-integration.md).
-
-## Registry items
-
-Twenty-one items, each installable by URL or as `@chartpatch/<item>`:
-
-- **Presentations (10):** `bar-basic`, `bar-grouped`, `bar-stacked`, `line-time-series`, `area-time-series`, `donut-share`, `scatter-correlation`, `kpi-single`, `kpi-trend`, `data-table`
-- **Product blocks (3):** `analytics-overview`, `answer-card`, `analytics-chat` ([live previews](https://chartpatch.vercel.app/blocks))
-- **Primitives (6):** `chart-card`, `chart-data-table`, `chart-defs`, `chart-toolbar`, `chart-view`, `field-mapping`
-- **Themes (2):** `chartpatch-theme`, optional chart tokens `--chart-1` … `--chart-12`; `chartpatch-lilac`, the colors of the Chartpatch site as a full shadcn theme
+Workspace-private v0.2 preview packages in-tree (not yet published to npm; see [ADR 0011](docs/decisions/0011-opt-in-echarts-canvas-engine.md) and [ADR 0012](docs/decisions/0012-tenant-safe-cache-and-bi-kit.md)): `@chartpatch/echarts` (opt-in modular Apache ECharts Canvas & DOM-free Node.js SSR SVG engine for 50,000+ points — [ECharts docs](apps/web/content/docs/echarts.md) · [50k Canvas demo](https://chartpatch.dev/examples/high-density)), `@chartpatch/cache` (tenant-safe SWR dataset caching with singleflight coalescing and Memory LRU / Cloudflare KV / Redis / Upstash adapters — [caching docs](apps/web/content/docs/caching.md)), and `@chartpatch/bi-kit` (toggleable drill-down, cross-filtering, Liveboard pinning, underlying data drawer, formula-safe exports, and goal reference lines — [BI features docs](apps/web/content/docs/bi-features.md) · [Liveboard showcase](https://chartpatch.dev/examples/liveboard)).
 
 ## How it compares
 
 | | Chartpatch | shadcn/ui charts | Tremor | EvilCharts |
 | --- | --- | --- | --- | --- |
 | Distribution | shadcn registry, copy-and-own | shadcn registry, copy-and-own | npm package and copy-paste components | copy-paste components |
-| Runtime data contract | ChartDataset and ChartSpec schemas, validated at the boundary | Chart config only | Component props | Component props |
-| AI chat | Tool-result schema, AI SDK adapter, assistant-ui block | — | — | — |
+| Runtime data contract | `ChartDataset` and `ChartSpec` schemas, validated at the boundary | Chart config only | Component props | Component props |
+| AI chat | Tool-result schema, AI SDK adapter, `assistant-ui` block, SDK-agnostic agent contract | — | — | — |
 
 These are summaries of each project's public docs, not benchmarks; check them for current details. Chartpatch builds on shadcn/ui charts and Recharts rather than replacing them. If you only need a few static charts, shadcn/ui charts alone are simpler.
 
-## What works today, and what does not
+## Honest caveats & current limits
 
-- Ten presentations, three product blocks, and a playable demo on synthetic data with no signup or API key.
-- A table alternative on every chart, keyboard legends, and axe-clean pages in light and dark. Gate evidence is in [docs/implementation-status.md](docs/implementation-status.md).
-- Recharts is the only renderer. There is no waterfall, heatmap, funnel, treemap, box plot, or Sankey yet.
-- Copied blocks never update themselves; upgrades follow the release notes.
-- The npm packages are a 0.1 preview. The ThoughtSpot adapter is experimental, unpublished, and outside v0.1.
+- **Strict zero-row narration:** The model describes scope and structure without quoting cells; exact figures render in the chart, exact table, and deterministic `summarizeInsights()` + `chart-insights` browser pills (outside model history). Keep user messages, other tools, and field labels free of row values too.
+- **Validation cannot read intent:** A structurally and semantically valid field can still be the wrong metric for the user's question (for example, choosing `cost` when asked for `revenue`). `pnpm benchmark` explicitly scores this limitation.
+- **Renderer scope:** Recharts + accessible SVG blocks cover 14 presentations (including combo bar + line, conversion funnel, waterfall variance, and heatmap matrix). Treemap, box plot, and Sankey charts are not built yet.
+- **Copy-and-own maintenance:** Copied blocks never auto-update; upgrades follow the release notes.
+- **Accessibility & release status:** Every chart ships with an exact-value table alternative, keyboard legends/navigation, and axe-clean pages in light and dark mode. The v0.1 packages are in `0.1` preview (`@chartpatch/mcp` is queued with the next preview release). Built with coding agents; spec, tests, and release bar owned by Christen Jacquottet.
+- **Experimental v0.2 adapter (unpublished):** `@chartpatch/thoughtspot` is an experimental adapter for ThoughtSpot® data that lives in this repository and is not published with v0.1. Status: fixture-only, live validation pending against a real tenant. Nothing in v0.1 depends on it. See [docs/thoughtspot-integration.md](docs/thoughtspot-integration.md).
 
 ## Tests
 
 | Command | What it covers |
 | --- | --- |
-| `pnpm test` | 482 unit and contract tests across the packages and the reference app, including the recovery eval |
-| `pnpm test:e2e` | 89 Chromium tests against a production build: demos, keyboard use, axe in light and dark |
-| `pnpm test:consumer` | Installs the blocks into new Next.js and Vite apps from packed tarballs, builds them, and checks the rendered chart |
-| `pnpm --filter @chartpatch/web test:visual` | 78 screenshot comparisons, run on Linux in CI |
+| `pnpm test` | 813 unit and contract tests across 11 workspaces, including adapters, deterministic insights, BI blocks, MCP Apps principal isolation/canary/XSS/HTTP/lifecycle checks, ECharts Canvas & SSR, tenant-safe cache, BI kit, recovery eval, Studio paste/export, full TypeScript typechecking across all 3 templates, and replay controls |
+| `pnpm test:e2e` | 125 Chromium tests against a production build, covering Workbench, BI Liveboard, 50k Canvas showcase, AI SDK starter, Studio CSV/JSON paste & share links, all 14 blocks, keyboard use, and axe in light and dark |
+| `pnpm test:consumer` | Installs all 27 registry items into fresh Vite and Next.js apps from packed tarballs, builds them, and checks the rendered chart |
+| `pnpm --filter @chartpatch/web test:visual` | 143 screenshot baselines across 78 visual tests, run on Linux in CI |
 
-CI runs all four on every pull request. Dated results are in [docs/implementation-status.md](docs/implementation-status.md).
+CI runs all four on every pull request. Dated gate evidence is in [docs/implementation-status.md](docs/implementation-status.md).
 
 ## Develop
 

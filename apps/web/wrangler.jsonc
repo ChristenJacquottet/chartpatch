@@ -1,0 +1,32 @@
+// Cloudflare Workers configuration for https://chartpatch.dev.
+//
+// Build the OpenNext Cloudflare worker on demand with `npx --yes @opennextjs/cloudflare build`
+// so zero Cloudflare packages are added to apps/web/package.json (keeping `pnpm build:site`,
+// `pnpm release:check`, and the dependency license allowlist intact):
+//   CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm build:site
+//   CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev \
+//     NEXT_PUBLIC_CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev \
+//     CHARTPATCH_SITE_URL=https://chartpatch.dev \
+//     NEXT_PUBLIC_CHARTPATCH_SITE_URL=https://chartpatch.dev \
+//     pnpm --filter @chartpatch/web exec npx --yes @opennextjs/cloudflare build
+//   npx --yes wrangler deploy --config apps/web/wrangler.jsonc
+{
+  "name": "chartpatch",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "routes": [
+    {
+      "pattern": "chartpatch.dev",
+      "custom_domain": true
+    }
+  ],
+  "vars": {
+    "CHARTPATCH_REGISTRY_ORIGIN": "https://chartpatch.dev",
+    "CHARTPATCH_MODE": "fixture"
+  }
+}

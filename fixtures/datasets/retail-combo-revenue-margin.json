@@ -1,0 +1,62 @@
+{
+  "schemaVersion": "1",
+  "id": "retail-combo-revenue-margin",
+  "fields": [
+    {
+      "id": "month",
+      "label": "Month",
+      "type": "date",
+      "role": "dimension",
+      "nullable": false,
+      "timeGrain": "month"
+    },
+    {
+      "id": "revenue",
+      "label": "Revenue",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "currency",
+      "currency": "USD",
+      "aggregation": "sum"
+    },
+    {
+      "id": "gross_margin",
+      "label": "Gross margin",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "percent",
+      "percentScale": "fraction",
+      "aggregation": "avg"
+    }
+  ],
+  "rows": [
+    { "month": "2025-11-01", "revenue": 359707, "gross_margin": 0.392 },
+    { "month": "2025-12-01", "revenue": 379401, "gross_margin": 0.384 },
+    { "month": "2026-01-01", "revenue": 401283, "gross_margin": 0.405 },
+    { "month": "2026-02-01", "revenue": 388463, "gross_margin": 0.412 },
+    { "month": "2026-03-01", "revenue": 382436, "gross_margin": 0.418 },
+    { "month": "2026-04-01", "revenue": 362055, "gross_margin": 0.409 },
+    { "month": "2026-05-01", "revenue": 351110, "gross_margin": 0.401 },
+    { "month": "2026-06-01", "revenue": 341671, "gross_margin": 0.396 },
+    { "month": "2026-07-01", "revenue": 330937, "gross_margin": 0.389 },
+    { "month": "2026-08-01", "revenue": 335256, "gross_margin": 0.404 },
+    { "month": "2026-09-01", "revenue": 368329, "gross_margin": 0.422 },
+    { "month": "2026-10-01", "revenue": 406212, "gross_margin": 0.436 }
+  ],
+  "grain": "aggregated",
+  "primaryKey": ["month"],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 12,
+    "totalRows": 12
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample monthly revenue and gross margin (synthetic)",
+    "resourceRef": "retail-combo-revenue-margin",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

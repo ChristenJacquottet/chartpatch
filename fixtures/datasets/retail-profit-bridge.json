@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "1",
+  "id": "retail-profit-bridge",
+  "fields": [
+    {
+      "id": "step",
+      "label": "Bridge step",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "amount",
+      "label": "Amount",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "currency",
+      "currency": "USD",
+      "aggregation": "sum"
+    },
+    {
+      "id": "step_role",
+      "label": "Role",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    }
+  ],
+  "rows": [
+    { "step": "Gross revenue", "amount": 4200000, "step_role": "start" },
+    { "step": "Discounts & returns", "amount": -380000, "step_role": "delta" },
+    { "step": "Net revenue", "amount": 3820000, "step_role": "subtotal" },
+    { "step": "Cost of goods", "amount": -1910000, "step_role": "delta" },
+    { "step": "Fulfillment", "amount": -420000, "step_role": "delta" },
+    { "step": "Partner rebates", "amount": 160000, "step_role": "delta" },
+    { "step": "Operating expenses", "amount": -780000, "step_role": "delta" },
+    { "step": "Operating profit", "amount": 870000, "step_role": "total" }
+  ],
+  "grain": "aggregated",
+  "primaryKey": ["step"],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 8,
+    "totalRows": 8
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample operating profit bridge (synthetic)",
+    "resourceRef": "retail-profit-bridge",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

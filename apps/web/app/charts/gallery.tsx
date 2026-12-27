@@ -5,9 +5,38 @@ import * as React from "react";
 import { BrandIcon } from "@/components/brand/art";
 import { Live } from "@/components/brand/live";
 import { ChartView as BlockView } from "@/components/chartpatch/chart-view/chart-view";
+import type { IconName } from "@/lib/brand/art";
 import { BLOCKS, EXAMPLES } from "@/lib/examples";
 
-const FAMILIES = ["all", "bar", "line", "area", "donut", "scatter", "kpi", "table"] as const;
+const FAMILIES = [
+  "all",
+  "bar",
+  "line",
+  "area",
+  "donut",
+  "scatter",
+  "combo",
+  "funnel",
+  "waterfall",
+  "heatmap",
+  "kpi",
+  "table",
+] as const;
+
+const FAMILY_ICON: Record<(typeof FAMILIES)[number], IconName> = {
+  all: "gallery",
+  bar: "bar",
+  line: "line",
+  area: "area",
+  donut: "donut",
+  scatter: "scatter",
+  combo: "dashboard",
+  funnel: "stacked",
+  waterfall: "grouped",
+  heatmap: "gallery",
+  kpi: "kpi",
+  table: "table",
+};
 
 export function Gallery() {
   const [query, setQuery] = React.useState("");
@@ -41,7 +70,7 @@ export function Gallery() {
               onClick={() => setFamily(f)}
               className="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-sm font-medium [--art-paper:var(--card)] hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:[--art-paper:var(--primary)] dark:aria-pressed:[--patch:var(--card)]"
             >
-              <BrandIcon name={f === "all" ? "gallery" : f} className="size-5" />
+              <BrandIcon name={FAMILY_ICON[f]} className="size-5" />
               {f === "kpi" ? "KPI" : f[0]!.toUpperCase() + f.slice(1)}
             </button>
           ))}

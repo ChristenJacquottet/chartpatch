@@ -3,13 +3,13 @@ import { resolveSiteUrl } from "../lib/site-url";
 
 const production = {
   VERCEL_ENV: "production",
-  VERCEL_PROJECT_PRODUCTION_URL: "chartpatch.vercel.app",
+  VERCEL_PROJECT_PRODUCTION_URL: "chartpatch.dev",
   VERCEL_URL: "chartpatch-preview-123.vercel.app",
 };
 
 describe("resolveSiteUrl", () => {
   it("uses the production domain, not the deployment URL, on a Vercel production deployment", () => {
-    expect(resolveSiteUrl(production)).toBe("https://chartpatch.vercel.app");
+    expect(resolveSiteUrl(production)).toBe("https://chartpatch.dev");
   });
 
   it("keeps a preview on its own deployment URL", () => {
@@ -23,9 +23,9 @@ describe("resolveSiteUrl", () => {
       resolveSiteUrl({
         ...production,
         VERCEL_ENV: "preview",
-        NEXT_PUBLIC_CHARTPATCH_SITE_URL: "https://chartpatch.vercel.app",
+        NEXT_PUBLIC_CHARTPATCH_SITE_URL: "https://chartpatch.dev",
       }),
-    ).toBe("https://chartpatch.vercel.app");
+    ).toBe("https://chartpatch.dev");
   });
 
   it("lets an explicit runtime value win, without its trailing slash", () => {

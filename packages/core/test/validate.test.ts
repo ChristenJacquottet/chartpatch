@@ -3,6 +3,9 @@ import {
   type ChartDataset,
   type Field,
   formatValue,
+  isAdditive,
+  LINT_CODES,
+  suggestCharts,
   validateChart,
   validateDataset,
 } from "../src/index.js";
@@ -248,6 +251,61 @@ describe("validateChart", () => {
     expect(codes(validateChart(d, spec))).toContain("stack-not-additive");
   });
 
+  it("treats percent fields as strictly non-additive even with aggregation: 'sum' or 'count'", () => {
+    for (const aggregation of ["sum", "count"] as const) {
+      const percentField: Field = {
+        id: "rate",
+        label: "Conversion Rate",
+        type: "number",
+        role: "measure",
+        nullable: false,
+        unit: "percent",
+        percentScale: "fraction",
+        aggregation,
+      };
+      expect(isAdditive(percentField)).toBe(false);
+
+      const d = dataset({
+        fields: [
+          { id: "region", label: "Region", type: "string", role: "dimension", nullable: false },
+          { id: "channel", label: "Channel", type: "string", role: "dimension", nullable: false },
+          percentField,
+        ],
+        rows: [
+          { region: "East", channel: "Online", rate: 0.4 },
+          { region: "West", channel: "Retail", rate: 0.35 },
+        ],
+      });
+
+      const donut = validateChart(d, {
+        schemaVersion: "1",
+        id: `donut-pct-${aggregation}`,
+        datasetId: d.id,
+        title: "Percent donut",
+        type: "donut",
+        category: "region",
+        value: "rate",
+      });
+      expect(donut.ok).toBe(false);
+      expect(codes(donut)).toContain("donut-not-additive");
+
+      const stacked = validateChart(d, {
+        schemaVersion: "1",
+        id: `stack-pct-${aggregation}`,
+        datasetId: d.id,
+        title: "Stacked percent",
+        type: "bar",
+        category: "region",
+        series: "channel",
+        measures: ["rate"],
+        orientation: "vertical",
+        stacking: "normal",
+      });
+      expect(stacked.ok).toBe(false);
+      expect(codes(stacked)).toContain("stack-not-additive");
+    }
+  });
+
   it("refuses donuts over partial results", () => {
     const d = revenueDataset();
     d.completeness = { status: "partial", returnedRows: 3, totalRows: 10, reason: "limit" };
@@ -304,13 +362,134 @@ describe("validateChart", () => {
     expect(r.warnings.map((w) => w.code)).toEqual(["lint/partial-data", "lint/possible-total-row"]);
   });
 
-  it("names the field, not the cell, in the total-row warning", () => {
+  it("names the field id, not the label or cell, in the total-row warning and other findings", () => {
     const d = revenueDataset();
+    d.fields[0]!.label = "CANARY_FIELD_LABEL_REGION";
+    d.fields[1]!.label = "CANARY_FIELD_LABEL_REVENUE";
     d.rows.push({ region: "Grand Total", revenue: 335000 });
     d.completeness = { status: "complete", returnedRows: 4, totalRows: 4 };
     const message = validateChart(d, revenueSpec()).warnings[0]?.message;
-    expect(message).toContain('"Region"');
+    expect(message).toContain('"region"');
+    expect(message).not.toContain("CANARY_FIELD_LABEL");
     expect(message).not.toContain("Grand Total");
+
+    // Validation errors also interpolate field.id, never field.label.
+    const nonAdditiveDonut = validateChart(
+      {
+        ...revenueDataset(),
+        fields: [
+          { ...revenueDataset().fields[0]!, label: "CANARY_FIELD_LABEL_DIM" },
+          { ...revenueDataset().fields[1]!, label: "CANARY_FIELD_LABEL_MEAS", aggregation: "avg" },
+        ],
+      },
+      {
+        schemaVersion: "1",
+        id: "donut-avg",
+        datasetId: "fixture-revenue-by-region",
+        title: "Donut",
+        type: "donut",
+        category: "region",
+        value: "revenue",
+      },
+    );
+    expect(nonAdditiveDonut.ok).toBe(false);
+    if (!nonAdditiveDonut.ok) {
+      expect(nonAdditiveDonut.issues[0]?.message).toContain('"revenue"');
+      expect(nonAdditiveDonut.issues[0]?.message).not.toContain("CANARY_FIELD_LABEL");
+    }
+
+    const dup = revenueDataset();
+    dup.fields[0]!.label = "CANARY_FIELD_LABEL_DUP";
+    dup.rows.push({ region: "East", revenue: 1 });
+    dup.completeness = { status: "complete", returnedRows: 4, totalRows: 4 };
+    const dupRes = validateChart(dup, revenueSpec());
+    expect(dupRes.ok).toBe(false);
+    if (!dupRes.ok) {
+      expect(dupRes.issues[0]?.message).toContain("region");
+      expect(dupRes.issues[0]?.message).not.toContain("CANARY_FIELD_LABEL_DUP");
+    }
+  });
+
+  it("treats mixed percentScale (fraction vs. whole) as incompatible units across combo, stacking, lints, and suggestions", () => {
+    const d = dataset({
+      fields: [
+        { id: "m", label: "Month", type: "date", role: "dimension", nullable: false },
+        {
+          id: "frac",
+          label: "Conversion Rate",
+          type: "number",
+          role: "measure",
+          nullable: false,
+          unit: "percent",
+          percentScale: "fraction",
+        },
+        {
+          id: "whole",
+          label: "Retention Rate",
+          type: "number",
+          role: "measure",
+          nullable: false,
+          unit: "percent",
+          percentScale: "whole",
+        },
+      ],
+      rows: [
+        { m: "2026-01-01", frac: 0.5, whole: 50 },
+        { m: "2026-02-01", frac: 0.6, whole: 60 },
+      ],
+    });
+
+    // Shared-axis combo refuses mixing fraction and whole percentages.
+    const comboShared = validateChart(d, {
+      schemaVersion: "1",
+      id: "combo-mixed-pct",
+      datasetId: d.id,
+      title: "Mixed percent scales",
+      type: "combo",
+      category: "m",
+      barMeasures: ["frac"],
+      lineMeasures: ["whole"],
+    });
+    expect(comboShared.ok).toBe(false);
+    expect(codes(comboShared)).toContain("combo-dual-axis-required");
+
+    // Stacked bar flags mixed units in addition to non-additive.
+    const stacked = validateChart(d, {
+      schemaVersion: "1",
+      id: "stack-mixed-pct",
+      datasetId: d.id,
+      title: "Stacked mixed pct",
+      type: "bar",
+      category: "m",
+      measures: ["frac", "whole"],
+      orientation: "vertical",
+      stacking: "normal",
+    });
+    expect(stacked.ok).toBe(false);
+    expect(codes(stacked)).toContain("stack-mixed-units");
+
+    // Unstacked line emits lint/dual-unit warning.
+    const lineRes = validateChart(d, {
+      schemaVersion: "1",
+      id: "line-mixed-pct",
+      datasetId: d.id,
+      title: "Line mixed pct",
+      type: "line",
+      x: "m",
+      measures: ["frac", "whole"],
+    });
+    expect(lineRes.ok).toBe(true);
+    if (lineRes.ok) {
+      expect(lineRes.warnings.map((w) => w.code)).toContain(LINT_CODES.dualUnit);
+    }
+
+    // suggestCharts never groups fraction and whole percentages onto one shared axis.
+    const suggestions = suggestCharts(d, { maxSuggestions: 10 });
+    expect(suggestions[0]?.spec.type).toBe("table");
+    const lineSuggestion = suggestions.find((s) => s.spec.type === "line");
+    if (lineSuggestion?.spec.type === "line") {
+      expect(lineSuggestion.spec.measures).toHaveLength(1);
+    }
   });
 
   it("says what a structurally invalid spec should have been", () => {

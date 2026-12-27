@@ -1,0 +1,405 @@
+name: deploy-production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment target (auto uses Vercel only; cloudflare requires apps/web/open-next.config.ts and next >= 16.5.2)
+        required: false
+        default: auto
+        type: choice
+        options:
+          - auto
+          - vercel
+          - cloudflare
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      has_cloudflare: ${{ steps.targets.outputs.has_cloudflare }}
+      has_vercel: ${{ steps.targets.outputs.has_vercel }}
+      cloudflare_supported: ${{ steps.targets.outputs.cloudflare_supported }}
+      requested_target: ${{ steps.targets.outputs.requested_target }}
+      train_version: ${{ steps.release_gate.outputs.train_version }}
+    steps:
+      - name: Enforce main branch for production deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF:-}" != "refs/heads/main" ]; then
+            echo "::error::Production deploys are restricted strictly to refs/heads/main (got '${GITHUB_REF:-<unset>}'). Re-run from main after merging."
+            exit 1
+          fi
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Check production deploy target, compatibility, and secrets
+        id: targets
+        shell: bash
+        env:
+          REQUESTED_TARGET: ${{ inputs.target || 'auto' }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          set +x
+
+          has_cloudflare=false
+          if [ -n "${CLOUDFLARE_API_TOKEN:-}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            has_cloudflare=true
+          fi
+
+          has_vercel=false
+          if [ -n "${VERCEL_TOKEN:-}" ] && [ -n "${VERCEL_ORG_ID:-}" ] && [ -n "${VERCEL_PROJECT_ID:-}" ]; then
+            has_vercel=true
+          fi
+
+          requested="${REQUESTED_TARGET:-auto}"
+
+          read -r cloudflare_supported has_open_next_config next_spec < <(
+            node --input-type=module -e '
+              import { existsSync, readFileSync } from "node:fs";
+              const hasConfig = existsSync("apps/web/open-next.config.ts");
+              const pkg = JSON.parse(readFileSync("apps/web/package.json", "utf8"));
+              const nextSpec = String(pkg.dependencies?.next ?? "").trim() || "<missing>";
+              const match = /^[\^~]?(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/.exec(nextSpec);
+              let nextOk = false;
+              if (match) {
+                const major = Number(match[1]);
+                const minor = Number(match[2]);
+                const patch = Number(match[3]);
+                const prerelease = Boolean(match[4]);
+                if (major > 16) nextOk = true;
+                else if (major === 16 && minor > 5) nextOk = true;
+                else if (major === 16 && minor === 5 && patch > 2) nextOk = true;
+                else if (major === 16 && minor === 5 && patch === 2 && !prerelease) nextOk = true;
+              }
+              console.log(`${hasConfig && nextOk} ${hasConfig} ${nextSpec}`);
+            '
+          )
+
+          echo "has_cloudflare=${has_cloudflare}" >> "$GITHUB_OUTPUT"
+          echo "has_vercel=${has_vercel}" >> "$GITHUB_OUTPUT"
+          echo "cloudflare_supported=${cloudflare_supported}" >> "$GITHUB_OUTPUT"
+          echo "requested_target=${requested}" >> "$GITHUB_OUTPUT"
+
+          case "${requested}" in
+            auto|vercel)
+              if [ "${has_vercel}" != "true" ]; then
+                echo "::error::target=${requested} requires Vercel production secrets (VERCEL_TOKEN, VERCEL_ORG_ID, and VERCEL_PROJECT_ID). Auto-selection uses Vercel only and never falls back to Cloudflare Workers. Configure Vercel secrets per docs/go-live-checklist.md."
+                exit 1
+              fi
+              echo "Selected target: vercel (requested=${requested})"
+              ;;
+            cloudflare)
+              if [ "${cloudflare_supported}" != "true" ]; then
+                echo "::error::target=cloudflare is blocked: Cloudflare Workers (OpenNext) requires both apps/web/open-next.config.ts (found=${has_open_next_config}) and apps/web/package.json next >= 16.5.2 (found=${next_spec}). Use target=vercel (or target=auto) until Next.js is upgraded to >= 16.5.2 and apps/web/open-next.config.ts passes Linux CI."
+                exit 1
+              fi
+              if [ "${has_cloudflare}" != "true" ]; then
+                echo "::error::target=cloudflare requested, but CLOUDFLARE_API_TOKEN and/or CLOUDFLARE_ACCOUNT_ID are missing."
+                exit 1
+              fi
+              echo "Selected target: cloudflare"
+              ;;
+            *)
+              echo "::error::Unsupported deployment target '${requested}'. Expected one of: auto, vercel, cloudflare."
+              exit 1
+              ;;
+          esac
+      - name: Verify git release tag and npm package readiness for v0.1 train
+        id: release_gate
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          version="$(node -p "JSON.parse(require('node:fs').readFileSync('registry/package.json', 'utf8')).version")"
+          if [ -z "${version}" ]; then
+            echo "::error::Could not read version from registry/package.json."
+            exit 1
+          fi
+          echo "train_version=${version}" >> "$GITHUB_OUTPUT"
+
+          git fetch --tags --quiet
+          tag_commit="$(git rev-parse --verify "refs/tags/v${version}^{commit}" 2>/dev/null || true)"
+          if [ -z "${tag_commit}" ]; then
+            echo "::error::Required git release tag v${version} does not exist. Create and push tag v${version} pointing to main HEAD (${GITHUB_SHA}) before deploying chartpatch.dev."
+            exit 1
+          fi
+          if [ "${tag_commit}" != "${GITHUB_SHA}" ]; then
+            echo "::error::Git release tag v${version} points to ${tag_commit}, expected HEAD (${GITHUB_SHA})."
+            exit 1
+          fi
+          echo "OK git tag v${version} -> ${tag_commit}"
+
+          missing=()
+          for pkg in \
+            "@chartpatch/agent" \
+            "@chartpatch/ai-sdk" \
+            "@chartpatch/assistant-ui" \
+            "@chartpatch/core" \
+            "@chartpatch/mcp" \
+            "@chartpatch/react"; do
+            published="$(npm view "${pkg}@${version}" version 2>/dev/null | tr -d '[:space:]' || true)"
+            if [ "${published}" != "${version}" ]; then
+              echo "::error::Package ${pkg}@${version} is not published on npm (npm view returned '${published:-<not found>}')."
+              missing+=("${pkg}@${version}")
+            else
+              echo "OK ${pkg}@${published}"
+            fi
+          done
+
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Refusing to deploy chartpatch.dev before all v0.1 packages exist on npm at ${version}: ${missing[*]}. Publish all six packages first."
+            exit 1
+          fi
+      - run: pnpm install --frozen-lockfile
+      - name: Build site and registry for chartpatch.dev
+        env:
+          CHARTPATCH_REGISTRY_ORIGIN: https://chartpatch.dev
+          CHARTPATCH_MODE: fixture
+        run: pnpm build:site
+      - name: Run release hygiene and secret isolation checks
+        env:
+          CHARTPATCH_REGISTRY_ORIGIN: https://chartpatch.dev
+        run: pnpm release:check
+
+  # Production target: `auto` selects Vercel ONLY (never falls back to Cloudflare Workers) because
+  # apps/web pins Next.js 16.4.5, which is ready on Vercel now and does not satisfy
+  # @opennextjs/cloudflare's `next >= 16.5.2` + `apps/web/open-next.config.ts` prerequisites.
+  deploy-vercel:
+    runs-on: ubuntu-latest
+    needs: verify
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      needs.verify.outputs.has_vercel == 'true' &&
+      (needs.verify.outputs.requested_target == 'vercel' || needs.verify.outputs.requested_target == 'auto')
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build site and registry for chartpatch.dev
+        env:
+          CHARTPATCH_REGISTRY_ORIGIN: https://chartpatch.dev
+          NEXT_PUBLIC_CHARTPATCH_REGISTRY_ORIGIN: https://chartpatch.dev
+          CHARTPATCH_SITE_URL: https://chartpatch.dev
+          NEXT_PUBLIC_CHARTPATCH_SITE_URL: https://chartpatch.dev
+          CHARTPATCH_MODE: fixture
+          CHARTPATCH_BUILD_SHA: ${{ github.sha }}
+          VERCEL_ENV: production
+          VERCEL_PROJECT_PRODUCTION_URL: chartpatch.dev
+          VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
+        run: pnpm build:site
+      - name: Pull Vercel production project settings
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+      - name: Build Vercel production output
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          CHARTPATCH_REGISTRY_ORIGIN: https://chartpatch.dev
+          NEXT_PUBLIC_CHARTPATCH_REGISTRY_ORIGIN: https://chartpatch.dev
+          CHARTPATCH_SITE_URL: https://chartpatch.dev
+          NEXT_PUBLIC_CHARTPATCH_SITE_URL: https://chartpatch.dev
+          CHARTPATCH_MODE: fixture
+          CHARTPATCH_BUILD_SHA: ${{ github.sha }}
+          VERCEL_ENV: production
+          VERCEL_PROJECT_PRODUCTION_URL: chartpatch.dev
+          VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
+        run: npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
+      - name: Deploy prebuilt production output to Vercel (chartpatch.dev)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"
+
+  # Deferred / explicit-dispatch Cloudflare Workers target. `auto` NEVER selects Cloudflare.
+  # Explicit `target=cloudflare` is blocked in `verify` until BOTH `apps/web/open-next.config.ts`
+  # exists AND `apps/web/package.json` upgrades `next` from `16.4.5` to `>= 16.5.2`.
+  deploy-cloudflare:
+    runs-on: ubuntu-latest
+    needs: verify
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      needs.verify.outputs.requested_target == 'cloudflare' &&
+      needs.verify.outputs.cloudflare_supported == 'true' &&
+      needs.verify.outputs.has_cloudflare == 'true'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build site and registry for chartpatch.dev
+        env:
+          CHARTPATCH_REGISTRY_ORIGIN: https://chartpatch.dev
+          NEXT_PUBLIC_CHARTPATCH_REGISTRY_ORIGIN: https://chartpatch.dev
+          CHARTPATCH_SITE_URL: https://chartpatch.dev
+          NEXT_PUBLIC_CHARTPATCH_SITE_URL: https://chartpatch.dev
+          CHARTPATCH_MODE: fixture
+          CHARTPATCH_BUILD_SHA: ${{ github.sha }}
+        run: pnpm build:site
+      # @opennextjs/cloudflare is run on demand via npx so zero Cloudflare dependencies are added
+      # to apps/web/package.json. Requires apps/web/open-next.config.ts and next >= 16.5.2.
+      - name: Build OpenNext Cloudflare bundle
+        env:
+          CHARTPATCH_REGISTRY_ORIGIN: https://chartpatch.dev
+          NEXT_PUBLIC_CHARTPATCH_REGISTRY_ORIGIN: https://chartpatch.dev
+          CHARTPATCH_SITE_URL: https://chartpatch.dev
+          NEXT_PUBLIC_CHARTPATCH_SITE_URL: https://chartpatch.dev
+          CHARTPATCH_MODE: fixture
+          CHARTPATCH_BUILD_SHA: ${{ github.sha }}
+        run: pnpm --filter @chartpatch/web exec npx --yes @opennextjs/cloudflare build
+      - name: Deploy worker to Cloudflare (chartpatch.dev)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler deploy --config apps/web/wrangler.jsonc --var "CHARTPATCH_BUILD_SHA:${{ github.sha }}"
+
+  smoke-check:
+    runs-on: ubuntu-latest
+    needs: [verify, deploy-cloudflare, deploy-vercel]
+    if: >-
+      always() &&
+      github.ref == 'refs/heads/main' &&
+      needs.verify.result == 'success' &&
+      (needs.deploy-cloudflare.result == 'success' || needs.deploy-vercel.result == 'success')
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Verify live https://chartpatch.dev endpoints
+        env:
+          EXPECTED_VERSION: ${{ needs.verify.outputs.train_version }}
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          node --input-type=module <<'EOF'
+          const ORIGIN = "https://chartpatch.dev";
+          const EXPECTED_VERSION = process.env.EXPECTED_VERSION?.trim();
+          const EXPECTED_SHA = process.env.EXPECTED_SHA?.trim();
+          const MAX_ATTEMPTS = 12;
+          const RETRY_DELAY_MS = 5000;
+
+          if (!EXPECTED_VERSION) {
+            console.error("EXPECTED_VERSION is missing from smoke-check environment");
+            process.exit(1);
+          }
+          if (!EXPECTED_SHA) {
+            console.error("EXPECTED_SHA is missing from smoke-check environment");
+            process.exit(1);
+          }
+
+          const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+          async function verifyOnce() {
+            // 1. /api/health -> HTTP 200, JSON { status: "ok", buildSha === EXPECTED_SHA }
+            const healthRes = await fetch(`${ORIGIN}/api/health`, {
+              headers: { "cache-control": "no-cache" },
+            });
+            if (healthRes.status !== 200) {
+              throw new Error(`/api/health returned HTTP ${healthRes.status}`);
+            }
+            const health = await healthRes.json();
+            if (health?.status !== "ok") {
+              throw new Error(`/api/health unexpected payload: ${JSON.stringify(health)}`);
+            }
+            if (health?.buildSha !== EXPECTED_SHA) {
+              throw new Error(
+                `/api/health buildSha is ${JSON.stringify(health?.buildSha)}, expected ${JSON.stringify(EXPECTED_SHA)}`,
+              );
+            }
+
+            // 2. /r/bar-basic.json -> HTTP 200, meta.version matches EXPECTED_VERSION,
+            //    every registryDependencies URL uses https://chartpatch.dev,
+            //    and zero vercel.app or localhost strings anywhere in the payload.
+            const itemRes = await fetch(`${ORIGIN}/r/bar-basic.json`, {
+              headers: { "cache-control": "no-cache" },
+            });
+            if (itemRes.status !== 200) {
+              throw new Error(`/r/bar-basic.json returned HTTP ${itemRes.status}`);
+            }
+            const itemText = await itemRes.text();
+            if (/vercel\.app|localhost/i.test(itemText)) {
+              throw new Error("/r/bar-basic.json contains forbidden vercel.app or localhost reference");
+            }
+            const item = JSON.parse(itemText);
+            if (item.meta?.version !== EXPECTED_VERSION) {
+              throw new Error(
+                `/r/bar-basic.json meta.version is ${JSON.stringify(item.meta?.version)}, expected ${JSON.stringify(EXPECTED_VERSION)}`,
+              );
+            }
+            const urlDeps = (item.registryDependencies ?? []).filter((d) => /^https?:\/\//i.test(d));
+            if (urlDeps.length === 0) {
+              throw new Error("/r/bar-basic.json has no URL entries in registryDependencies");
+            }
+            for (const dep of urlDeps) {
+              if (new URL(dep).origin !== ORIGIN) {
+                throw new Error(`/r/bar-basic.json dependency has wrong origin: ${dep}`);
+              }
+            }
+
+            // 3. /llms.txt -> HTTP 200 and references https://chartpatch.dev (no vercel.app/localhost).
+            const llmsRes = await fetch(`${ORIGIN}/llms.txt`, {
+              headers: { "cache-control": "no-cache" },
+            });
+            if (llmsRes.status !== 200) {
+              throw new Error(`/llms.txt returned HTTP ${llmsRes.status}`);
+            }
+            const llmsText = await llmsRes.text();
+            if (!llmsText.includes(ORIGIN)) {
+              throw new Error(`/llms.txt does not include ${ORIGIN}`);
+            }
+            if (/vercel\.app|localhost/i.test(llmsText)) {
+              throw new Error("/llms.txt contains forbidden vercel.app or localhost reference");
+            }
+
+            console.log(`PASS /api/health (${JSON.stringify(health)})`);
+            console.log(
+              `PASS /r/bar-basic.json (version ${item.meta.version}, ${urlDeps.length} URL dependencies on ${ORIGIN})`,
+            );
+            console.log(`PASS /llms.txt (origin ${ORIGIN})`);
+          }
+
+          let lastError;
+          for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            try {
+              await verifyOnce();
+              process.exit(0);
+            } catch (err) {
+              lastError = err;
+              console.warn(`Attempt ${attempt}/${MAX_ATTEMPTS} failed: ${err.message}`);
+              if (attempt < MAX_ATTEMPTS) await sleep(RETRY_DELAY_MS);
+            }
+          }
+          console.error(`Smoke check failed after ${MAX_ATTEMPTS} attempts: ${lastError?.message}`);
+          process.exit(1);
+          EOF

@@ -1,12 +1,16 @@
 import type { ChartDataset, ChartSpec, Variant } from "@chartpatch/core";
 import accounts from "@/fixtures/datasets/retail-accounts.json";
 import activeCustomers from "@/fixtures/datasets/retail-active-customers.json";
+import comboRevenueMargin from "@/fixtures/datasets/retail-combo-revenue-margin.json";
+import conversionFunnel from "@/fixtures/datasets/retail-conversion-funnel.json";
 import detail from "@/fixtures/datasets/retail-detail.json";
 import monthlyOrders from "@/fixtures/datasets/retail-monthly-orders.json";
 import monthlyRevenue from "@/fixtures/datasets/retail-monthly-revenue.json";
 import monthlyRevenueByRegion from "@/fixtures/datasets/retail-monthly-revenue-by-region.json";
 import ordersByChannel from "@/fixtures/datasets/retail-orders-by-channel.json";
 import ordersByMonthChannel from "@/fixtures/datasets/retail-orders-by-month-channel.json";
+import profitBridge from "@/fixtures/datasets/retail-profit-bridge.json";
+import regionQuarterHeatmap from "@/fixtures/datasets/retail-region-quarter-heatmap.json";
 import retailRevenueByRegion from "@/fixtures/datasets/retail-revenue-by-region.json";
 import revenueByRegionChannel from "@/fixtures/datasets/retail-revenue-by-region-channel.json";
 import totalOrders from "@/fixtures/datasets/retail-total-orders.json";
@@ -21,6 +25,10 @@ export const BLOCKS = [
   "area-time-series",
   "donut-share",
   "scatter-correlation",
+  "combo-bar-line",
+  "funnel-conversion",
+  "waterfall-variance",
+  "heatmap-matrix",
   "kpi-single",
   "kpi-trend",
   "data-table",
@@ -31,7 +39,18 @@ export interface BlockExample {
   name: BlockName;
   title: string;
   summary: string;
-  family: "bar" | "line" | "area" | "donut" | "scatter" | "kpi" | "table";
+  family:
+    | "bar"
+    | "line"
+    | "area"
+    | "donut"
+    | "scatter"
+    | "combo"
+    | "funnel"
+    | "waterfall"
+    | "heatmap"
+    | "kpi"
+    | "table";
   variants: readonly Variant[];
   dataset: ChartDataset;
   spec: ChartSpec;
@@ -213,6 +232,112 @@ export const EXAMPLES: Record<BlockName, BlockExample> = {
       "Two numeric measures; ids marked as dimensions are refused.",
       "At most 5,000 points.",
       "No fitted trend is implied.",
+    ],
+  },
+  "combo-bar-line": {
+    name: "combo-bar-line",
+    title: "Combo bar + line",
+    summary: "Pair zero-based bars with a trend line and explicit dual-axis labels.",
+    family: "combo",
+    variants: ["default", "gradient", "dashed", "glow"],
+    dataset: ds(comboRevenueMargin),
+    spec: {
+      ...base(
+        "combo-revenue-margin",
+        "retail-combo-revenue-margin",
+        "Monthly revenue and gross margin",
+        "Revenue in USD (bars) paired with gross margin percentage (line) on labeled dual axes.",
+      ),
+      type: "combo",
+      category: "month",
+      barMeasures: ["revenue"],
+      lineMeasures: ["gross_margin"],
+      dualAxis: true,
+      barAxisLabel: "Revenue (USD)",
+      lineAxisLabel: "Gross margin (%)",
+    },
+    rules: [
+      "Bar measures share one unit; line measures share one unit.",
+      "Different bar and line units require `dualAxis: true` with explicit `barAxisLabel` and `lineAxisLabel`.",
+      "Dual axes are refused when bar and line measures share the same unit.",
+    ],
+  },
+  "funnel-conversion": {
+    name: "funnel-conversion",
+    title: "Conversion funnel",
+    summary: "Track ordered stage counts with step-to-step and overall conversion rates.",
+    family: "funnel",
+    variants: ["default", "gradient"],
+    dataset: ds(conversionFunnel),
+    spec: {
+      ...base(
+        "funnel-conversion",
+        "retail-conversion-funnel",
+        "Checkout conversion funnel",
+        "Sessions progressing from storefront visit to completed order.",
+      ),
+      type: "funnel",
+      stage: "stage",
+      value: "sessions",
+      showConversion: true,
+    },
+    rules: [
+      "Requires a complete result with 2–12 unique stages.",
+      "Additive, nonnegative values only; the first stage must exceed zero.",
+      "Non-monotonic stages receive a lint warning without dropping rows.",
+    ],
+  },
+  "waterfall-variance": {
+    name: "waterfall-variance",
+    title: "Waterfall bridge",
+    summary: "Decompose a financial or KPI bridge with explicit subtotal and total roles.",
+    family: "waterfall",
+    variants: ["default", "gradient", "hatched"],
+    dataset: ds(profitBridge),
+    spec: {
+      ...base(
+        "waterfall-profit-bridge",
+        "retail-profit-bridge",
+        "Operating profit bridge",
+        "From gross revenue to operating profit with explicit subtotal and total roles.",
+      ),
+      type: "waterfall",
+      category: "step",
+      value: "amount",
+      roleField: "step_role",
+    },
+    rules: [
+      "Additive measures only, up to 30 unique steps.",
+      "`roleField` separates `start`, `delta`, `subtotal`, and `total` so totals never double-count.",
+      "Unmarked total rows and mismatched running sums are refused.",
+    ],
+  },
+  "heatmap-matrix": {
+    name: "heatmap-matrix",
+    title: "Heatmap matrix",
+    summary:
+      "Compare a measure across two dimensions on a sequential or zero-anchored diverging ramp.",
+    family: "heatmap",
+    variants: ["default", "dotted"],
+    dataset: ds(regionQuarterHeatmap),
+    spec: {
+      ...base(
+        "heatmap-region-quarter",
+        "retail-region-quarter-heatmap",
+        "YoY revenue growth by region and quarter",
+        "Zero-anchored diverging matrix across four regions and four quarters.",
+      ),
+      type: "heatmap",
+      x: "quarter",
+      y: "region",
+      value: "growth_pct",
+      scale: "diverging",
+      presentation: { palette: "diverging", showLabels: true },
+    },
+    rules: [
+      "Two distinct dimensions with unique (x, y) pairs; up to 24×24 bins and 400 cells.",
+      "Missing cells stay empty rather than being coerced to zero.",
+      "Mixed negative and positive values on a sequential scale trigger a diverging-scale lint.",
     ],
   },
   "kpi-single": {

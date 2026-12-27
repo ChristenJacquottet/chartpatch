@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -22,13 +22,13 @@ const ORIGIN_VARIABLES = [
 
 const PRODUCTION = {
   VERCEL_ENV: "production",
-  VERCEL_PROJECT_PRODUCTION_URL: "chartpatch.vercel.app",
+  VERCEL_PROJECT_PRODUCTION_URL: "chartpatch.dev",
   VERCEL_URL: "chartpatch-preview-123.vercel.app",
 };
 
 /** [name, variables, expected registry origin, expected site URL when it differs]. */
 const CASES = [
-  ["Vercel production uses the production domain", PRODUCTION, "https://chartpatch.vercel.app"],
+  ["Vercel production uses the production domain", PRODUCTION, "https://chartpatch.dev"],
   [
     "Vercel preview keeps its own deployment URL",
     { ...PRODUCTION, VERCEL_ENV: "preview" },
@@ -55,7 +55,7 @@ const CASES = [
   [
     "an explicit site URL keeps its own origin",
     { ...PRODUCTION, CHARTPATCH_SITE_URL: "https://docs.example.com/" },
-    "https://chartpatch.vercel.app",
+    "https://chartpatch.dev",
     "https://docs.example.com",
   ],
 ];
@@ -126,7 +126,7 @@ for (const [name, variables, origin, site = origin] of CASES) {
       assert.deepEqual(
         calls.map((c) => c.args),
         [
-          ["exec", "turbo", "run", "build", "--filter=@chartpatch/web^..."],
+          ["exec", "turbo", "run", "build", "--filter=./packages/*"],
           ["registry:build"],
           ["registry:validate"],
           ["--filter", "@chartpatch/web", "build"],
@@ -143,3 +143,141 @@ for (const [name, variables, origin, site = origin] of CASES) {
     }
   });
 }
+
+test("build: workspace package build filter covers all packages including @chartpatch/mcp and @chartpatch/ai-sdk", () => {
+  const source = readFileSync(path.join(root, "scripts/build-site.mjs"), "utf8");
+  assert.match(source, /--filter=\.\/packages\/\*/);
+  assert.doesNotMatch(source, /--filter=@chartpatch\/web\^\.\.\./);
+});
+
+function readDeployWorkflow() {
+  return readFileSync(path.join(root, ".github/workflows/deploy-production.yml"), "utf8");
+}
+
+function workflowSection(workflow, startMarker, endMarker) {
+  const start = workflow.indexOf(startMarker);
+  assert.notEqual(start, -1, `missing section marker ${startMarker}`);
+  if (!endMarker) return workflow.slice(start);
+  const end = workflow.indexOf(endMarker, start);
+  assert.notEqual(end, -1, `missing section end marker ${endMarker}`);
+  return workflow.slice(start, end);
+}
+
+test("deploy workflow: restricts production deploys strictly to refs/heads/main", () => {
+  const workflow = readDeployWorkflow();
+  const verifySection = workflowSection(workflow, "  verify:", "  deploy-vercel:");
+  const vercelSection = workflowSection(workflow, "  deploy-vercel:", "  deploy-cloudflare:");
+  const cloudflareSection = workflowSection(workflow, "  deploy-cloudflare:", "  smoke-check:");
+  const smokeSection = workflowSection(workflow, "  smoke-check:");
+
+  // Early fail-fast branch guard inside verify so non-main workflow_dispatch fails loudly.
+  assert.match(verifySection, /GITHUB_REF:-\s*}"\s*!=\s*"refs\/heads\/main"/);
+  assert.match(verifySection, /exit 1/);
+
+  // Defense-in-depth job-level branch guards on every deploy and smoke job.
+  for (const [name, section] of [
+    ["deploy-vercel", vercelSection],
+    ["deploy-cloudflare", cloudflareSection],
+    ["smoke-check", smokeSection],
+  ]) {
+    assert.match(
+      section,
+      /github\.ref == 'refs\/heads\/main'/,
+      `${name} must enforce github.ref == 'refs/heads/main'`,
+    );
+  }
+});
+
+test("deploy workflow: enforces mandatory npm readiness for all 6 v0.1 packages and v<version> git tag", () => {
+  const workflow = readDeployWorkflow();
+
+  // No skip_npm_check bypass input or branch anywhere in the workflow.
+  assert.doesNotMatch(workflow, /skip_npm_check/i);
+
+  // Full tag fetch + exact v<version> commit tag check against GITHUB_SHA.
+  assert.match(workflow, /fetch-depth:\s*0/);
+  assert.match(workflow, /git fetch --tags/);
+  assert.match(workflow, /git rev-parse --verify "refs\/tags\/v\$\{version\}\^\{commit\}"/);
+  assert.match(workflow, /"\$\{tag_commit\}" != "\$\{GITHUB_SHA\}"/);
+
+  for (const pkg of [
+    "@chartpatch/agent",
+    "@chartpatch/ai-sdk",
+    "@chartpatch/assistant-ui",
+    "@chartpatch/core",
+    "@chartpatch/mcp",
+    "@chartpatch/react",
+  ]) {
+    assert.ok(workflow.includes(`"${pkg}"`), `missing npm readiness check for ${pkg}`);
+  }
+  assert.match(workflow, /npm view "\$\{pkg\}@\$\{version\}" version/);
+});
+
+test("deploy workflow: auto selects Vercel only and explicit cloudflare fails without open-next.config.ts + next >= 16.5.2", () => {
+  const workflow = readDeployWorkflow();
+  const verifySection = workflowSection(workflow, "  verify:", "  deploy-vercel:");
+  const vercelSection = workflowSection(workflow, "  deploy-vercel:", "  deploy-cloudflare:");
+  const cloudflareSection = workflowSection(workflow, "  deploy-cloudflare:", "  smoke-check:");
+
+  // Vercel runs for target=vercel or target=auto and never defers to Cloudflare.
+  assert.match(
+    vercelSection,
+    /requested_target == 'vercel' \|\| needs\.verify\.outputs\.requested_target == 'auto'/,
+  );
+  assert.doesNotMatch(vercelSection, /has_cloudflare/);
+
+  // auto fails loudly when Vercel secrets are missing and NEVER falls back to Cloudflare.
+  assert.match(verifySection, /auto\|vercel\)/);
+  assert.match(verifySection, /never falls back to Cloudflare/i);
+
+  // Cloudflare job ONLY runs on explicit target=cloudflare when preflight marks cloudflare_supported == 'true'.
+  assert.match(cloudflareSection, /needs\.verify\.outputs\.requested_target == 'cloudflare'/);
+  assert.match(cloudflareSection, /needs\.verify\.outputs\.cloudflare_supported == 'true'/);
+  assert.doesNotMatch(cloudflareSection, /requested_target == 'auto'/);
+  assert.doesNotMatch(cloudflareSection, /has_vercel != 'true'/);
+
+  // Preflight checks both apps/web/open-next.config.ts and apps/web/package.json next >= 16.5.2.
+  assert.match(verifySection, /existsSync\("apps\/web\/open-next\.config\.ts"\)/);
+  assert.match(verifySection, /readFileSync\("apps\/web\/package\.json"/);
+  assert.match(verifySection, /next >= 16\.5\.2/);
+
+  // Current repo state (Next 16.4.5, no open-next.config.ts) must NOT satisfy Cloudflare preflight.
+  const webPkg = JSON.parse(readFileSync(path.join(root, "apps/web/package.json"), "utf8"));
+  assert.equal(existsSync(path.join(root, "apps/web/open-next.config.ts")), false);
+  assert.equal(webPkg.dependencies.next, "16.4.5");
+});
+
+test("deploy workflow: smoke-check verifies live /api/health buildSha, /r/bar-basic.json meta.version, and /llms.txt", () => {
+  const workflow = readDeployWorkflow();
+  const smokeSection = workflowSection(workflow, "  smoke-check:");
+
+  assert.match(
+    smokeSection,
+    /EXPECTED_VERSION:\s*\$\{\{\s*needs\.verify\.outputs\.train_version\s*\}\}/,
+  );
+  assert.match(smokeSection, /EXPECTED_SHA:\s*\$\{\{\s*github\.sha\s*\}\}/);
+  assert.match(smokeSection, /health\?\.buildSha !== EXPECTED_SHA/);
+  assert.match(smokeSection, /item\.meta\?\.version !== EXPECTED_VERSION/);
+  assert.match(smokeSection, /\/llms\.txt/);
+  assert.match(smokeSection, /https:\/\/chartpatch\.dev/);
+});
+
+test("health route: exposes public buildSha cleanly without reading secret env vars", () => {
+  const healthRoute = readFileSync(path.join(root, "apps/web/app/api/health/route.ts"), "utf8");
+  const envRefs = [...healthRoute.matchAll(/process\.env\.([A-Z0-9_]+)/g)].map((m) => m[1]);
+  assert.deepEqual(envRefs, ["VERCEL_GIT_COMMIT_SHA", "CHARTPATCH_BUILD_SHA"]);
+  assert.match(healthRoute, /buildSha:\s*resolveBuildSha\(\)/);
+  assert.match(healthRoute, /"cache-control":\s*"no-store"/);
+});
+
+test("go-live checklist: documents Vercel as Path A and Cloudflare Workers as deferred", () => {
+  const checklist = readFileSync(path.join(root, "docs/go-live-checklist.md"), "utf8");
+  assert.match(checklist, /## Path A: Vercel/);
+  assert.match(checklist, /## Path B: Cloudflare Workers.*Deferred/);
+  assert.match(checklist, /apps\/web\/open-next\.config\.ts/);
+  assert.match(checklist, /16\.5\.2/);
+  assert.match(checklist, /buildSha/);
+  assert.match(checklist, /v<version>/);
+  assert.doesNotMatch(checklist, /auto prefers Cloudflare Workers/i);
+  assert.doesNotMatch(checklist, /skip_npm_check=true/i);
+});

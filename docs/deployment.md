@@ -35,8 +35,8 @@ Railway uses the HTTP/SSE chat gateway and its bounded in-memory session store. 
 Run `pnpm test:deploy`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build:site`. To check a production build locally, set the three Vercel variables and confirm that no generated file names another origin:
 
 ```sh
-VERCEL_ENV=production VERCEL_PROJECT_PRODUCTION_URL=chartpatch.vercel.app VERCEL_URL=chartpatch-preview-123.vercel.app pnpm build:site
-CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.vercel.app pnpm release:check
+VERCEL_ENV=production VERCEL_PROJECT_PRODUCTION_URL=chartpatch.dev VERCEL_URL=chartpatch-preview-123.vercel.app pnpm build:site
+CHARTPATCH_REGISTRY_ORIGIN=https://chartpatch.dev pnpm release:check
 ```
 
 `release:check` fails if the built registry items point their dependencies at more than one origin, or at an origin other than `CHARTPATCH_REGISTRY_ORIGIN` when that is set. Run `pnpm --filter @chartpatch/web test:e2e` for the default local HTTP demo. For a hosted fixture smoke check:

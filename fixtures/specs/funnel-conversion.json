@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1",
+  "id": "funnel-conversion",
+  "datasetId": "retail-conversion-funnel",
+  "title": "Checkout conversion funnel",
+  "description": "Sessions progressing from storefront visit to completed order.",
+  "type": "funnel",
+  "stage": "stage",
+  "value": "sessions",
+  "showConversion": true,
+  "presentation": {
+    "palette": "default",
+    "legend": "hide",
+    "height": 320
+  }
+}

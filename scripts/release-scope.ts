@@ -1,7 +1,7 @@
 /**
  * Which packages a release covers (decision 0006).
  *
- * v0.1 ships five packages and the registry. `@chartpatch/thoughtspot` is an experimental adapter
+ * v0.1 ships six packages and the registry. `@chartpatch/thoughtspot` is an experimental adapter
  * that stays unpublished: by default it only has to stay out of the release. Passing
  * `--include-thoughtspot` gates the adapter as well (the v0.2 gate), which needs the live
  * acceptance gates A05–A09 and the owner's recorded legal prerequisites.
@@ -11,6 +11,7 @@ export const V01_PACKAGES = [
   "@chartpatch/ai-sdk",
   "@chartpatch/assistant-ui",
   "@chartpatch/core",
+  "@chartpatch/mcp",
   "@chartpatch/react",
 ] as const;
 

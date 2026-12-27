@@ -14,6 +14,10 @@ const BLOCKS = [
   "kpi-single",
   "kpi-trend",
   "data-table",
+  "combo-bar-line",
+  "funnel-conversion",
+  "waterfall-variance",
+  "heatmap-matrix",
 ];
 
 function countDataRequests(page: Page) {
@@ -127,7 +131,12 @@ test.describe("blocks page", () => {
 
   test("each block offers a direct URL install and the namespace alternative", async ({ page }) => {
     await page.goto("/blocks");
-    for (const item of ["analytics-overview", "answer-card", "analytics-chat"]) {
+    for (const item of [
+      "analytics-workbench",
+      "analytics-overview",
+      "answer-card",
+      "analytics-chat",
+    ]) {
       const install = page.locator(`[data-install="${item}"]`);
       const url = install.getByRole("tab", { name: "Direct URL" });
       const namespace = install.getByRole("tab", { name: "@chartpatch namespace" });
@@ -203,6 +212,7 @@ test.describe("site header", () => {
       "/playground",
       "/examples/chat",
       "/examples/dashboard",
+      "/examples/workbench",
       "/docs/agents",
     ]);
     await page.keyboard.press("Escape");
@@ -284,12 +294,21 @@ test.describe("site", () => {
     "/",
     "/charts",
     "/charts/donut-share",
+    "/charts/combo-bar-line",
+    "/charts/funnel-conversion",
+    "/charts/waterfall-variance",
+    "/charts/heatmap-matrix",
     "/blocks",
     "/playground",
     "/examples/dashboard",
     "/examples/chat",
     "/docs",
     "/docs/data-contracts",
+    "/docs/adapters",
+    "/docs/caching",
+    "/docs/bi-features",
+    "/docs/ai-chat",
+    "/docs/mcp",
     "/docs/thoughtspot",
   ]) {
     test(`axe and overflow: ${path} (A15, A16)`, async ({ page }) => {
@@ -320,7 +339,11 @@ test.describe("site", () => {
     for (const block of BLOCKS) {
       await page.goto(`/preview/${block}`);
       await expect(
-        page.locator(".recharts-surface, table, [data-slot=card] p.tabular-nums").first(),
+        page
+          .locator(
+            ".recharts-surface, table, [data-slot=card] p.tabular-nums, [data-slot=card] svg",
+          )
+          .first(),
         block,
       ).toBeVisible();
       await expect(page.locator("iframe")).toHaveCount(0);
@@ -417,7 +440,11 @@ test.describe("site", () => {
     await expect(page.getByText("My eye does donuts, too.")).toBeVisible();
   });
 
-  test("the logo reacts to what happens on the page, unless motion is off", async ({ page }) => {
+  test("the logo reacts to what happens on the page, unless motion is off", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     for (const reducedMotion of ["no-preference", "reduce"] as const) {
       await page.emulateMedia({ reducedMotion });
       await page.goto("/charts/bar-basic");
@@ -429,6 +456,7 @@ test.describe("site", () => {
         }).observe(el, { attributes: true });
       });
       await page.getByRole("button", { name: "Copy command", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
       if (reducedMotion === "no-preference")
         await expect(page.locator("body")).toHaveAttribute("data-winked", "");
       else {

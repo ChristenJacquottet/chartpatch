@@ -1,15 +1,17 @@
 {
   "name": "@chartpatch/registry-source",
-  "version": "0.1.0-preview.1",
+  "version": "0.1.0-preview.2",
   "private": true,
   "type": "module",
   "description": "Canonical source of the Chartpatch registry blocks. Not published; built into shadcn registry JSON.",
   "dependencies": {
     "@assistant-ui/react": "0.15.32",
-    "@chartpatch/agent": "workspace:0.1.0-preview.1",
-    "@chartpatch/assistant-ui": "workspace:0.1.0-preview.1",
-    "@chartpatch/core": "workspace:0.1.0-preview.1",
-    "@chartpatch/react": "workspace:0.1.0-preview.1",
+    "@chartpatch/agent": "workspace:0.1.0-preview.2",
+    "@chartpatch/assistant-ui": "workspace:0.1.0-preview.2",
+    "@chartpatch/bi-kit": "workspace:0.1.0-preview.2",
+    "@chartpatch/cache": "workspace:0.1.0-preview.2",
+    "@chartpatch/core": "workspace:0.1.0-preview.2",
+    "@chartpatch/react": "workspace:0.1.0-preview.2",
     "lucide-react": "1.68.0",
     "react": "19.3.1",
     "recharts": "3.8.0"

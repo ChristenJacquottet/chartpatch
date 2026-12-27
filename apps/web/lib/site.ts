@@ -18,9 +18,14 @@ export interface Destination {
 
 /** Everything behind the home page, in header order. Header, menus, footer, and home all use it. */
 export const DESTINATIONS: Destination[] = [
-  { href: "/docs", label: "Docs", blurb: "Install, data contracts, theming", icon: "docs" },
-  { href: "/charts", label: "Gallery", blurb: "Ten charts in every variant", icon: "gallery" },
-  { href: "/blocks", label: "Blocks", blurb: "Dashboard, answer card, and chat", icon: "blocks" },
+  { href: "/docs", label: "Docs", blurb: "Install, adapters, MCP, theming", icon: "docs" },
+  { href: "/charts", label: "Gallery", blurb: "Fourteen charts in every variant", icon: "gallery" },
+  {
+    href: "/blocks",
+    label: "Blocks",
+    blurb: "Workbench, dashboard, answer card, and chat",
+    icon: "blocks",
+  },
   { href: "/playground", label: "Studio", blurb: "Map fields and copy the spec", icon: "studio" },
   { href: "/examples/chat", label: "Chat", blurb: "Ask a question, get a chart", icon: "ask" },
   {
@@ -30,9 +35,15 @@ export const DESTINATIONS: Destination[] = [
     icon: "dashboard",
   },
   {
+    href: "/examples/workbench",
+    label: "Workbench",
+    blurb: "AI + dashboard split view and Prompt Inspector",
+    icon: "restyle",
+  },
+  {
     href: "/docs/agents",
     label: "Agents",
-    blurb: "Setup and schemas for coding agents",
+    blurb: "Setup, MCP Apps, and schemas for coding agents",
     icon: "agents",
   },
 ];

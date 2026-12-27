@@ -16,7 +16,10 @@ const TARGETS = [
   { dir: "apps/web/public", label: "public assets (incl. registry JSON)" },
 ];
 const PATTERNS: [string, RegExp][] = [
-  ["secret env name", /THOUGHTSPOT_(TRUSTED_AUTH_SECRET|DEV_TOKEN)|CHARTPATCH_SESSION_SECRET/],
+  [
+    "secret env name",
+    /THOUGHTSPOT_(TRUSTED_AUTH_SECRET|DEV_TOKEN)|CHARTPATCH_SESSION_SECRET|CHARTPATCH_STARTER_TOKEN|AI_GATEWAY_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|GOOGLE_GENERATIVE_AI_API_KEY/,
+  ],
   ["bearer token", /Bearer\s+[A-Za-z0-9._~+/-]{16,}/],
   ["trusted-auth field", /"secret_key"\s*:/],
   ["server module", /@chartpatch\/thoughtspot\/server|chartpatch-server-only/],
@@ -27,6 +30,12 @@ const secretValues = [
   "THOUGHTSPOT_TRUSTED_AUTH_SECRET",
   "THOUGHTSPOT_DEV_TOKEN",
   "CHARTPATCH_SESSION_SECRET",
+  "AI_GATEWAY_API_KEY",
+  "OPENAI_API_KEY",
+  "ANTHROPIC_API_KEY",
+  "GEMINI_API_KEY",
+  "GOOGLE_GENERATIVE_AI_API_KEY",
+  "CHARTPATCH_STARTER_TOKEN",
 ]
   .map((k) => process.env[k])
   .filter((v): v is string => typeof v === "string" && v.length >= 8);

@@ -1,6 +1,9 @@
 /** The CLI version the consumer smoke test passed with. Do not show an untested command. */
 export const SHADCN_TESTED = "4.23.0";
 
+/** Canonical production origin for Chartpatch docs and the served registry. */
+export const PRODUCTION_ORIGIN = "https://chartpatch.dev";
+
 /** Where this build serves the registry. `pnpm build:site` inlines the deployed origin. */
 export const registryOrigin = () =>
   (process.env.NEXT_PUBLIC_CHARTPATCH_REGISTRY_ORIGIN || "http://localhost:3000").replace(

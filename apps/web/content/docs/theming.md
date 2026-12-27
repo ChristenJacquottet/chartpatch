@@ -19,7 +19,7 @@ Blocks use your shadcn theme. Data colors come from `--chart-1` … `--chart-12`
 `chartpatch-lilac` is a full shadcn theme: surfaces, text, buttons, and all twelve chart colors, for light and dark mode.
 
 ```bash
-npx shadcn@4.23.0 add https://chartpatch.vercel.app/r/chartpatch-lilac.json
+npx shadcn@4.23.0 add https://chartpatch.dev/r/chartpatch-lilac.json
 ```
 
 It **replaces** the shadcn color tokens and the radius in your CSS, so commit first. It does not install fonts. For chart colors only, use `chartpatch-theme`.

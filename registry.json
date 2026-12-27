@@ -1,7 +1,7 @@
 {
   "$schema": "https://ui.shadcn.com/schema/registry.json",
   "name": "chartpatch",
-  "homepage": "https://github.com/christenjacquottet/chartpatch",
+  "homepage": "https://chartpatch.dev",
   "items": [
     {
       "$schema": "https://ui.shadcn.com/schema/registry-item.json",
@@ -44,7 +44,7 @@
         }
       },
       "meta": {
-        "version": "0.1.0-preview.1"
+        "version": "0.1.0-preview.2"
       }
     },
     {
@@ -141,7 +141,7 @@
         }
       },
       "meta": {
-        "version": "0.1.0-preview.1"
+        "version": "0.1.0-preview.2"
       }
     },
     {
@@ -154,7 +154,7 @@
         "primitive"
       ],
       "dependencies": [
-        "@chartpatch/react@0.1.0-preview.1"
+        "@chartpatch/react@0.1.0-preview.2"
       ],
       "registryDependencies": [
         "button",
@@ -168,7 +168,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1"
+        "version": "0.1.0-preview.2"
       }
     },
     {
@@ -181,8 +181,8 @@
         "primitive"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1",
-        "@chartpatch/react@0.1.0-preview.1"
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2"
       ],
       "files": [
         {
@@ -192,7 +192,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1"
+        "version": "0.1.0-preview.2"
       }
     },
     {
@@ -205,8 +205,8 @@
         "primitive"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1",
-        "@chartpatch/react@0.1.0-preview.1",
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2",
         "lucide-react@^1.68.0"
       ],
       "registryDependencies": [
@@ -220,7 +220,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1"
+        "version": "0.1.0-preview.2"
       }
     },
     {
@@ -233,7 +233,7 @@
         "primitive"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1"
+        "@chartpatch/core@0.1.0-preview.2"
       ],
       "registryDependencies": [
         "button"
@@ -246,7 +246,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1"
+        "version": "0.1.0-preview.2"
       }
     },
     {
@@ -260,15 +260,15 @@
         "primitive"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1",
-        "@chartpatch/react@0.1.0-preview.1",
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2",
         "lucide-react@^1.68.0"
       ],
       "registryDependencies": [
         "badge",
         "button",
         "card",
-        "christenjacquottet/chartpatch/chart-data-table#v0.1.0-preview.1"
+        "christenjacquottet/chartpatch/chart-data-table#v0.1.0-preview.2"
       ],
       "files": [
         {
@@ -283,7 +283,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1"
+        "version": "0.1.0-preview.2"
       }
     },
     {
@@ -298,14 +298,14 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1",
-        "@chartpatch/react@0.1.0-preview.1",
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2",
         "recharts@^3.8.0"
       ],
       "registryDependencies": [
         "chart",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.1"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
       ],
       "files": [
         {
@@ -315,7 +315,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1",
+        "version": "0.1.0-preview.2",
         "variants": [
           "default",
           "gradient",
@@ -336,21 +336,25 @@
         "primitive"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1",
-        "@chartpatch/react@0.1.0-preview.1"
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2"
       ],
       "registryDependencies": [
-        "christenjacquottet/chartpatch/area-time-series#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/bar-basic#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/bar-grouped#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/bar-stacked#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/data-table#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/donut-share#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/kpi-single#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/kpi-trend#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/line-time-series#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/scatter-correlation#v0.1.0-preview.1"
+        "christenjacquottet/chartpatch/area-time-series#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/bar-basic#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/bar-grouped#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/bar-stacked#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/combo-bar-line#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/data-table#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/donut-share#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/funnel-conversion#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/heatmap-matrix#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/kpi-single#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/kpi-trend#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/line-time-series#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/scatter-correlation#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/waterfall-variance#v0.1.0-preview.2"
       ],
       "files": [
         {
@@ -360,7 +364,71 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1"
+        "version": "0.1.0-preview.2"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "chart-insights",
+      "type": "registry:component",
+      "title": "Chart insights strip",
+      "description": "Deterministic, zero-LLM callout pills for validated chart takeaways. Browser-only; never sends row values to a model.",
+      "categories": [
+        "primitive"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.2",
+        "lucide-react@^1.68.0"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/chart-insights/chart-insights.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/chart-insights/chart-insights.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.2"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "analytics-workbench",
+      "type": "registry:block",
+      "title": "Analytics workbench",
+      "description": "AI + BI dashboard split view with KPIs, deterministic insight pills, click-to-focus zero-refetch edits with 10-step Undo, governed filters, Prompt Inspector, and live Chart Crimes sandbox.",
+      "docs": "◗ ● analytics-workbench copied to your repo\n    Pass panels with application resource keys and an optional governed query function. Presentation edits run locally with zero refetch.",
+      "categories": [
+        "dashboard",
+        "chat",
+        "block"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2",
+        "lucide-react@^1.68.0"
+      ],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "card",
+        "christenjacquottet/chartpatch/chart-insights#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/chart-view#v0.1.0-preview.2"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/analytics-workbench/analytics-workbench.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/analytics-workbench/analytics-workbench.tsx"
+        },
+        {
+          "path": "registry/chartpatch/analytics-workbench/workbench-crimes.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/analytics-workbench/workbench-crimes.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.2"
       }
     },
     {
@@ -375,10 +443,10 @@
         "block"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1"
+        "@chartpatch/core@0.1.0-preview.2"
       ],
       "registryDependencies": [
-        "christenjacquottet/chartpatch/chart-view#v0.1.0-preview.1"
+        "christenjacquottet/chartpatch/chart-view#v0.1.0-preview.2"
       ],
       "files": [
         {
@@ -388,7 +456,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1"
+        "version": "0.1.0-preview.2"
       }
     },
     {
@@ -403,17 +471,17 @@
         "block"
       ],
       "dependencies": [
-        "@chartpatch/agent@0.1.0-preview.1",
-        "@chartpatch/core@0.1.0-preview.1",
-        "@chartpatch/react@0.1.0-preview.1",
+        "@chartpatch/agent@0.1.0-preview.2",
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2",
         "lucide-react@^1.68.0"
       ],
       "registryDependencies": [
         "button",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/chart-toolbar#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/chart-view#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/field-mapping#v0.1.0-preview.1"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/chart-toolbar#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/chart-view#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/field-mapping#v0.1.0-preview.2"
       ],
       "files": [
         {
@@ -423,7 +491,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1"
+        "version": "0.1.0-preview.2"
       }
     },
     {
@@ -439,13 +507,13 @@
       ],
       "dependencies": [
         "@assistant-ui/react@^0.15.32",
-        "@chartpatch/assistant-ui@0.1.0-preview.1",
+        "@chartpatch/assistant-ui@0.1.0-preview.2",
         "lucide-react@^1.68.0"
       ],
       "registryDependencies": [
         "badge",
         "button",
-        "christenjacquottet/chartpatch/answer-card#v0.1.0-preview.1"
+        "christenjacquottet/chartpatch/answer-card#v0.1.0-preview.2"
       ],
       "files": [
         {
@@ -455,7 +523,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1"
+        "version": "0.1.0-preview.2"
       }
     },
     {
@@ -470,10 +538,10 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1"
+        "@chartpatch/core@0.1.0-preview.2"
       ],
       "registryDependencies": [
-        "christenjacquottet/chartpatch/bar-basic#v0.1.0-preview.1"
+        "christenjacquottet/chartpatch/bar-basic#v0.1.0-preview.2"
       ],
       "files": [
         {
@@ -483,7 +551,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1",
+        "version": "0.1.0-preview.2",
         "variants": [
           "default",
           "gradient",
@@ -506,10 +574,10 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1"
+        "@chartpatch/core@0.1.0-preview.2"
       ],
       "registryDependencies": [
-        "christenjacquottet/chartpatch/bar-basic#v0.1.0-preview.1"
+        "christenjacquottet/chartpatch/bar-basic#v0.1.0-preview.2"
       ],
       "files": [
         {
@@ -519,7 +587,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1",
+        "version": "0.1.0-preview.2",
         "variants": [
           "default",
           "gradient",
@@ -542,14 +610,14 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1",
-        "@chartpatch/react@0.1.0-preview.1",
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2",
         "recharts@^3.8.0"
       ],
       "registryDependencies": [
         "chart",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.1"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
       ],
       "files": [
         {
@@ -559,7 +627,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1",
+        "version": "0.1.0-preview.2",
         "variants": [
           "default",
           "dashed",
@@ -580,14 +648,14 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1",
-        "@chartpatch/react@0.1.0-preview.1",
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2",
         "recharts@^3.8.0"
       ],
       "registryDependencies": [
         "chart",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.1"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
       ],
       "files": [
         {
@@ -597,7 +665,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1",
+        "version": "0.1.0-preview.2",
         "variants": [
           "default",
           "gradient",
@@ -621,14 +689,14 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1",
-        "@chartpatch/react@0.1.0-preview.1",
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2",
         "recharts@^3.8.0"
       ],
       "registryDependencies": [
         "chart",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.1"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
       ],
       "files": [
         {
@@ -638,7 +706,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1",
+        "version": "0.1.0-preview.2",
         "variants": [
           "default",
           "gradient"
@@ -658,14 +726,14 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1",
-        "@chartpatch/react@0.1.0-preview.1",
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2",
         "recharts@^3.8.0"
       ],
       "registryDependencies": [
         "chart",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.1"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
       ],
       "files": [
         {
@@ -675,7 +743,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1",
+        "version": "0.1.0-preview.2",
         "variants": [
           "default",
           "glow"
@@ -695,11 +763,11 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1",
-        "@chartpatch/react@0.1.0-preview.1"
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2"
       ],
       "registryDependencies": [
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2"
       ],
       "files": [
         {
@@ -709,7 +777,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1",
+        "version": "0.1.0-preview.2",
         "variants": [
           "default",
           "gradient"
@@ -729,14 +797,14 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1",
-        "@chartpatch/react@0.1.0-preview.1",
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2",
         "recharts@^3.8.0"
       ],
       "registryDependencies": [
         "chart",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1",
-        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.1"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
       ],
       "files": [
         {
@@ -746,7 +814,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1",
+        "version": "0.1.0-preview.2",
         "variants": [
           "default",
           "gradient"
@@ -766,11 +834,11 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.1",
-        "@chartpatch/react@0.1.0-preview.1"
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2"
       ],
       "registryDependencies": [
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.1"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2"
       ],
       "files": [
         {
@@ -780,11 +848,156 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.1",
+        "version": "0.1.0-preview.2",
         "variants": [
           "default"
         ],
         "fixture": "fixtures/datasets/retail-detail.json"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "combo-bar-line",
+      "type": "registry:block",
+      "title": "Combo bar + line chart",
+      "description": "Bars from a zero baseline paired with lines, refusing unlabeled or deceptive dual axes.",
+      "docs": "◗ ● combo-bar-line copied to your repo\n    Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-combo-revenue-margin.json in the Chartpatch repository.",
+      "categories": [
+        "combo",
+        "chart"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2",
+        "recharts@^3.8.0"
+      ],
+      "registryDependencies": [
+        "chart",
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/combo-bar-line/combo-bar-line.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/combo-bar-line/combo-bar-line.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.2",
+        "variants": [
+          "default",
+          "gradient",
+          "dashed",
+          "glow"
+        ],
+        "fixture": "fixtures/datasets/retail-combo-revenue-margin.json"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "funnel-conversion",
+      "type": "registry:block",
+      "title": "Conversion funnel",
+      "description": "Ordered stage funnel with exact counts and deterministic step and overall conversion rates.",
+      "docs": "◗ ● funnel-conversion copied to your repo\n    Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-conversion-funnel.json in the Chartpatch repository.",
+      "categories": [
+        "funnel",
+        "chart"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2"
+      ],
+      "registryDependencies": [
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/funnel-conversion/funnel-conversion.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/funnel-conversion/funnel-conversion.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.2",
+        "variants": [
+          "default",
+          "gradient"
+        ],
+        "fixture": "fixtures/datasets/retail-conversion-funnel.json"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "waterfall-variance",
+      "type": "registry:block",
+      "title": "Waterfall variance bridge",
+      "description": "Opening, delta, subtotal, and total steps with explicit role separation so totals never double-count.",
+      "docs": "◗ ● waterfall-variance copied to your repo\n    Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-profit-bridge.json in the Chartpatch repository.",
+      "categories": [
+        "waterfall",
+        "chart"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2",
+        "recharts@^3.8.0"
+      ],
+      "registryDependencies": [
+        "chart",
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/waterfall-variance/waterfall-variance.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/waterfall-variance/waterfall-variance.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.2",
+        "variants": [
+          "default",
+          "gradient",
+          "hatched"
+        ],
+        "fixture": "fixtures/datasets/retail-profit-bridge.json"
+      }
+    },
+    {
+      "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+      "name": "heatmap-matrix",
+      "type": "registry:block",
+      "title": "Heatmap matrix",
+      "description": "Accessible 2D intensity grid with sequential and diverging ramps, arrow-key navigation, and table toggle.",
+      "docs": "◗ ● heatmap-matrix copied to your repo\n    Render with a validated Chartpatch dataset and spec. Example data: fixtures/datasets/retail-region-quarter-heatmap.json in the Chartpatch repository.",
+      "categories": [
+        "heatmap",
+        "chart"
+      ],
+      "dependencies": [
+        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/react@0.1.0-preview.2"
+      ],
+      "registryDependencies": [
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2"
+      ],
+      "files": [
+        {
+          "path": "registry/chartpatch/heatmap-matrix/heatmap-matrix.tsx",
+          "type": "registry:component",
+          "target": "components/chartpatch/heatmap-matrix/heatmap-matrix.tsx"
+        }
+      ],
+      "meta": {
+        "version": "0.1.0-preview.2",
+        "variants": [
+          "default",
+          "dotted"
+        ],
+        "fixture": "fixtures/datasets/retail-region-quarter-heatmap.json"
       }
     }
   ]

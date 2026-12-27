@@ -1,23 +1,25 @@
-# Hero loop recording script
+# Record the hero loop locally
 
-Target: 10–15 s, under 1 MB, looping WebP or MP4 (H.264, no audio), 1440×900 captured, exported at 720 px wide. Synthetic data only; the "Scripted demo · sample data" badge stays visible.
+Target a silent 10–15 second H.264 clip under 1 MB, captured at 1440×900 and exported at 720 px wide. Keep the **Scripted demo · sample data** badge visible throughout the chat. The gallery is a separate cut. The chat switches to bars, never to stacked bars.
 
-Run against a production build in fixture mode (`pnpm build && pnpm --filter @chartpatch/web start`), light theme, reduced motion **off** (the reveal animation is part of the story).
+Run `pnpm build:site` in fixture mode, then `pnpm --filter @chartpatch/web start`. Use the approved registry origin at build time if the install command will appear publicly. Leave live-data and demo redirects unset. In another terminal at the workspace root, run the following command with the local port.
 
-| Time | Screen | Action |
-| --- | --- | --- |
-| 0.0–1.5 s | `/examples/chat`, empty conversation | Cursor moves to the starter "Show monthly revenue for the last 12 months" |
-| 1.5–5.0 s | Chat | Click. Status line, then streamed narrative, then the chart skeleton, then the line chart |
-| 5.0–8.0 s | Chat | Click "Show it as bars". The same card turns into bars; the note "presentation change, so no new query ran" appears |
-| 8.0–10.5 s | `/charts/bar-stacked` (cut) | The stacked variant in the gallery |
-| 10.5–13.5 s | Same page, code tab | Click "Copy"; the toast confirms; the `npx shadcn add` line is highlighted |
-| 13.5–14.0 s | — | Cut back to frame 1 for a clean loop |
+```sh
+pnpm exec tsx scripts/record-hero.ts 3000
+```
 
-The SPEC wording is "make it stacked". The scripted chat currently offers "Show it as bars", not a stacked edit, so either record the bars step as above or add a scripted "Make it stacked" starter before recording. Do not caption a step that the demo does not actually perform.
+The [capture script](../../scripts/record-hero.ts) uses the workspace Playwright browser, light theme and normal motion. It permits only the local origin and saves a raw WebM under a new `.release/launch-pack/capture-*` folder. It stops if the fixture badge leaves the frame after the edit or the copy action fails.
 
-Capture with Playwright's `recordVideo` or a screen recorder, then:
+| Approximate time | Shot |
+| --- | --- |
+| 0–4 s | In `/examples/chat`, ask for monthly revenue over the last 12 months. Let the script finish streaming. |
+| 4–8 s | Hold on the line, choose “Show it as bars” and show the same card redrawn. |
+| 8–10 s | Cut to the gallery at `/charts/bar-stacked`. Hold on the stacked chart. |
+| 10–13 s | Scroll to Install. Click “Copy install command” and hold on its checkmark above the usage example. |
 
-```bash
-ffmpeg -i raw.webm -vf "fps=24,scale=720:-1:flags=lanczos" -loop 0 -q:v 60 hero.webp
-ls -l hero.webp   # must be < 1,048,576 bytes
+With a local FFmpeg installation, substitute the printed file path below. Inspect the opening frames and adjust the seek to cut any loading frame. Check the duration, size, label, command origin and copy feedback before approval. Keep the result private until reviewed.
+
+```sh
+ffmpeg -ss 0.44 -i "<raw capture>" -an -vf "fps=24,scale=720:-2:flags=lanczos" -c:v libx264 -crf 17 -pix_fmt yuv420p -movflags +faststart .release/launch-pack/hero.mp4
+ffprobe -v error -show_entries "stream=codec_name,width,height:format=duration,size" .release/launch-pack/hero.mp4
 ```

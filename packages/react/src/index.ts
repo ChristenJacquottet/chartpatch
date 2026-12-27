@@ -6,11 +6,19 @@ export {
   type ChartModelOptions,
   type ChartModelStatus,
   type ChartSelection,
+  type ComboModel,
   compareScalar,
+  type FunnelModel,
+  type FunnelStage,
+  type HeatmapCell,
+  type HeatmapModel,
   type KpiModel,
   type SeriesModel,
   type TableColumn,
   type TableModel,
+  type WaterfallModel,
+  type WaterfallStep,
+  type WaterfallStepRole,
 } from "./compiler/model.js";
 export { PALETTE_ORDER, paletteColor, tokenColor } from "./compiler/palette.js";
 export { chartTypeOptions, type TypeOption, useChartEditor } from "./hooks/use-chart-editor.js";

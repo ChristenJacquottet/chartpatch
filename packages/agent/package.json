@@ -1,10 +1,10 @@
 {
   "name": "@chartpatch/agent",
-  "version": "0.1.0-preview.1",
+  "version": "0.1.0-preview.2",
   "description": "Chartpatch agent contracts: ChartToolResult, tool input, conversation event, and chart edit schemas, JSON Schema export, and generated model instructions.",
   "license": "MIT",
   "author": "Christen Jacquottet",
-  "homepage": "https://chartpatch.vercel.app/docs",
+  "homepage": "https://chartpatch.dev/docs",
   "bugs": "https://github.com/ChristenJacquottet/chartpatch/issues",
   "keywords": ["chartpatch", "ai", "llm", "tool-calling", "json-schema", "charts"],
   "publishConfig": { "access": "public" },
@@ -26,7 +26,7 @@
     "schemas": "tsx scripts/write-schemas.ts"
   },
   "dependencies": {
-    "@chartpatch/core": "workspace:0.1.0-preview.1",
+    "@chartpatch/core": "workspace:0.1.0-preview.2",
     "zod": "4.6.7"
   }
 }

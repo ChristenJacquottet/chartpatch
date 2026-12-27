@@ -16,7 +16,8 @@
       "!apps/web/next-env.d.ts",
       "!.registry-build",
       "!**/*.md",
-      "!.claude"
+      "!.claude",
+      "!brainstorm"
     ]
   },
   "formatter": {

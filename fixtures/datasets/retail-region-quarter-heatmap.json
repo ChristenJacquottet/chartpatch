@@ -1,0 +1,62 @@
+{
+  "schemaVersion": "1",
+  "id": "retail-region-quarter-heatmap",
+  "fields": [
+    {
+      "id": "quarter",
+      "label": "Quarter",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "region",
+      "label": "Region",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "growth_pct",
+      "label": "YoY growth",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "percent",
+      "percentScale": "fraction",
+      "aggregation": "avg"
+    }
+  ],
+  "rows": [
+    { "quarter": "2025 Q4", "region": "East", "growth_pct": 0.142 },
+    { "quarter": "2026 Q1", "region": "East", "growth_pct": 0.118 },
+    { "quarter": "2026 Q2", "region": "East", "growth_pct": 0.064 },
+    { "quarter": "2026 Q3", "region": "East", "growth_pct": 0.185 },
+    { "quarter": "2025 Q4", "region": "West", "growth_pct": 0.095 },
+    { "quarter": "2026 Q1", "region": "West", "growth_pct": -0.024 },
+    { "quarter": "2026 Q2", "region": "West", "growth_pct": -0.068 },
+    { "quarter": "2026 Q3", "region": "West", "growth_pct": 0.042 },
+    { "quarter": "2025 Q4", "region": "Central", "growth_pct": 0.051 },
+    { "quarter": "2026 Q1", "region": "Central", "growth_pct": 0.079 },
+    { "quarter": "2026 Q2", "region": "Central", "growth_pct": 0.015 },
+    { "quarter": "2026 Q3", "region": "Central", "growth_pct": 0.112 },
+    { "quarter": "2025 Q4", "region": "South", "growth_pct": -0.041 },
+    { "quarter": "2026 Q1", "region": "South", "growth_pct": -0.084 },
+    { "quarter": "2026 Q2", "region": "South", "growth_pct": 0.028 },
+    { "quarter": "2026 Q3", "region": "South", "growth_pct": 0.094 }
+  ],
+  "grain": "aggregated",
+  "primaryKey": ["quarter", "region"],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 16,
+    "totalRows": 16
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample regional YoY growth matrix (synthetic)",
+    "resourceRef": "retail-region-quarter-heatmap",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

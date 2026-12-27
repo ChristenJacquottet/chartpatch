@@ -36,7 +36,7 @@ export interface SeriesModel {
 /** One plotted row. `category` holds the display label; `raw` the original value. */
 export type ChartDatum = { category: string; raw: Scalar } & Record<
   string,
-  number | string | null | Scalar
+  number | string | null | Scalar | readonly [number, number]
 >;
 
 export interface TableColumn {
@@ -57,6 +57,73 @@ export interface KpiModel {
   /** "Latest" label for trend KPIs; undefined for a plain KPI. */
   qualifier?: string;
   trend?: { category: string; value: number | null }[];
+}
+
+export interface ComboModel {
+  dualAxis: boolean;
+  barAxisLabel?: string;
+  lineAxisLabel?: string;
+  barKeys: string[];
+  lineKeys: string[];
+  formatLineAxis: (value: unknown) => string;
+}
+
+export interface FunnelStage {
+  key: string;
+  stage: string;
+  raw: Scalar;
+  value: number;
+  text: string;
+  pctOfFirst: number;
+  pctOfPrev: number | null;
+  fill: string;
+}
+
+export interface FunnelModel {
+  stages: FunnelStage[];
+  showConversion: boolean;
+}
+
+export type WaterfallStepRole = "start" | "delta" | "subtotal" | "total";
+
+export interface WaterfallStep {
+  key: string;
+  category: string;
+  raw: Scalar;
+  role: WaterfallStepRole;
+  value: number;
+  start: number;
+  end: number;
+  range: [number, number];
+  text: string;
+  fill: string;
+}
+
+export interface WaterfallModel {
+  steps: WaterfallStep[];
+}
+
+export interface HeatmapCell {
+  xIndex: number;
+  yIndex: number;
+  xLabel: string;
+  yLabel: string;
+  xRaw: Scalar;
+  yRaw: Scalar;
+  value: number | null;
+  text: string;
+  intensity: number;
+}
+
+export interface HeatmapModel {
+  xLabels: string[];
+  yLabels: string[];
+  xRaw: Scalar[];
+  yRaw: Scalar[];
+  scale: "sequential" | "diverging";
+  min: number;
+  max: number;
+  cells: HeatmapCell[];
 }
 
 export interface ChartSelection {
@@ -93,6 +160,10 @@ export interface ChartModel {
   formatAxis: (value: unknown) => string;
   table: TableModel;
   kpi?: KpiModel;
+  combo?: ComboModel;
+  funnel?: FunnelModel;
+  waterfall?: WaterfallModel;
+  heatmap?: HeatmapModel;
   /** Set when visible categories were limited; the table still holds every row. */
   truncation?: { shown: number; total: number };
   legend: "show" | "hide";
@@ -335,6 +406,407 @@ export function buildChartModel(
         status: "ready",
         table: t,
         description: `Table of ${t.rows.length} rows and ${t.columns.length} columns.`,
+      };
+    }
+    case "combo": {
+      const cat = fields.get(spec.category)!;
+      const temporal = isTemporal(cat);
+      const barFields = spec.barMeasures.map((m) => fields.get(m)!);
+      const lineFields = spec.lineMeasures.map((m) => fields.get(m)!);
+      const allMeasures = [...barFields, ...lineFields];
+      const fmtCat = createFieldFormatter(cat, options);
+      const series: SeriesModel[] = allMeasures.map((m, i) => ({
+        key: `s${i}`,
+        label: p.series?.[m.id]?.label ?? m.label,
+        color: overrideColor(p.series, m.id) ?? paletteColor(palette, i),
+        opacity: palette === "sequential" ? 1 - (i / Math.max(allMeasures.length, 1)) * 0.6 : 1,
+        fieldId: m.id,
+      }));
+      const barKeys = barFields.map((_, i) => `s${i}`);
+      const lineKeys = lineFields.map((_, i) => `s${barFields.length + i}`);
+      const barSeries = series.slice(0, barFields.length);
+
+      const rows = dataset.rows.filter((r) => r[cat.id] !== null);
+      let data: ChartDatum[] = rows.map((r) => {
+        const raw = r[cat.id] ?? null;
+        const d: ChartDatum = { category: fmtCat(raw), raw };
+        allMeasures.forEach((m, i) => {
+          d[`s${i}`] = toPlotNumber(m, r[m.id]);
+        });
+        return d;
+      });
+      if (temporal) {
+        data.sort((a, b) => temporalKey(a.raw) - temporalKey(b.raw));
+      } else if (p.sort) {
+        const dir = p.sort.direction === "asc" ? 1 : -1;
+        data.sort((a, b) =>
+          p.sort!.by === "category"
+            ? compareScalar(a.raw, b.raw) * dir
+            : (sumOf(a, barSeries) - sumOf(b, barSeries)) * dir || compareScalar(a.raw, b.raw),
+        );
+      }
+      let truncation: ChartModel["truncation"];
+      if (data.length > LIMITS.visibleBarCategories) {
+        truncation = { shown: LIMITS.visibleBarCategories, total: data.length };
+        data = data.slice(0, LIMITS.visibleBarCategories);
+      }
+      const fieldOf = new Map(series.map((s) => [s.key, fields.get(s.fieldId)!]));
+      const firstBar = barFields[0]!;
+      const firstLine = lineFields[0]!;
+      const dualAxis = spec.dualAxis === true;
+      const combo: ComboModel = {
+        dualAxis,
+        ...(spec.barAxisLabel ? { barAxisLabel: spec.barAxisLabel } : {}),
+        ...(spec.lineAxisLabel ? { lineAxisLabel: spec.lineAxisLabel } : {}),
+        barKeys,
+        lineKeys,
+        formatLineAxis: (v) => formatValue(firstLine, v as Scalar, { ...options, compact: true }),
+      };
+      const legend =
+        p.legend === "show"
+          ? "show"
+          : p.legend === "hide"
+            ? "hide"
+            : series.length > 1
+              ? "show"
+              : "hide";
+      const barNames = barSeries.map((s) => s.label).join(", ");
+      const lineNames = series
+        .slice(barFields.length)
+        .map((s) => s.label)
+        .join(", ");
+      return {
+        ...common,
+        status: "ready",
+        data,
+        series,
+        config: toConfig(series),
+        categoryField: cat,
+        temporal,
+        legend,
+        combo,
+        formatValue: (key, v) => formatValue(fieldOf.get(key) ?? firstBar, v as Scalar, options),
+        formatAxis: (v) => formatValue(firstBar, v as Scalar, { ...options, compact: true }),
+        description: `Combo chart of ${barNames} (bars) and ${lineNames} (lines) by ${cat.label}${dualAxis ? ` on dual axes (${spec.barAxisLabel} and ${spec.lineAxisLabel})` : ""}. ${data.length} categories.${truncation ? ` Showing the first ${truncation.shown} of ${truncation.total} categories; the table lists all.` : ""}`,
+        toSelection: (d) => ({ fieldId: cat.id, value: d.raw }),
+        ...(truncation ? { truncation } : {}),
+      };
+    }
+    case "funnel": {
+      const stageField = fields.get(spec.stage)!;
+      const valueField = fields.get(spec.value)!;
+      const fmtStage = createFieldFormatter(stageField, options);
+      const fmtVal = createFieldFormatter(valueField, options);
+      const rows = dataset.rows.filter((r) => r[stageField.id] !== null);
+      const firstValue = toPlotNumber(valueField, rows[0]?.[valueField.id]) ?? 0;
+
+      const series: SeriesModel[] = [];
+      const stages: FunnelStage[] = [];
+      const data: ChartDatum[] = [];
+
+      rows.forEach((r, i) => {
+        const raw = r[stageField.id] ?? null;
+        const label = fmtStage(raw);
+        const val = toPlotNumber(valueField, r[valueField.id]) ?? 0;
+        const prevVal =
+          i > 0 ? (toPlotNumber(valueField, rows[i - 1]?.[valueField.id]) ?? 0) : null;
+        const pctOfFirst = firstValue > 0 ? (val / firstValue) * 100 : 0;
+        const pctOfPrev =
+          i === 0 ? null : prevVal !== null && prevVal > 0 ? (val / prevVal) * 100 : 0;
+        const key = `s${i}`;
+        const color = overrideColor(p.series, String(raw)) ?? paletteColor(palette, i);
+        const fill = `var(--color-${key})`;
+        const text = fmtVal(r[valueField.id]);
+        series.push({
+          key,
+          label,
+          color,
+          opacity: 1,
+          fieldId: valueField.id,
+          seriesFieldId: stageField.id,
+          seriesValue: raw,
+        });
+        stages.push({ key, stage: label, raw, value: val, text, pctOfFirst, pctOfPrev, fill });
+        data.push({
+          category: label,
+          raw,
+          value: val,
+          pctOfFirst,
+          pctOfPrev,
+          fill,
+          key,
+        });
+      });
+
+      const funnel: FunnelModel = {
+        stages,
+        showConversion: spec.showConversion !== false,
+      };
+      return {
+        ...common,
+        status: "ready",
+        data,
+        series,
+        config: toConfig(series),
+        categoryField: stageField,
+        legend: p.legend === "show" ? "show" : "hide",
+        funnel,
+        formatValue: (_k, v) => formatValue(valueField, v as Scalar, options),
+        formatAxis: (v) => formatValue(valueField, v as Scalar, { ...options, compact: true }),
+        description: `Funnel chart of ${valueField.label} across ${stages.length} stages by ${stageField.label}. ${stages.map((s) => `${s.stage}: ${s.text} (${s.pctOfFirst.toFixed(1)}% of start)`).join("; ")}.`,
+        toSelection: (d) => ({ fieldId: stageField.id, value: d.raw }),
+      };
+    }
+    case "waterfall": {
+      const cat = fields.get(spec.category)!;
+      const valueField = fields.get(spec.value)!;
+      const roleField = spec.roleField ? fields.get(spec.roleField) : undefined;
+      const fmtCat = createFieldFormatter(cat, options);
+      const fmtVal = createFieldFormatter(valueField, options);
+      const rows = dataset.rows.filter((r) => r[cat.id] !== null);
+
+      const usedKeys = new Set<string>();
+      const steps: WaterfallStep[] = [];
+      const data: ChartDatum[] = [];
+      let running = 0;
+
+      for (const r of rows) {
+        const raw = r[cat.id] ?? null;
+        const category = fmtCat(raw);
+        const val = toPlotNumber(valueField, r[valueField.id]) ?? 0;
+        const role: WaterfallStepRole = roleField
+          ? (r[roleField.id] as WaterfallStepRole)
+          : "delta";
+        let start: number;
+        let end: number;
+        let key: string;
+        if (role === "start") {
+          start = 0;
+          end = val;
+          running = val;
+          key = "s2";
+        } else if (role === "subtotal" || role === "total") {
+          start = 0;
+          end = val;
+          key = "s2";
+        } else {
+          start = running;
+          end = running + val;
+          running = end;
+          key = val >= 0 ? "s0" : "s1";
+        }
+        usedKeys.add(key);
+        const range: [number, number] = [Math.min(start, end), Math.max(start, end)];
+        const fill = `var(--color-${key})`;
+        const text = fmtVal(r[valueField.id]);
+        steps.push({ key, category, raw, role, value: val, start, end, range, text, fill });
+        data.push({
+          category,
+          raw,
+          value: val,
+          start,
+          end,
+          range,
+          stepRole: role,
+          key,
+          fill,
+        });
+      }
+
+      const roleSeriesDefs: { key: string; label: string; color: string }[] = [
+        { key: "s0", label: "Increase", color: paletteColor(palette, 0) },
+        { key: "s1", label: "Decrease", color: paletteColor(palette, 1) },
+        { key: "s2", label: "Total", color: paletteColor(palette, 2) },
+      ];
+      const series: SeriesModel[] = roleSeriesDefs
+        .filter((d) => usedKeys.has(d.key))
+        .map((d) => ({
+          key: d.key,
+          label: d.label,
+          color: d.color,
+          opacity: 1,
+          fieldId: valueField.id,
+        }));
+      const waterfall: WaterfallModel = { steps };
+      const legend =
+        p.legend === "show"
+          ? "show"
+          : p.legend === "hide"
+            ? "hide"
+            : series.length > 1
+              ? "show"
+              : "hide";
+      return {
+        ...common,
+        status: "ready",
+        data,
+        series,
+        config: toConfig(series),
+        categoryField: cat,
+        legend,
+        waterfall,
+        formatValue: (_k, v) => formatValue(valueField, v as Scalar, options),
+        formatAxis: (v) => formatValue(valueField, v as Scalar, { ...options, compact: true }),
+        description: `Waterfall chart of ${valueField.label} by ${cat.label}. ${steps.length} steps: ${steps.map((s) => `${s.category} (${s.role}: ${s.text})`).join("; ")}.`,
+        toSelection: (d) => ({ fieldId: cat.id, value: d.raw }),
+      };
+    }
+    case "heatmap": {
+      const xField = fields.get(spec.x)!;
+      const yField = fields.get(spec.y)!;
+      const valueField = fields.get(spec.value)!;
+      const scale = spec.scale ?? "sequential";
+      const fmtX = createFieldFormatter(xField, options);
+      const fmtY = createFieldFormatter(yField, options);
+      const fmtVal = createFieldFormatter(valueField, options);
+
+      const xRaw: Scalar[] = [];
+      const xSeen = new Set<string>();
+      const yRaw: Scalar[] = [];
+      const ySeen = new Set<string>();
+      const cellLookup = new Map<string, { rawVal: Scalar; num: number | null }>();
+
+      for (const r of dataset.rows) {
+        const xv = r[xField.id];
+        const yv = r[yField.id];
+        if (xv === null || xv === undefined || yv === null || yv === undefined) continue;
+        const xk = JSON.stringify(xv);
+        if (!xSeen.has(xk)) {
+          xSeen.add(xk);
+          xRaw.push(xv);
+        }
+        const yk = JSON.stringify(yv);
+        if (!ySeen.has(yk)) {
+          ySeen.add(yk);
+          yRaw.push(yv);
+        }
+        cellLookup.set(JSON.stringify([xv, yv]), {
+          rawVal: r[valueField.id] ?? null,
+          num: toPlotNumber(valueField, r[valueField.id]),
+        });
+      }
+
+      if (isTemporal(xField)) xRaw.sort((a, b) => temporalKey(a) - temporalKey(b));
+      if (isTemporal(yField)) yRaw.sort((a, b) => temporalKey(a) - temporalKey(b));
+
+      const xLabels = xRaw.map((v) => fmtX(v));
+      const yLabels = yRaw.map((v) => fmtY(v));
+
+      let min = Number.POSITIVE_INFINITY;
+      let max = Number.NEGATIVE_INFINITY;
+      for (const entry of cellLookup.values()) {
+        if (entry.num !== null) {
+          if (entry.num < min) min = entry.num;
+          if (entry.num > max) max = entry.num;
+        }
+      }
+      if (!Number.isFinite(min)) min = 0;
+      if (!Number.isFinite(max)) max = 0;
+      const absMax = Math.max(Math.abs(min), Math.abs(max));
+
+      const cells: HeatmapCell[] = [];
+      const data: ChartDatum[] = [];
+      for (let yi = 0; yi < yRaw.length; yi++) {
+        for (let xi = 0; xi < xRaw.length; xi++) {
+          const xv = xRaw[xi]!;
+          const yv = yRaw[yi]!;
+          const entry = cellLookup.get(JSON.stringify([xv, yv]));
+          const val = entry?.num ?? null;
+          let intensity = 0;
+          if (val !== null) {
+            if (scale === "diverging") {
+              intensity = absMax === 0 ? 0 : Math.max(-1, Math.min(1, val / absMax));
+            } else {
+              intensity =
+                max === min
+                  ? val === 0
+                    ? 0
+                    : 1
+                  : Math.max(0, Math.min(1, (val - min) / (max - min)));
+            }
+          }
+          const text = entry ? fmtVal(entry.rawVal) : "—";
+          const cell: HeatmapCell = {
+            xIndex: xi,
+            yIndex: yi,
+            xLabel: xLabels[xi]!,
+            yLabel: yLabels[yi]!,
+            xRaw: xv,
+            yRaw: yv,
+            value: val,
+            text,
+            intensity,
+          };
+          cells.push(cell);
+          data.push({
+            category: `${cell.yLabel} · ${cell.xLabel}`,
+            raw: xv,
+            xRaw: xv,
+            yRaw: yv,
+            xLabel: cell.xLabel,
+            yLabel: cell.yLabel,
+            value: val,
+            intensity,
+          });
+        }
+      }
+
+      const series: SeriesModel[] =
+        scale === "diverging"
+          ? [
+              {
+                key: "s0",
+                label: "Positive",
+                color: paletteColor(palette, 0),
+                opacity: 1,
+                fieldId: valueField.id,
+              },
+              {
+                key: "s1",
+                label: "Negative",
+                color: paletteColor(palette, 1),
+                opacity: 1,
+                fieldId: valueField.id,
+              },
+            ]
+          : [
+              {
+                key: "s0",
+                label: valueField.label,
+                color: paletteColor(palette, 0),
+                opacity: 1,
+                fieldId: valueField.id,
+              },
+            ];
+
+      const heatmap: HeatmapModel = {
+        xLabels,
+        yLabels,
+        xRaw,
+        yRaw,
+        scale,
+        min,
+        max,
+        cells,
+      };
+      return {
+        ...common,
+        status: "ready",
+        data,
+        series,
+        config: toConfig(series),
+        categoryField: xField,
+        legend: p.legend === "hide" ? "hide" : "show",
+        heatmap,
+        formatValue: (_k, v) => formatValue(valueField, v as Scalar, options),
+        formatAxis: (v) => formatValue(valueField, v as Scalar, { ...options, compact: true }),
+        description: `Heatmap of ${valueField.label} by ${xField.label} (${xLabels.length}) and ${yField.label} (${yLabels.length}), ${scale} scale from ${fmtVal(min)} to ${fmtVal(max)}.`,
+        toSelection: (d) => ({
+          fieldId: xField.id,
+          value: (d.xRaw as Scalar) ?? d.raw,
+          seriesFieldId: yField.id,
+          seriesValue: (d.yRaw as Scalar) ?? null,
+        }),
       };
     }
   }

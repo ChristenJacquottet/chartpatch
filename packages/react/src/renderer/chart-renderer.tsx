@@ -6,9 +6,13 @@ import { ResponsiveContainer } from "recharts";
 import type { ChartSelection } from "../compiler/model.js";
 import { buildChartModel, type ChartModelOptions } from "../compiler/model.js";
 import { BarPlot } from "./bar.js";
+import { ComboPlot } from "./combo.js";
 import { DonutPlot } from "./donut.js";
+import { FunnelPlot } from "./funnel.js";
+import { HeatmapPlot } from "./heatmap.js";
 import { LinePlot } from "./line.js";
 import { ScatterPlot } from "./scatter.js";
+import { WaterfallPlot } from "./waterfall.js";
 
 export interface ChartRendererProps extends ChartModelOptions {
   dataset: ChartDataset;
@@ -83,6 +87,18 @@ export function ChartRenderer({
         </div>
       </div>
     );
+  } else if (model.type === "funnel") {
+    body = (
+      <div style={{ height: plotHeight, width: "100%" }}>
+        <FunnelPlot model={model} onSelect={onSelect} />
+      </div>
+    );
+  } else if (model.type === "heatmap") {
+    body = (
+      <div style={{ height: plotHeight, width: "100%" }}>
+        <HeatmapPlot model={model} onSelect={onSelect} />
+      </div>
+    );
   } else {
     const Plot =
       model.type === "bar"
@@ -91,7 +107,11 @@ export function ChartRenderer({
           ? DonutPlot
           : model.type === "scatter"
             ? ScatterPlot
-            : LinePlot;
+            : model.type === "combo"
+              ? ComboPlot
+              : model.type === "waterfall"
+                ? WaterfallPlot
+                : LinePlot;
     body = (
       <div style={{ height: plotHeight, width: "100%" }}>
         <ResponsiveContainer

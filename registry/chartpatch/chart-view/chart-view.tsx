@@ -8,12 +8,16 @@ import { BarBasic } from "@/components/chartpatch/bar-basic/bar-basic";
 import { BarGrouped } from "@/components/chartpatch/bar-grouped/bar-grouped";
 import { BarStacked } from "@/components/chartpatch/bar-stacked/bar-stacked";
 import type { ChartCardProps, ChartCardSize } from "@/components/chartpatch/chart-card/chart-card";
+import { ComboBarLine } from "@/components/chartpatch/combo-bar-line/combo-bar-line";
 import { DataTable } from "@/components/chartpatch/data-table/data-table";
 import { DonutShare } from "@/components/chartpatch/donut-share/donut-share";
+import { FunnelConversion } from "@/components/chartpatch/funnel-conversion/funnel-conversion";
+import { HeatmapMatrix } from "@/components/chartpatch/heatmap-matrix/heatmap-matrix";
 import { KpiSingle } from "@/components/chartpatch/kpi-single/kpi-single";
 import { KpiTrend } from "@/components/chartpatch/kpi-trend/kpi-trend";
 import { LineTimeSeries } from "@/components/chartpatch/line-time-series/line-time-series";
 import { ScatterCorrelation } from "@/components/chartpatch/scatter-correlation/scatter-correlation";
+import { WaterfallVariance } from "@/components/chartpatch/waterfall-variance/waterfall-variance";
 
 export interface ChartViewProps {
   dataset: ChartDataset;
@@ -57,6 +61,14 @@ export function ChartView({ block, spec, ...props }: ChartViewProps) {
       return <KpiTrend {...props} spec={s} />;
     case "data-table":
       return <DataTable {...props} spec={s} />;
+    case "combo-bar-line":
+      return <ComboBarLine {...props} spec={s} />;
+    case "funnel-conversion":
+      return <FunnelConversion {...props} spec={s} />;
+    case "waterfall-variance":
+      return <WaterfallVariance {...props} spec={s} />;
+    case "heatmap-matrix":
+      return <HeatmapMatrix {...props} spec={s} />;
     default:
       return <BarBasic {...props} spec={s} />;
   }
@@ -78,5 +90,13 @@ export function defaultBlock(spec: ChartSpec): string {
       return spec.trend ? "kpi-trend" : "kpi-single";
     case "table":
       return "data-table";
+    case "combo":
+      return "combo-bar-line";
+    case "funnel":
+      return "funnel-conversion";
+    case "waterfall":
+      return "waterfall-variance";
+    case "heatmap":
+      return "heatmap-matrix";
   }
 }

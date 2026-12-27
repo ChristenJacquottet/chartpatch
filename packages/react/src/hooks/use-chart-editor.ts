@@ -72,7 +72,11 @@ export function chartTypeOptions(dataset: ChartDataset, current: ChartSpec): Typ
   const suggestions = suggestCharts(dataset, { maxSuggestions: 50 });
   return CHART_TYPES.map((type) => {
     if (type === current.type) return { type, spec: current };
-    const candidate = suggestions.find((s) => s.spec.type === type);
+    const candidate =
+      suggestions.find((s) => s.spec.type === type) ??
+      suggestCharts(dataset, { preferredType: type, maxSuggestions: 5 }).find(
+        (s) => s.spec.type === type,
+      );
     if (!candidate) {
       return { type, spec: null, reason: unavailableReason(type, dataset) };
     }
@@ -92,7 +96,10 @@ export function chartTypeOptions(dataset: ChartDataset, current: ChartSpec): Typ
       spec.type === "table" ||
       spec.type === "kpi" ||
       spec.type === "donut" ||
-      spec.type === "scatter"
+      spec.type === "scatter" ||
+      spec.type === "funnel" ||
+      spec.type === "waterfall" ||
+      spec.type === "heatmap"
     ) {
       const { sort: _s, ...rest } = spec.presentation ?? {};
       spec.presentation = rest;
@@ -119,6 +126,14 @@ function unavailableReason(type: ChartType, dataset: ChartDataset): string {
       return "Needs two numeric measures.";
     case "bar":
       return "Needs a category with unique values and a measure.";
+    case "combo":
+      return "Needs a category or date field and at least two measures (with dualAxis labels when units differ).";
+    case "funnel":
+      return "Needs a complete result with 2–12 unique stages and a nonnegative, additive measure starting above zero.";
+    case "waterfall":
+      return "Needs unique categories and an additive measure (at most 30 steps; use roleField for totals).";
+    case "heatmap":
+      return "Needs two distinct dimensions with unique (x, y) pairs (up to 24×24, 400 cells) and a measure.";
     default:
       return "Not valid for this data.";
   }

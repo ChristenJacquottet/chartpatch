@@ -1,10 +1,10 @@
 {
   "name": "@chartpatch/react",
-  "version": "0.1.0-preview.1",
+  "version": "0.1.0-preview.2",
   "description": "Chartpatch React layer: useChartModel maps a validated dataset and ChartSpec to series data, ChartConfig colors, formatters, accessible text, and table rows.",
   "license": "MIT",
   "author": "Christen Jacquottet",
-  "homepage": "https://chartpatch.vercel.app/docs",
+  "homepage": "https://chartpatch.dev/docs",
   "bugs": "https://github.com/ChristenJacquottet/chartpatch/issues",
   "keywords": ["chartpatch", "react", "charts", "recharts", "shadcn", "data-visualization"],
   "publishConfig": { "access": "public" },
@@ -40,6 +40,22 @@
       "types": "./dist/renderer/scatter.d.ts",
       "import": "./dist/renderer/scatter.js"
     },
+    "./combo": {
+      "types": "./dist/renderer/combo.d.ts",
+      "import": "./dist/renderer/combo.js"
+    },
+    "./funnel": {
+      "types": "./dist/renderer/funnel.d.ts",
+      "import": "./dist/renderer/funnel.js"
+    },
+    "./waterfall": {
+      "types": "./dist/renderer/waterfall.d.ts",
+      "import": "./dist/renderer/waterfall.js"
+    },
+    "./heatmap": {
+      "types": "./dist/renderer/heatmap.d.ts",
+      "import": "./dist/renderer/heatmap.js"
+    },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",
@@ -55,7 +71,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@chartpatch/core": "workspace:0.1.0-preview.1"
+    "@chartpatch/core": "workspace:0.1.0-preview.2"
   },
   "peerDependencies": {
     "react": "^19.0.0",

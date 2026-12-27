@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1",
+  "id": "waterfall-profit-bridge",
+  "datasetId": "retail-profit-bridge",
+  "title": "Operating profit bridge",
+  "description": "From gross revenue to operating profit with explicit subtotal and total roles.",
+  "type": "waterfall",
+  "category": "step",
+  "value": "amount",
+  "roleField": "step_role",
+  "presentation": {
+    "palette": "default",
+    "legend": "show",
+    "height": 320,
+    "showGrid": true
+  }
+}
