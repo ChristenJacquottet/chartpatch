@@ -4,6 +4,16 @@ Update this file at the end of every phase or meaningful slice (SPEC.md §24). R
 
 _Last updated: 2026-12-27_
 
+## Duration formatting in core — 2026-12-27
+
+Duration fields now display elapsed seconds as days, hours, minutes and seconds. Exact labels
+preserve decimal digits. Compact axis ticks use one unit.
+
+- `pnpm --filter @chartpatch/core test` passed 158 tests. `pnpm lint`, `pnpm typecheck`,
+  `pnpm test`, `pnpm build`, `pnpm registry:build`, `pnpm registry:validate` and `pnpm release:check` passed.
+- `pnpm test:e2e` passed all 136 Chromium tests on the final run. The AI SDK starter theme test
+  timed out on an earlier run and on the unchanged base (`3417986`).
+
 ## Launch videos with Patch's voice, lip-sync, effects, and music — 2026-12-27
 
 Branch `ChristenJacquottet/gtm-opus-patch-videos`. The four launch videos and their players on the blog now have sound:
