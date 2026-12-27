@@ -642,6 +642,10 @@ All gates below ran on the commit that carries the `0.1.0-preview.1` versions. T
 | A17 Secret isolation | **Pass** | `pnpm check:secrets` on the production client bundle and public files; browser guard on `@chartpatch/thoughtspot/server` |
 | A18 Repeatable release | **Pass (local RC)** | Packages, registry, and docs built from `0828a17` at `0.1.0-preview.1`; a clean rebuild reproduces every tarball and registry hash (`pnpm release:manifest`). The packages are on npm since 2026-12-24 and a deployed install passed on 2026-12-25; the `v0.1.0-preview.1` tag waits for the owner |
 
+## Donut slice readability (#8) — 2026-12-27
+
+Eight positive slices now trigger `lint/donut-many-slices` and a suggestion to use bars. Zero values stay out of the count. Nine positive slices still fail validation. Local core tests cover both numbers and decimal strings. The MCP suggestion test verifies that the warning code and advice reach the caller. `just check` passed locally.
+
 ## Chart and table keyboard help (#4) — 2026-12-27
 
 Both view buttons reference the same keyboard instructions within their card. Playwright checks the descriptions and height at two sizes across all 13 switchable chart blocks. On the home page it checks focus, pressed state and axe results after switching in both directions.

@@ -1,6 +1,12 @@
 import { PassThrough } from "node:stream";
 import vm from "node:vm";
-import { type ChartDataset, ChartpatchError, type ChartSpec, fromRows } from "@chartpatch/core";
+import {
+  type ChartDataset,
+  ChartpatchError,
+  type ChartSpec,
+  fromRows,
+  suggestCharts,
+} from "@chartpatch/core";
 import { describe, expect, it, vi } from "vitest";
 import { CLI_VERSION, createDemoDatasets, runCli } from "../src/cli.js";
 import {
@@ -23,6 +29,7 @@ import {
   serveStdio,
   toModelSafeError,
   toModelSafeIssues,
+  toModelSafeSuggestion,
   toPrincipalKey,
 } from "../src/index.js";
 
@@ -812,6 +819,17 @@ describe("MCP handshake and protocol", () => {
 });
 
 describe("MCP tools: chart_propose, chart_suggest, chart_edit, chart_insights", () => {
+  it("keeps the eight-slice donut warning and bar chart advice in suggestions", () => {
+    const dataset = makeRegionalDataset({
+      rows: Array.from({ length: 8 }, (_, i) => ({ region: `Region ${i}`, revenue: i + 1 })),
+      completeness: { status: "complete", returnedRows: 8, totalRows: 8 },
+    });
+    const donut = suggestCharts(dataset).find((s) => s.spec.type === "donut")!;
+    const summary = toModelSafeSuggestion(donut, dataset);
+    expect(summary.warningCodes).toContain("lint/donut-many-slices");
+    expect(summary.warnings).toContainEqual(expect.stringMatching(/bar chart/i));
+  });
+
   it("proposes, edits with reauthorization, undoes, and serves insights and ui:// resources", async () => {
     const dataset = makeRegionalDataset();
     const resolveDataset = vi.fn(async (id: string, ctx: { principal: McpPrincipal }) =>
