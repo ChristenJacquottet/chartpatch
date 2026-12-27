@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { PassThrough } from "node:stream";
 import vm from "node:vm";
 import {
@@ -7,8 +10,9 @@ import {
   fromRows,
   suggestCharts,
 } from "@chartpatch/core";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CLI_VERSION, createDemoDatasets, runCli } from "../src/cli.js";
+import { csvToDataset } from "../src/csv.js";
 import {
   assertValidPrincipal,
   CHART_RESOURCE_URI_TEMPLATE,
@@ -3420,5 +3424,134 @@ describe("MCP CLI entrypoint (chartpatch-mcp)", () => {
     expect(refusalRaw).toContain("donut-not-additive");
     expect(refusalRaw).not.toContain("61800");
     expect(refusalRaw).not.toContain("Central");
+  });
+
+  describe("--dataset <file.csv>", () => {
+    let dir: string;
+    beforeAll(() => {
+      dir = mkdtempSync(path.join(tmpdir(), "chartpatch-csv-"));
+    });
+    afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+    const write = (name: string, content: string | Uint8Array) => {
+      const file = path.join(dir, name);
+      writeFileSync(file, content);
+      return file;
+    };
+    const parse = (text: string) => csvToDataset(text, { id: "t", resourceLabel: "t.csv" });
+
+    it("proposes a chart from a CSV file without leaking cell values", async () => {
+      const file = write(
+        "Regional sales.CSV",
+        '\uFEFFregion,revenue\r\n"CANARY_EAST, upper",987654.25\r\n"CANARY ""WEST""",\r\nCANARY_SOUTH,456789\r\n\r\n',
+      );
+      const input = new PassThrough();
+      const lines: string[] = [];
+      const res = runCli(["--dataset", file], { input, output: { write: (s) => lines.push(s) } });
+      expect(res.exitCode).toBe(0);
+      const call = (id: number, name: string, args: object) =>
+        input.write(
+          `${JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } })}\n`,
+        );
+      input.write(
+        `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: MCP_PROTOCOL_VERSION } })}\n`,
+      );
+      call(2, "chart_propose", {
+        datasetId: "Regional-sales",
+        spec: {
+          schemaVersion: "1",
+          id: "sales-bar",
+          datasetId: "Regional-sales",
+          title: "Revenue by region",
+          type: "bar",
+          category: "region",
+          measures: ["revenue"],
+          orientation: "vertical",
+          stacking: "none",
+        },
+      });
+      call(3, "chart_suggest", { datasetId: "Regional-sales" });
+      input.end();
+      await res.handle!.done;
+
+      const responses = lines
+        .join("")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l) as JsonRpcSuccessResponse);
+      expect(responses).toHaveLength(3);
+      expect(JSON.stringify(responses[1])).toContain("ui://chartpatch/chart/");
+      for (const response of responses.slice(1)) {
+        expect((response.result as { isError?: boolean }).isError).not.toBe(true);
+        const raw = JSON.stringify(response);
+        for (const canary of ["CANARY", "987654", "987,654", "456789", "456,789"]) {
+          expect(raw).not.toContain(canary);
+        }
+      }
+    });
+
+    it("parses quotes, line endings, blank lines, and empty cells", () => {
+      const ds = parse(
+        'name,note,amount\n"Acme, Inc.","said ""hi""",10\r\n"two\nlines",,\nplain,"",2.5\n\n\n',
+      );
+      expect(ds.rows).toEqual([
+        { name: "Acme, Inc.", note: 'said "hi"', amount: "10" },
+        { name: "two\nlines", note: null, amount: null },
+        { name: "plain", note: null, amount: "2.5" },
+      ]);
+      expect(ds.fields.map((f) => [f.id, f.type, f.role])).toEqual([
+        ["name", "string", "dimension"],
+        ["note", "string", "dimension"],
+        ["amount", "decimal", "measure"],
+      ]);
+      expect(ds.completeness).toMatchObject({ returnedRows: 3, totalRows: 3 });
+    });
+
+    it("does not guess units and keeps leading zeros", () => {
+      const ds = parse("zip,price,share,revenue\n01234,$10,12%,5\n00501,$20,8%,6\n");
+      expect(ds.fields.map((f) => f.type)).toEqual(["string", "string", "string", "decimal"]);
+      for (const field of ds.fields) {
+        expect(field.unit).toBeUndefined();
+        expect(field.currency).toBeUndefined();
+        expect(field.percentScale).toBeUndefined();
+      }
+      expect(ds.rows[0]).toMatchObject({ zip: "01234", price: "$10", share: "12%" });
+    });
+
+    it.each([
+      ["empty", "", "The file is empty"],
+      ["header only", "region,revenue\n", "no data rows"],
+      ["missing field", "a,b\n1,2\nSECRET\n", "Line 3: expected 2 fields but found 1."],
+      ["extra field", 'a,b\n"x\ny",2\nSECRET,2,3\n', "Line 4: expected 2 fields but found 3."],
+      ["unclosed quote", 'a,b\n1,"SECRET\n', "Line 2: a quoted field is never closed."],
+      ["text after a quote", 'a,b\n1,"SECRET"x\n', "Line 2: unexpected text"],
+      ["quote inside a field", 'a,b\n1,SEC"RET\n', "Line 2: a field that contains quotes"],
+      ["unnamed column", "a,\n1,2\n", "Column 2 has no name"],
+      ["repeated column", "a,b,a\n1,2,3\n", 'Column 3 repeats the name "a".'],
+      ["reserved column", "a,__proto__\n1,2\n", "reserved key"],
+      ["not UTF-8", Uint8Array.from([0x61, 0x0a, 0xe9, 0x0a]), "not UTF-8 text"],
+    ])("exits with code 1 for a malformed file: %s", (_name, content, message) => {
+      const file = write("bad.csv", content);
+      let stdout = "";
+      let stderr = "";
+      const res = runCli(["--dataset", file], {
+        output: { write: (s) => (stdout += s) },
+        stderr: { write: (s) => (stderr += s) },
+      });
+      expect(res).toEqual({ exitCode: 1 });
+      expect(stdout).toBe("");
+      expect(stderr).toContain(`Invalid CSV in ${file}: `);
+      expect(stderr).toContain(message);
+      expect(stderr).not.toContain("SEC");
+    });
+
+    it("exits with code 1 for a missing file", () => {
+      let stderr = "";
+      const res = runCli(["--dataset", path.join(dir, "missing.csv")], {
+        stderr: { write: (s) => (stderr += s) },
+      });
+      expect(res.exitCode).toBe(1);
+      expect(stderr).toContain("ENOENT");
+    });
   });
 });

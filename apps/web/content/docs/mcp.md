@@ -85,7 +85,7 @@ Every HTTP request requires a valid `{ tenantId, subjectId, scope }` principal (
 
 ## Client configuration
 
-Try Chartpatch MCP immediately with the built-in synthetic demo datasets (`demo-regional-revenue` and `demo-average-revenue`) using `npx -y @chartpatch/mcp --demo`, pass your own `ChartDataset` JSON file with `--dataset ./sales.json`, or point your client at a custom Node server entrypoint:
+Try Chartpatch MCP immediately with the built-in synthetic demo datasets (`demo-regional-revenue` and `demo-average-revenue`) using `npx -y @chartpatch/mcp --demo`, pass your own `ChartDataset` JSON file with `--dataset ./sales.json` or CSV file with `--dataset ./sales.csv`, or point your client at a custom Node server entrypoint:
 
 ### Claude Desktop (`claude_desktop_config.json`)
 

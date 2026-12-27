@@ -8,13 +8,17 @@ pnpm add @chartpatch/mcp @chartpatch/core
 
 ## Instant CLI demo (`npx @chartpatch/mcp`)
 
-Try the zero-row MCP server immediately in Claude Desktop, Cursor, or VS Code using the built-in synthetic demo datasets (`demo-regional-revenue` and `demo-average-revenue`), or pass your own `ChartDataset` JSON files with `--dataset`:
+Try the zero-row MCP server immediately in Claude Desktop, Cursor, or VS Code using the built-in synthetic demo datasets (`demo-regional-revenue` and `demo-average-revenue`), or pass your own `ChartDataset` JSON files or CSV files with `--dataset`:
 
 ```bash
 npx -y @chartpatch/mcp --demo
 # Or load local ChartDataset JSON files:
 npx -y @chartpatch/mcp --dataset ./sales.json
+# Or a local CSV file with a header row (its dataset ID is the file name, "sales"):
+npx -y @chartpatch/mcp --dataset ./sales.csv
 ```
+
+CSV files must be UTF-8 and comma-separated. Empty cells become `null`. A CSV file has no units, so currencies and percent scales are never guessed; use a `ChartDataset` JSON file to set them.
 
 ```json
 {
