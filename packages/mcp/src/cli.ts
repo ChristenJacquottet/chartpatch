@@ -3,6 +3,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type ChartDataset, validateDataset } from "@chartpatch/core";
+import { csvToDataset } from "./csv.js";
 import { createChartpatchMcpServer } from "./server.js";
 import { type StdioHandle, type StdioInput, type StdioOutput, serveStdio } from "./stdio.js";
 
@@ -19,7 +20,9 @@ Usage:
 
 Options:
   --demo                 Load built-in synthetic demo datasets (default when no --dataset is passed)
-  --dataset <file.json>  Load a ChartDataset JSON file (or array of datasets). Repeatable.
+  --dataset <file>       Load a dataset file. Repeatable.
+                         .json: a ChartDataset (or array of datasets)
+                         .csv:  a header row and data rows; the file name becomes the dataset ID
   --empty                Start without built-in demo datasets
   -h, --help             Show this help message
   -v, --version          Show CLI version
@@ -152,8 +155,25 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
   return { help, version, demo, empty, datasetFiles };
 }
 
+function loadCsvFile(filePath: string): ChartDataset {
+  const name = path.basename(filePath, path.extname(filePath));
+  try {
+    // The decoder also removes a byte order mark, which spreadsheet exports often have.
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(filePath));
+    return csvToDataset(text, {
+      id: name.trim().replace(/\s+/g, "-"),
+      resourceLabel: path.basename(filePath),
+    });
+  } catch (err) {
+    if (err instanceof TypeError) throw new Error(`Invalid CSV in ${filePath}: not UTF-8 text.`);
+    if (err instanceof Error && "code" in err) throw err;
+    throw new Error(`Invalid CSV in ${filePath}: ${err instanceof Error ? err.message : err}`);
+  }
+}
+
 function loadDatasetFile(filePath: string): ChartDataset[] {
   const resolved = path.resolve(filePath);
+  if (path.extname(resolved).toLowerCase() === ".csv") return [loadCsvFile(filePath)];
   const raw = readFileSync(resolved, "utf8");
   const parsed: unknown = JSON.parse(raw);
   const list = Array.isArray(parsed) ? parsed : [parsed];
