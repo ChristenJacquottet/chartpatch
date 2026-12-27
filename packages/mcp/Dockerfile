@@ -32,5 +32,7 @@ COPY --from=build /app/packages/mcp/package.json ./packages/mcp/package.json
 COPY --from=build /app/packages/mcp/dist ./packages/mcp/dist
 COPY --from=build /app/packages/mcp/node_modules ./packages/mcp/node_modules
 
+USER node
+
 ENTRYPOINT ["node", "/app/packages/mcp/dist/cli.js"]
 CMD ["--demo"]
