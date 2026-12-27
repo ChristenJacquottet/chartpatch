@@ -12,6 +12,7 @@ export const LINT_CODES = {
   lineOverCategories: "lint/line-unordered-x",
   dualUnit: "lint/dual-unit",
   manySeries: "lint/many-series",
+  donutManySlices: "lint/donut-many-slices",
   partialData: "lint/partial-data",
   unknownCompleteness: "lint/unknown-completeness",
   sampledData: "lint/sampled-data",
@@ -77,10 +78,27 @@ export function lintChart(dataset: ChartDataset, spec: ChartSpec): Issue[] {
         );
       }
       break;
-    case "donut":
-      measures = [get(spec.value)].filter(isField);
+    case "donut": {
+      const value = get(spec.value);
+      measures = [value].filter(isField);
       dimension = get(spec.category);
+      if (!value) break;
+      let positive = 0;
+      for (const row of dataset.rows) {
+        const n = toPlotNumber(value, row[value.id]);
+        if (n !== null && n > 0) positive++;
+        if (positive > 7) {
+          out.push(
+            warning(
+              LINT_CODES.donutManySlices,
+              "More than seven slices are hard to compare. Consider a bar chart.",
+            ),
+          );
+          break;
+        }
+      }
       break;
+    }
     case "scatter":
       measures = [get(spec.x), get(spec.y)].filter(isField);
       series = get(spec.color);
