@@ -267,6 +267,8 @@ Local checks used Windows, Node 24.14.1 and pnpm 10.28.0. Git’s bundled shell 
 
 **Blocked pending owner keys and approval.** Live starter calls and the real-model benchmark have not run. Model accuracy remains unmeasured.
 
+**Starter theme checks (2026-12-27).** Each theme now starts in a fresh Playwright context. On macOS with fixture data, `just check` passed 829 tests and `pnpm build` and `just registry` passed. The two axe checks passed all ten runs with `pnpm test:e2e --workers=2 --repeat-each=5 -g "starter passes axe"`. The full `pnpm test:e2e --workers=2` run passed 137 tests without retries.
+
 ## Lilac eyepatch brand — 2026-12-25
 
 Branch `feat/eyepatch-brand`. The site wears the brand in [brand.md](brand.md) ([decision 0009](decisions/0009-lilac-eyepatch-brand.md)).
