@@ -2,7 +2,17 @@
 
 Update this file at the end of every phase or meaningful slice (SPEC.md §24). Record only gates that actually ran and passed; a gate skipped for missing credentials is **blocked**, not passed.
 
-_Last updated: 2026-12-26_
+_Last updated: 2026-12-27_
+
+## Chart and table keyboard help (#4) — 2026-12-27
+
+Both view buttons reference the same keyboard instructions within their card. Playwright checks the descriptions and height at two sizes across all 13 switchable chart blocks. On the home page it checks focus, pressed state and axe results after switching in both directions.
+
+Local fixture checks on top of `3417986` on macOS with Node 24.22.3 and pnpm 10.28.0:
+
+- `just check` passed lint, type checks and 829 tests. Ran `pnpm test --concurrency=2` to avoid contention in the timing checks.
+- `pnpm build` and `just registry` passed with 27 registry items.
+- `pnpm test:e2e --workers=2 --reporter=list apps/web/e2e/chart-table.spec.ts` passed all 15 tests in Chromium.
 
 ## Cache adapter typing, promise-chain hygiene, & atomic LRU swap (`v0.1.0-preview.2`) — 2026-12-26
 
