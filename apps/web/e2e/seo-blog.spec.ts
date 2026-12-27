@@ -38,6 +38,7 @@ test.describe("technical SEO & blog", () => {
     expect(xml).toContain("<urlset");
     expect(xml).toContain("/charts/bar-basic");
     expect(xml).toContain("/docs/mcp");
+    expect(xml).toContain("/docs/privacy");
     expect(xml).toContain("/blog");
     for (const slug of BLOG_SLUGS) {
       expect(xml, slug).toContain(`/blog/${slug}`);
@@ -76,6 +77,8 @@ test.describe("technical SEO & blog", () => {
 
     const footerBlog = page.getByRole("contentinfo").getByRole("link", { name: "Blog" });
     await expect(footerBlog).toHaveAttribute("href", "/blog");
+    const footerPrivacy = page.getByRole("contentinfo").getByRole("link", { name: "Privacy" });
+    await expect(footerPrivacy).toHaveAttribute("href", "/docs/privacy");
     const deeperBlog = page.locator("#explore").getByRole("link", { name: /Chartpatch Blog/i });
     await expect(deeperBlog).toHaveAttribute("href", "/blog");
   });
@@ -89,6 +92,12 @@ test.describe("technical SEO & blog", () => {
     expect(text).toContain("## Blog");
     expect(text.indexOf("## Blog")).toBeGreaterThan(text.indexOf("## Examples"));
     expect(text.indexOf("## Optional")).toBeGreaterThan(text.indexOf("## Blog"));
+    expect(text.slice(0, text.indexOf("## Optional"))).toContain("/docs/privacy.md");
+
+    const privacyMd = await request.get("/docs/privacy.md");
+    expect(privacyMd.status()).toBe(200);
+    expect(privacyMd.headers()["content-type"]).toContain("text/markdown");
+    expect(await privacyMd.text()).toContain("apps/web/lib/analytics.ts");
 
     for (const slug of BLOG_SLUGS) {
       expect(text, slug).toContain(`/blog/${slug}.md`);
@@ -271,5 +280,49 @@ test.describe("technical SEO & blog", () => {
 
     expect(consoleErrors, "console errors").toEqual([]);
     expect(pageErrors, "page errors").toEqual([]);
+  });
+
+  test("privacy doc renders transparently with 0 overflow, axe clean in light/dark, and 0 PostHog requests", async ({
+    page,
+  }) => {
+    const analyticsRequests: string[] = [];
+    page.on("request", (req) => {
+      const url = req.url();
+      if (/posthog\.com|\/capture\/?/i.test(url)) analyticsRequests.push(url);
+    });
+
+    const response = await page.goto("/docs/privacy");
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1, name: "Privacy" })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "apps/web/lib/analytics.ts on GitHub" }),
+    ).toHaveAttribute(
+      "href",
+      "https://github.com/ChristenJacquottet/chartpatch/blob/main/apps/web/lib/analytics.ts",
+    );
+
+    for (const width of [375, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/docs/privacy");
+      await page.waitForLoadState("load");
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `/docs/privacy at ${width}px`).toBe(0);
+    }
+
+    for (const theme of ["light", "dark"]) {
+      await page.goto(`/docs/privacy?theme=${theme}`);
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+      await page.waitForTimeout(300);
+      const results = await new AxeBuilder({ page }).analyze();
+      expect(
+        results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`),
+        `/docs/privacy ${theme}`,
+      ).toEqual([]);
+    }
+
+    expect(analyticsRequests, "no PostHog requests without key").toEqual([]);
   });
 });

@@ -96,6 +96,8 @@ describe("sitemap", () => {
     expect(BLOCKS).toHaveLength(14);
     expect(BLOG_SLUGS).toHaveLength(5);
     expect(BLOG_SLUGS).toContain(WATCH_PATCH_VIDEOS_SLUG);
+    expect(DOC_ORDER).toContain("privacy");
+    expect(urls).toContain("https://chartpatch.dev/docs/privacy");
     for (const expected of expectedUrls) {
       expect(urls).toContain(expected);
     }

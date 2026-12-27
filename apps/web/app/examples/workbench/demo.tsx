@@ -4,6 +4,7 @@ import {
   AnalyticsWorkbench,
   type WorkbenchPanel,
 } from "@/components/chartpatch/analytics-workbench/analytics-workbench";
+import { WorkbenchCrimeTracker } from "@/components/workbench-crime-tracker";
 
 const meta = { schemaVersion: "1" as const };
 
@@ -96,11 +97,13 @@ const WORKBENCH_PANELS: WorkbenchPanel[] = [
 
 export function AnalyticsWorkbenchDemo() {
   return (
-    <AnalyticsWorkbench
-      title="Retail executive workbench"
-      panels={WORKBENCH_PANELS}
-      regions={["East", "West", "Central"]}
-      initialFocusedPanelId="regions"
-    />
+    <WorkbenchCrimeTracker>
+      <AnalyticsWorkbench
+        title="Retail executive workbench"
+        panels={WORKBENCH_PANELS}
+        regions={["East", "West", "Central"]}
+        initialFocusedPanelId="regions"
+      />
+    </WorkbenchCrimeTracker>
   );
 }

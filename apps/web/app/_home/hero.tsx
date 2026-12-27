@@ -113,7 +113,12 @@ export function Hero({ rows, command }: { rows: HeroRow[]; command: string }) {
           </div>
           <div className={s.quick}>
             <code>{command}</code>
-            <CopyButton text={command} label="Copy install command" compact />
+            <CopyButton
+              text={command}
+              label="Copy install command"
+              compact
+              trackInstallCopy={{ item: "bar-basic", surface: "home-hero" }}
+            />
           </div>
           <p className={s.small}>Open source, MIT, v0.1 preview.</p>
         </div>

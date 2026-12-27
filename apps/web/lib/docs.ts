@@ -32,6 +32,7 @@ export const DOC_ORDER = [
   "agents",
   "mcp",
   "troubleshooting",
+  "privacy",
   "echarts",
   "thoughtspot",
 ];

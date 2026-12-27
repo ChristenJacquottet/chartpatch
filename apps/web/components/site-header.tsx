@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { LogoFace } from "@/components/brand/logo-face";
 import { FooterPeek } from "@/components/footer-peek";
+import { GitHubLink } from "@/components/github-link";
 import { Logo } from "@/components/logo";
 import { SiteNav } from "@/components/site-nav";
 import { GITHUB } from "@/lib/logos";
-import { DESTINATIONS, GITHUB_URL, SITE_TAGLINE } from "@/lib/site";
+import { DESTINATIONS, SITE_TAGLINE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 export function SiteHeader() {
@@ -57,16 +58,24 @@ export function SiteFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/docs/privacy" prefetch={false} className={footerLink}>
+                  Privacy
+                </Link>
+              </li>
+              <li>
                 {/* A route handler, not a page: a plain link avoids a client-side navigation attempt. */}
                 <a href="/llms.txt" className={footerLink}>
                   llms.txt
                 </a>
               </li>
               <li>
-                <a href={GITHUB_URL} className={cn(footerLink, "inline-flex items-center gap-2")}>
+                <GitHubLink
+                  location="footer"
+                  className={cn(footerLink, "inline-flex items-center gap-2")}
+                >
                   <Logo art={GITHUB} className="size-5" />
                   GitHub
-                </a>
+                </GitHubLink>
               </li>
             </ul>
           </nav>
