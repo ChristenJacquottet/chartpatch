@@ -1,3 +1,4 @@
+import { allBlogPosts } from "@/lib/blog";
 import { allDocs, docHref, OPTIONAL_DOCS } from "@/lib/docs";
 import { BLOCKS, EXAMPLES } from "@/lib/examples";
 import { installCommand, namespaceConfig, urlInstallCommand } from "@/lib/install";
@@ -43,6 +44,10 @@ export function GET() {
     `- [Dashboard example](${site}/examples/dashboard): KPI cards, a trend, a breakdown, and a table behind a query gateway`,
     `- [Blocks](${site}/blocks): live previews of \`analytics-workbench\`, \`analytics-overview\`, \`answer-card\`, and \`analytics-chat\``,
     `- [Studio](${site}/playground): map fields, switch chart types and variants, and export a ChartSpec`,
+    "",
+    "## Blog",
+    "",
+    ...allBlogPosts().map((p) => `- [${p.title}](${site}/blog/${p.slug}.md): ${p.description}`),
     "",
     "## Optional",
     "",

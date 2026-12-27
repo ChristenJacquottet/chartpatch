@@ -52,6 +52,11 @@ export function SiteFooter() {
                 </li>
               ))}
               <li>
+                <Link href="/blog" prefetch={false} className={footerLink}>
+                  Blog
+                </Link>
+              </li>
+              <li>
                 {/* A route handler, not a page: a plain link avoids a client-side navigation attempt. */}
                 <a href="/llms.txt" className={footerLink}>
                   llms.txt

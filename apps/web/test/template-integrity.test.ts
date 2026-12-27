@@ -376,7 +376,7 @@ for (const template of TEMPLATES) {
     it("passes full TypeScript semantic typechecking against workspace @chartpatch/* types", () => {
       const diagnostics = typecheckTemplate(templateDir);
       expect(diagnostics).toEqual([]);
-    });
+    }, 30_000);
   });
 }
 

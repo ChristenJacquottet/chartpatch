@@ -9,7 +9,7 @@
 
 The model proposes the chart. Your server supplies the rows. A runtime validator sits between them — catching misleading specs (like a donut of averages) as structured errors the model can repair, never silently rendering a wrong chart.
 
-**[Live demo](https://chartpatch.dev)** (no signup, sample data) · [Workbench](https://chartpatch.dev/examples/workbench) · [Liveboard](https://chartpatch.dev/examples/liveboard) · [50k Canvas](https://chartpatch.dev/examples/high-density) · [Chat](https://chartpatch.dev/examples/chat) · [Studio](https://chartpatch.dev/playground) · [AI SDK Starter](https://chartpatch.dev/examples/ai-sdk-starter) · [Dashboard](https://chartpatch.dev/examples/dashboard) · [Gallery](https://chartpatch.dev/charts) · [Docs](https://chartpatch.dev/docs)
+**[Live demo](https://chartpatch.dev)** (no signup, sample data) · [Workbench](https://chartpatch.dev/examples/workbench) · [Liveboard](https://chartpatch.dev/examples/liveboard) · [50k Canvas](https://chartpatch.dev/examples/high-density) · [Chat](https://chartpatch.dev/examples/chat) · [Studio](https://chartpatch.dev/playground) · [AI SDK Starter](https://chartpatch.dev/examples/ai-sdk-starter) · [Dashboard](https://chartpatch.dev/examples/dashboard) · [Gallery](https://chartpatch.dev/charts) · [Docs](https://chartpatch.dev/docs) · [Blog](https://chartpatch.dev/blog)
 
 [![CI](https://github.com/ChristenJacquottet/chartpatch/actions/workflows/ci.yml/badge.svg)](https://github.com/ChristenJacquottet/chartpatch/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
@@ -149,13 +149,15 @@ Workspace-private v0.2 preview packages in-tree (not yet published to npm; see [
 
 ## How it compares
 
-| | Chartpatch | shadcn/ui charts | Tremor | EvilCharts |
-| --- | --- | --- | --- | --- |
-| Distribution | shadcn registry, copy-and-own | shadcn registry, copy-and-own | npm package and copy-paste components | copy-paste components |
-| Runtime data contract | `ChartDataset` and `ChartSpec` schemas, validated at the boundary | Chart config only | Component props | Component props |
-| AI chat | Tool-result schema, AI SDK adapter, `assistant-ui` block, SDK-agnostic agent contract | — | — | — |
+| | Chartpatch | assistant-ui charts | shadcn/ui charts | Tremor | EvilCharts |
+| --- | --- | --- | --- | --- | --- |
+| Distribution | shadcn registry, copy-and-own | shadcn registry (`@tool-ui/chart`) and Tool UI primitives | shadcn registry, copy-and-own | npm package (`@tremor/react`) and copy-paste components | shadcn registry / copy-paste (Recharts & ECharts) |
+| Runtime data contract | Validated `ChartDataset` and `ChartSpec` schemas at the boundary | Zod tool-argument schema per component | Chart config only | Component props | Component props and chart config |
+| Zero-row LLM isolation | Built in — server resolves `datasetId`; `toModelOutput` strips rows | App-defined — default tool UI streams data rows in tool args | — | — | — |
+| Semantic chart validation | Structured errors and lints (units, completeness, additivity, duplicate keys) | Shape validation via Zod | — | — | — |
+| AI chat & MCP | AI SDK (`@chartpatch/ai-sdk`), `assistant-ui` adapter, SDK-agnostic `@chartpatch/agent`, zero-row `@chartpatch/mcp` Apps server | Native `assistant-ui` Tool UI and Generative UI inside chat threads | — | — | — |
 
-These are summaries of each project's public docs, not benchmarks; check them for current details. Chartpatch builds on shadcn/ui charts and Recharts rather than replacing them. If you only need a few static charts, shadcn/ui charts alone are simpler.
+These are summaries of each project's public docs, not benchmarks; check them for current details. Chartpatch builds on shadcn/ui charts and Recharts, and pairs directly with `assistant-ui` via `@chartpatch/assistant-ui` rather than forcing you to replace either. If you only need a few static charts, shadcn/ui charts alone are simpler.
 
 ## Honest caveats & current limits
 
@@ -163,7 +165,7 @@ These are summaries of each project's public docs, not benchmarks; check them fo
 - **Validation cannot read intent:** A structurally and semantically valid field can still be the wrong metric for the user's question (for example, choosing `cost` when asked for `revenue`). `pnpm benchmark` explicitly scores this limitation.
 - **Renderer scope:** Recharts + accessible SVG blocks cover 14 presentations (including combo bar + line, conversion funnel, waterfall variance, and heatmap matrix). Treemap, box plot, and Sankey charts are not built yet.
 - **Copy-and-own maintenance:** Copied blocks never auto-update; upgrades follow the release notes.
-- **Accessibility & release status:** Every chart ships with an exact-value table alternative, keyboard legends/navigation, and axe-clean pages in light and dark mode. The v0.1 packages are in `0.1` preview (`@chartpatch/mcp` is queued with the next preview release). Built with coding agents; spec, tests, and release bar owned by Christen Jacquottet.
+- **Accessibility & release status:** Every chart ships with an exact-value table alternative, keyboard legends/navigation, and axe-clean pages in light and dark mode. All 6 v0.1 packages (`@chartpatch/core`, `@chartpatch/react`, `@chartpatch/agent`, `@chartpatch/ai-sdk`, `@chartpatch/assistant-ui`, and `@chartpatch/mcp`) are published on npm at `0.1.0-preview.2`. Built with coding agents; spec, tests, and release bar owned by Christen Jacquottet.
 - **Experimental v0.2 adapter (unpublished):** `@chartpatch/thoughtspot` is an experimental adapter for ThoughtSpot® data that lives in this repository and is not published with v0.1. Status: fixture-only, live validation pending against a real tenant. Nothing in v0.1 depends on it. See [docs/thoughtspot-integration.md](docs/thoughtspot-integration.md).
 
 ## Tests

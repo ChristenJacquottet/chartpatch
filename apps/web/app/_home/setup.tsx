@@ -89,8 +89,10 @@ export function Deeper() {
         </div>
         <p className={s.fine}>
           Every demo runs on synthetic sample data, with no signup and no API key. Bring your own
-          source: anything that returns a validated ChartDataset works. An experimental server-side
-          adapter for ThoughtSpot® data is in the repository and is not part of v0.1.{" "}
+          source: anything that returns a validated ChartDataset works. Read technical deep dives on
+          zero-row AI charts, semantic validation, and adapters on the{" "}
+          <Link href="/blog">Chartpatch Blog</Link>. An experimental server-side adapter for
+          ThoughtSpot® data is in the repository and is not part of v0.1.{" "}
           <Link href="/docs/thoughtspot">Read the adapter notes</Link>.
         </p>
       </div>

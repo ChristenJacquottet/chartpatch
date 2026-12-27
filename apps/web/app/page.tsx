@@ -1,7 +1,11 @@
 import { summarizeDataset } from "@chartpatch/agent";
+import type { Metadata } from "next";
+import { JsonLd } from "@/components/json-ld";
 import { EXAMPLES } from "@/lib/examples";
-import { urlInstallCommand } from "@/lib/install";
+import { PRODUCTION_ORIGIN, urlInstallCommand } from "@/lib/install";
 import { lineUp } from "@/lib/line-up";
+import { GITHUB_URL, SITE_DESCRIPTION } from "@/lib/site";
+import { siteUrl } from "@/lib/site-url";
 import { Hero } from "./_home/hero";
 import s from "./_home/home.module.css";
 import { BossItAround, Outfits } from "./_home/later";
@@ -9,6 +13,19 @@ import { LineUp } from "./_home/line-up";
 import { LogoStrip } from "./_home/logo-strip";
 import { Deeper, Setup } from "./_home/setup";
 import { type Band, TwoViews } from "./_home/two-views";
+
+function canonicalOrigin(): string {
+  const configured = siteUrl();
+  if (!configured) return PRODUCTION_ORIGIN;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(configured)) {
+    return PRODUCTION_ORIGIN;
+  }
+  return configured;
+}
+
+export const metadata: Metadata = {
+  alternates: { canonical: `${canonicalOrigin()}/` },
+};
 
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -51,8 +68,35 @@ function story() {
 
 export default function Home() {
   const { total, bands, sees, held } = story();
+  const origin = canonicalOrigin();
+  const websiteSchema = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "Chartpatch",
+    url: origin,
+    description: SITE_DESCRIPTION,
+  };
+  const softwareAppSchema = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "Chartpatch",
+    applicationCategory: "DeveloperApplication",
+    operatingSystem: "Cross-platform",
+    url: origin,
+    description: SITE_DESCRIPTION,
+    license: "https://opensource.org/licenses/MIT",
+    isAccessibleForFree: true,
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "USD",
+    },
+    codeRepository: GITHUB_URL,
+    softwareVersion: "0.1.0-preview.2",
+  };
   return (
     <main className={s.home}>
+      <JsonLd data={[websiteSchema, softwareAppSchema]} />
       <Hero rows={held} command={urlInstallCommand("bar-basic")} />
       <TwoViews total={total} bands={bands} sees={sees} />
       <LineUp suspects={lineUp()} />

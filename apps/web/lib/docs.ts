@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { getBlogPost } from "@/lib/blog";
 import { BLOCKS, EXAMPLES } from "@/lib/examples";
 import { registryOrigin } from "@/lib/install";
 import { chartPageMarkdown } from "@/lib/markdown-pages";
@@ -83,7 +84,7 @@ export function docHref(slug: string) {
   return slug ? `/docs/${slug}` : "/docs";
 }
 
-/** Markdown for any page with a twin: docs pages and gallery detail pages. */
+/** Markdown for any page with a twin: docs pages, gallery detail pages, and blog posts. */
 export function markdownFor(pathname: string): string | null {
   const parts = pathname.replace(/^\/+|\/+$/g, "").split("/");
   if (parts[0] === "docs") {
@@ -92,6 +93,10 @@ export function markdownFor(pathname: string): string | null {
   }
   if (parts[0] === "charts" && parts[1] && (BLOCKS as readonly string[]).includes(parts[1])) {
     return chartPageMarkdown(EXAMPLES[parts[1] as (typeof BLOCKS)[number]]);
+  }
+  if (parts[0] === "blog" && parts[1] && parts.length === 2) {
+    const post = getBlogPost(parts[1]);
+    return post ? post.body : null;
   }
   return null;
 }

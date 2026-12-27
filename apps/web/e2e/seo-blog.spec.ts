@@ -1,0 +1,146 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+const BLOG_SLUGS = [
+  "why-we-stopped-sending-database-rows-to-llms-for-charts",
+  "chartpatch-vs-assistant-ui-evilcharts-json-render-gpt-vis",
+  "seven-chart-crimes-llms-commit-and-how-to-catch-them",
+  "postgres-drizzle-cube-metabase-to-ai-charts-in-3-lines",
+] as const;
+
+async function readJsonLd(page: Page): Promise<Record<string, unknown>[]> {
+  const rawBlocks = await page
+    .locator('script[type="application/ld+json"]')
+    .evaluateAll((nodes) => nodes.map((n) => n.textContent ?? ""));
+  const items: Record<string, unknown>[] = [];
+  for (const raw of rawBlocks) {
+    const parsed = JSON.parse(raw) as Record<string, unknown> | Record<string, unknown>[];
+    if (Array.isArray(parsed)) {
+      items.push(...parsed);
+    } else {
+      items.push(parsed);
+    }
+  }
+  return items;
+}
+
+test.describe("technical SEO & blog", () => {
+  test("serves /sitemap.xml with core routes, blog posts, and no localhost URLs", async ({
+    request,
+  }) => {
+    const res = await request.get("/sitemap.xml");
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toContain("xml");
+    const xml = await res.text();
+    expect(xml).toContain("<urlset");
+    expect(xml).toContain("/charts/bar-basic");
+    expect(xml).toContain("/docs/mcp");
+    expect(xml).toContain("/blog");
+    for (const slug of BLOG_SLUGS) {
+      expect(xml, slug).toContain(`/blog/${slug}`);
+    }
+    expect(xml).not.toMatch(/localhost|127\.0\.0\.1/i);
+  });
+
+  test("serves /robots.txt with disallow rules and canonical sitemap", async ({ request }) => {
+    const res = await request.get("/robots.txt");
+    expect(res.status()).toBe(200);
+    const text = await res.text();
+    expect(text).toContain("Disallow: /api/");
+    expect(text).toContain("Disallow: /preview/");
+    expect(text).toContain("Disallow: /bench/");
+    expect(text).toMatch(/^Sitemap:\s+https?:\/\/\S+\/sitemap\.xml$/m);
+    expect(text).not.toMatch(/localhost|127\.0\.0\.1/i);
+  });
+
+  test("home page exposes WebSite and SoftwareApplication JSON-LD and blog links", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const schemas = await readJsonLd(page);
+    const website = schemas.find((s) => s["@type"] === "WebSite");
+    const app = schemas.find((s) => s["@type"] === "SoftwareApplication");
+    expect(website).toBeDefined();
+    expect(website?.name).toBe("Chartpatch");
+    expect(String(website?.url ?? "")).not.toMatch(/localhost|127\.0\.0\.1/i);
+    expect(app).toBeDefined();
+    expect(app?.name).toBe("Chartpatch");
+    expect(app?.softwareVersion).toBe("0.1.0-preview.2");
+
+    const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
+    expect(canonical).toBeTruthy();
+    expect(canonical).not.toMatch(/localhost|127\.0\.0\.1/i);
+
+    const footerBlog = page.getByRole("contentinfo").getByRole("link", { name: "Blog" });
+    await expect(footerBlog).toHaveAttribute("href", "/blog");
+    const deeperBlog = page.locator("#explore").getByRole("link", { name: /Chartpatch Blog/i });
+    await expect(deeperBlog).toHaveAttribute("href", "/blog");
+  });
+
+  test("/llms.txt lists all blog posts and each /blog/<slug>.md serves markdown", async ({
+    request,
+  }) => {
+    const llms = await request.get("/llms.txt");
+    expect(llms.status()).toBe(200);
+    const text = await llms.text();
+    expect(text).toContain("## Blog");
+    expect(text.indexOf("## Blog")).toBeGreaterThan(text.indexOf("## Examples"));
+    expect(text.indexOf("## Optional")).toBeGreaterThan(text.indexOf("## Blog"));
+
+    for (const slug of BLOG_SLUGS) {
+      expect(text, slug).toContain(`/blog/${slug}.md`);
+      const md = await request.get(`/blog/${slug}.md`);
+      expect(md.status(), slug).toBe(200);
+      expect(md.headers()["content-type"], slug).toContain("text/markdown");
+      const body = await md.text();
+      expect(body, slug).toMatch(/^#\s+\S+/m);
+    }
+  });
+
+  for (const path of ["/blog", ...BLOG_SLUGS.map((slug) => `/blog/${slug}`)]) {
+    test(`metadata, overflow, and axe: ${path}`, async ({ page }) => {
+      const response = await page.goto(path);
+      expect(response?.status(), path).toBe(200);
+
+      const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
+      expect(canonical, `${path} canonical`).toBeTruthy();
+      expect(canonical, `${path} canonical`).not.toMatch(/localhost|127\.0\.0\.1/i);
+      const ogTitle = await page.locator('meta[property="og:title"]').getAttribute("content");
+      const ogDescription = await page
+        .locator('meta[property="og:description"]')
+        .getAttribute("content");
+      expect(ogTitle, `${path} og:title`).toBeTruthy();
+      expect(ogDescription, `${path} og:description`).toBeTruthy();
+
+      if (path !== "/blog") {
+        const schemas = await readJsonLd(page);
+        const posting = schemas.find((s) => s["@type"] === "BlogPosting");
+        expect(posting, `${path} BlogPosting JSON-LD`).toBeDefined();
+        expect(posting?.headline).toBeTruthy();
+        expect(posting?.datePublished).toBeTruthy();
+      }
+
+      for (const width of [375, 768, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(path);
+        await page.waitForLoadState("load");
+        await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow, `${path} at ${width}px`).toBe(0);
+      }
+
+      for (const theme of ["light", "dark"]) {
+        await page.goto(`${path}?theme=${theme}`);
+        await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+        await page.waitForTimeout(300);
+        const results = await new AxeBuilder({ page }).analyze();
+        expect(
+          results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`),
+          `${path} ${theme}`,
+        ).toEqual([]);
+      }
+    });
+  }
+});
