@@ -173,8 +173,8 @@ These are summaries of each project's public docs, not benchmarks; check them fo
 
 | Command | What it covers |
 | --- | --- |
-| `pnpm test` | 813 unit and contract tests across 11 workspaces, including adapters, deterministic insights, BI blocks, MCP Apps principal isolation/canary/XSS/HTTP/lifecycle checks, ECharts Canvas & SSR, tenant-safe cache, BI kit, recovery eval, Studio paste/export, full TypeScript typechecking across all 3 templates, and replay controls |
-| `pnpm test:e2e` | 125 Chromium tests against a production build, covering Workbench, BI Liveboard, 50k Canvas showcase, AI SDK starter, Studio CSV/JSON paste & share links, all 14 blocks, keyboard use, and axe in light and dark |
+| `pnpm test` | 836 unit and contract tests across 11 workspaces, including adapters, deterministic insights, BI blocks, MCP Apps principal isolation/canary/XSS/HTTP/lifecycle/CLI checks, ECharts Canvas & SSR, tenant-safe cache, BI kit, recovery eval, Studio paste/export, full TypeScript typechecking across all 3 templates, and replay controls |
+| `pnpm test:e2e` | 143 Chromium tests against a production build, covering Workbench, BI Liveboard, 50k Canvas showcase, AI SDK starter, Studio CSV/JSON paste & share links, all 14 blocks, keyboard use, and axe in light and dark |
 | `pnpm test:consumer` | Installs all 27 registry items into fresh Vite and Next.js apps from packed tarballs, builds them, and checks the rendered chart |
 | `pnpm --filter @chartpatch/web test:visual` | 143 screenshot baselines across 78 visual tests, run on Linux in CI |
 
@@ -193,6 +193,10 @@ pnpm dev                             # docs, gallery, and registry on port 3000,
 - [docs/decisions/](docs/decisions/): architecture decisions
 - [docs/compatibility.md](docs/compatibility.md): tested versions
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+
+## Contributing & Feedback
+
+If Chartpatch is useful to you, a star on GitHub helps others find it. Feedback, chart or adapter ideas, and questions are welcome in [GitHub Discussions](https://github.com/ChristenJacquottet/chartpatch/discussions), and scoped starter tasks live under [`good first issue`](https://github.com/ChristenJacquottet/chartpatch/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) — both human contributors and coding agents are welcome (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## License
 

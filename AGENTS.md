@@ -1,12 +1,16 @@
 # Chartpatch contributor guide
 
-Chartpatch is an open-source React chart-block registry: typed data contracts, shadcn-style copy-and-own chart blocks, and native charts for dashboards and AI conversations. v0.1 is five packages and the registry; the ThoughtSpot adapter is an experimental, unpublished v0.2 package ([decision 0006](docs/decisions/0006-v0.1-without-the-thoughtspot-adapter.md)). This file is the canonical instruction file for every coding agent; `CLAUDE.md` and `GEMINI.md` only import it. Keep it under 8 KB and put package-specific rules in a nested `AGENTS.md` next to the code.
+Chartpatch is an open-source React chart-block registry: typed data contracts, shadcn-style copy-and-own chart blocks, and native charts for dashboards and AI conversations. v0.1 is six packages (`@chartpatch/core`, `@chartpatch/react`, `@chartpatch/agent`, `@chartpatch/ai-sdk`, `@chartpatch/assistant-ui`, and `@chartpatch/mcp`) and the registry; the ThoughtSpot adapter is an experimental, unpublished v0.2 package ([decision 0006](docs/decisions/0006-v0.1-without-the-thoughtspot-adapter.md)). This file is the canonical instruction file for every coding agent; `CLAUDE.md` and `GEMINI.md` only import it. Keep it under 8 KB and put package-specific rules in a nested `AGENTS.md` next to the code.
 
 ## Start here
 
 1. Read [docs/implementation-status.md](docs/implementation-status.md) — the current phase, passed gates, and blockers.
 2. Read the parts of [SPEC.md](SPEC.md) your task touches (its "How to read this spec" table maps tasks to sections) and the relevant records in [docs/decisions/](docs/decisions/).
 3. Follow the spec's phase order (§24). Build one complete vertical slice at a time and verify it before expanding scope.
+
+**External contributors (humans and coding agents):** pick an open [`good first issue`](https://github.com/ChristenJacquottet/chartpatch/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or open a [Discussion](https://github.com/ChristenJacquottet/chartpatch/discussions) before larger changes.
+Verify every change with `pnpm lint`, `pnpm typecheck`, and `pnpm test` (or `just check` when `just` is installed) before opening a PR.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the short 4-step PR flow.
 
 ## Commands
 

@@ -1,1 +1,8 @@
 blank_issues_enabled: false
+contact_links:
+  - name: GitHub Discussions
+    url: https://github.com/ChristenJacquottet/chartpatch/discussions
+    about: Ask questions, share feedback, or propose chart and adapter ideas.
+  - name: Live Playground & Demos
+    url: https://chartpatch.dev
+    about: Try Chartpatch blocks, Studio CSV/JSON paste, and interactive examples in your browser.
