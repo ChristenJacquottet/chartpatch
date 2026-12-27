@@ -114,10 +114,12 @@ export function ChartErrorState({
 export function ChartSource({
   source,
   completeness,
+  partialSummary,
   locale,
 }: {
   source: ChartDataset["source"];
   completeness?: ChartDataset["completeness"] | undefined;
+  partialSummary?: string | undefined;
   locale?: string | undefined;
 }) {
   return (
@@ -137,7 +139,8 @@ export function ChartSource({
       {completeness && completeness.status !== "complete" ? (
         <Badge variant="outline">
           {completeness.status === "partial"
-            ? `Partial: ${completeness.returnedRows}${completeness.totalRows !== undefined ? ` of ${completeness.totalRows}` : ""} rows`
+            ? (partialSummary ??
+              `Partial: ${completeness.returnedRows}${completeness.totalRows !== undefined ? ` of ${completeness.totalRows}` : ""} rows`)
             : "Completeness unknown"}
         </Badge>
       ) : null}

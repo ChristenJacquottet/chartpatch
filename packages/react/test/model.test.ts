@@ -29,6 +29,56 @@ describe("buildChartModel — bar-basic fixture", () => {
     expect(m.legend).toBe("hide");
   });
 
+  it("localizes the partial row count for a table with selected columns", () => {
+    const d = ds();
+    d.completeness = { status: "partial", returnedRows: 3, totalRows: 1240 };
+    const m = buildChartModel(
+      d,
+      {
+        schemaVersion: "1",
+        id: "regions",
+        datasetId: d.id,
+        title: "Regions",
+        type: "table",
+        columns: ["region"],
+      },
+      { locale: "de-DE" },
+    );
+    expect(m.status).toBe("ready");
+    expect(m.table.columns).toHaveLength(1);
+    expect(m.table.partialSummary).toBe("Partial: 3 of 1.240 rows");
+  });
+
+  it("discloses partial chart data without inferring a total", () => {
+    const d = ds();
+    d.completeness = { status: "partial", returnedRows: 3 };
+    expect(buildChartModel(d, spec()).table.partialSummary).toBe("Partial: 3 rows");
+  });
+
+  it("formats the returned count independently of chart limits and pagination", () => {
+    const d = ds();
+    d.rows = Array.from({ length: 1234 }, (_, i) => ({ region: String(i), revenue: i }));
+    d.completeness = { status: "partial", returnedRows: d.rows.length };
+    const m = buildChartModel(d, spec(), { locale: "de-DE" });
+    expect(m.table.partialSummary).toBe("Partial: 1.234 rows");
+  });
+
+  it("keeps the disclosure when an invalid chart falls back to one row", () => {
+    const d = ds();
+    d.rows = d.rows.slice(0, 1);
+    d.completeness = { status: "partial", returnedRows: 1 };
+    const m = buildChartModel(d, { ...spec(), measures: ["profit"] });
+    expect(m.status).toBe("invalid");
+    expect(m.table.partialSummary).toBe("Partial: 1 row");
+  });
+
+  it("leaves complete and unknown results without a partial summary", () => {
+    const d = ds();
+    expect(buildChartModel(d, spec()).table.partialSummary).toBeUndefined();
+    d.completeness = { status: "unknown", returnedRows: 3 };
+    expect(buildChartModel(d, spec()).table.partialSummary).toBeUndefined();
+  });
+
   it("an invalid spec yields an invalid model with the table intact", () => {
     const m = buildChartModel(ds(), { ...spec(), measures: ["profit"] });
     expect(m.status).toBe("invalid");

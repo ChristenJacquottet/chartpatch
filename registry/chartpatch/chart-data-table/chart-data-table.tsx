@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 
 export interface ChartDataTableProps {
   table: TableModel;
-  /** Visible caption; also names the table for assistive technology. */
+  /** Names the table and its scrollable region for assistive technology. */
   caption: string;
   pageSize?: number;
   /** Fill exactly this many CSS px and scroll the rows inside. Without it, the table grows to 420 px. */
@@ -56,7 +56,10 @@ export function ChartDataTable({
         aria-label={caption}
       >
         <Table className="tabular-nums">
-          <TableCaption className="sr-only">{caption}</TableCaption>
+          <TableCaption className="sr-only">
+            {caption}
+            {table.partialSummary ? `. ${table.partialSummary}` : ""}
+          </TableCaption>
           {/* A pinned header leaves its row's border behind, so it draws the line itself. */}
           <TableHeader className="sticky top-0 z-10 bg-card after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border [&_tr]:border-transparent">
             <TableRow>

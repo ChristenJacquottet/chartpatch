@@ -307,6 +307,8 @@ Gates run locally on Windows 11, Node 24.14.1:
 
 The visual suite needs Linux, so its baselines came from the `visual-baselines` workflow (run 51873138658) and were compared with the old ones. Of 143, 119 changed: the site header, the color of the axis labels, and the `data-table` header row. Nothing else moved.
 
+**Partial table row counts (#5, 2026-12-27).** The table caption and the source badge show the same localized count even after column selection or pagination. On macOS with fixture data, `just check` passed 834 tests, including the 29 in `pnpm --filter @chartpatch/react test`. `pnpm build`, `just registry` (27 items) and `pnpm release:check` passed. Chromium, Firefox and WebKit agreed on counts across the first two pages of a 1,234-row de-DE fixture. In Chromium, `pnpm test:e2e --workers=1 --reporter=list` passed 136 of 137 tests. The starter theme test timed out waiting for the first prompt (see #12).
+
 ## Public release preparation — 2026-12-23
 
 Branch `chore/public-release-prep`. The repository is still private and nothing is on npm.
