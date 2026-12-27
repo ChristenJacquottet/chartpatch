@@ -15,9 +15,9 @@ function ids() {
 const answers = (messages: readonly { role: string }[]) =>
   messages.filter((m): m is AssistantChatMessage => m.role === "assistant");
 
-function setup(slow = false) {
+function setup() {
   const transport = createScriptedTransport({
-    delayMs: slow ? 50 : 1,
+    delayMs: 1,
     turns: [
       {
         match: "revenue",
@@ -26,6 +26,17 @@ function setup(slow = false) {
           { event: { type: "text-delta", text: "Revenue rose." } },
           { event: { type: "chart-ready", result: chartResult("rev") } },
           { event: { type: "complete" } },
+        ],
+      },
+      {
+        // Deliberately long step delays so stop/supersede tests never lose a wall-clock race
+        // under parallel CI CPU contention; AbortSignal wakes sleep() immediately on cancel.
+        match: "slow",
+        steps: [
+          { event: { type: "status", status: "loading-data" }, delayMs: 5_000 },
+          { event: { type: "text-delta", text: "Revenue rose." }, delayMs: 5_000 },
+          { event: { type: "chart-ready", result: chartResult("rev") }, delayMs: 5_000 },
+          { event: { type: "complete" }, delayMs: 5_000 },
         ],
       },
       {
@@ -88,10 +99,10 @@ describe("useChartpatchRuntime", () => {
   });
 
   it("Stop marks the answer stopped and calls transport.stop", async () => {
-    const { hook, transport } = setup(true);
+    const { hook, transport } = setup();
     let pending: Promise<void> = Promise.resolve();
     act(() => {
-      pending = hook.result.current.send("revenue");
+      pending = hook.result.current.send("slow");
     });
     await waitFor(() => expect(hook.result.current.isRunning).toBe(true));
     await act(() => hook.result.current.stop());
@@ -103,10 +114,10 @@ describe("useChartpatchRuntime", () => {
   });
 
   it("a new submit while running stops the previous request first", async () => {
-    const { hook, transport } = setup(true);
+    const { hook, transport } = setup();
     let first: Promise<void> = Promise.resolve();
     act(() => {
-      first = hook.result.current.send("revenue");
+      first = hook.result.current.send("slow");
     });
     await waitFor(() => expect(hook.result.current.isRunning).toBe(true));
     await act(() => hook.result.current.send("revenue"));

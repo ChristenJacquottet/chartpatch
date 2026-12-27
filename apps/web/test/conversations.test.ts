@@ -54,7 +54,7 @@ describe("conversation service, fixture mode", () => {
     );
     expect(events.some((e) => e.type === "chart-ready")).toBe(true);
     expect(events.at(-1)?.type).toBe("complete");
-  });
+  }, 15_000);
 
   it("hides conversations from other subjects and tenants", async () => {
     const svc = createConversationService({
@@ -72,21 +72,39 @@ describe("conversation service, fixture mode", () => {
     const svc = createConversationService({
       mode: "fixture",
       store: new MemorySessionStore(),
-      fixtureDelayMs: 50,
+      fixtureDelayMs: 10,
     });
     const id = ((await svc.create(A)).body as { conversationId: string }).conversationId;
+    // Use the deliberately slow scripted turn (>6s total) and stop deterministically after the
+    // first SSE frame arrives so parallel CI load can never race stop() against completion.
     const first = svc.send(
       A,
       id,
-      "Show monthly revenue for the last 12 months",
+      "Break down revenue by region and channel",
       "r1",
       new AbortController().signal,
     );
     if (!("stream" in first)) throw new Error("expected a stream");
     const busy = svc.send(A, id, "again", "r2", new AbortController().signal);
     expect("status" in busy && busy.status).toBe(409);
-    setTimeout(() => void svc.stop(A, id, "r1"), 80);
-    const events = await collect(first.stream);
+
+    const reader = first.stream.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    const initial = await reader.read();
+    if (!initial.done && initial.value) text += decoder.decode(initial.value, { stream: true });
+    await svc.stop(A, id, "r1");
+    while (true) {
+      const next = await reader.read();
+      if (next.done) break;
+      if (next.value) text += decoder.decode(next.value, { stream: true });
+    }
+    text += decoder.decode();
+
+    const events = text
+      .split("\n\n")
+      .filter((f) => f.startsWith("data: "))
+      .map((f) => JSON.parse(f.slice(6)) as ConversationEvent);
     expect(events.at(-1)?.type).toBe("cancelled");
     expect(events.some((e) => e.type === "complete")).toBe(false);
   });

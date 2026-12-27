@@ -19,7 +19,7 @@ jobs:
       options: --user 1001
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
@@ -31,7 +31,7 @@ jobs:
       # Then check the fresh set: no variant may render byte-identically to another.
       - run: pnpm --filter @chartpatch/web test:visual -g "every variant baseline"
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: visual-baselines
           path: apps/web/e2e/visual.spec.ts-snapshots

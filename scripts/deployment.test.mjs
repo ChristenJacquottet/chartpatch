@@ -163,6 +163,17 @@ function workflowSection(workflow, startMarker, endMarker) {
   return workflow.slice(start, end);
 }
 
+test("deploy workflow: triggers strictly on workflow_dispatch (manual verified release) and not push", () => {
+  // Vercel's native GitHub integration handles continuous production deploys on pushes to main.
+  // deploy-production.yml is the manual verified release workflow (requiring a v<version> git tag
+  // at HEAD and all 6 v0.1 npm packages), so auto-triggering on every push to main would fail red
+  // on normal feature/docs/PR commits.
+  const workflow = readDeployWorkflow();
+  const triggerSection = workflowSection(workflow, "on:", "permissions:");
+  assert.match(triggerSection, /^\s+workflow_dispatch:/m);
+  assert.doesNotMatch(triggerSection, /^\s+push:/m);
+});
+
 test("deploy workflow: restricts production deploys strictly to refs/heads/main", () => {
   const workflow = readDeployWorkflow();
   const verifySection = workflowSection(workflow, "  verify:", "  deploy-vercel:");

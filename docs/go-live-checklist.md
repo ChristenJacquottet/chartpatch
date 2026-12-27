@@ -2,7 +2,7 @@
 
 Production go-live guide for deploying the Chartpatch reference app and registry to `https://chartpatch.dev` using `.github/workflows/deploy-production.yml`.
 
-Production deploys run **strictly on `refs/heads/main`** (triggering `workflow_dispatch` on any other branch fails immediately). On every push to `main` (or manual dispatch from `main`), the workflow:
+Continuous production deploys to `https://chartpatch.dev` are handled by Vercel's native GitHub integration on pushes to `main`. Verified release deploys via `.github/workflows/deploy-production.yml` are manual (`workflow_dispatch`) and run **strictly on `refs/heads/main`** (triggering `workflow_dispatch` on any other branch fails immediately). When dispatched from `main`, the workflow:
 
 1. Verifies the target and secrets (`target=auto` uses **Vercel only** and fails loudly if Vercel secrets are unset; it never falls back to Cloudflare Workers).
 2. Enforces the mandatory release gate (with no bypass flag):
@@ -15,7 +15,7 @@ Production deploys run **strictly on `refs/heads/main`** (triggering `workflow_d
 
 ## Pre-deploy release gate (required before deploying `main`)
 
-Before pushing or dispatching a production deploy from `main`:
+Before dispatching a verified release deploy from `main`:
 
 1. Publish all six public v0.1 packages to npm at the exact version in `registry/package.json`:
    - `@chartpatch/agent`
@@ -60,7 +60,7 @@ gh secret set VERCEL_ORG_ID
 gh secret set VERCEL_PROJECT_ID
 ```
 
-Trigger a production deploy from `main` (or push to `main` after publishing npm packages and pushing tag `v<version>`; `target=auto` uses Vercel only):
+Trigger a verified release deploy from `main` after publishing npm packages and pushing tag `v<version>` (`target=auto` uses Vercel only):
 
 ```sh
 gh workflow run deploy-production.yml --ref main -f target=vercel
