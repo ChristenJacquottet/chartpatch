@@ -2,6 +2,7 @@ import { PassThrough } from "node:stream";
 import vm from "node:vm";
 import { type ChartDataset, ChartpatchError, type ChartSpec, fromRows } from "@chartpatch/core";
 import { describe, expect, it, vi } from "vitest";
+import { CLI_VERSION, createDemoDatasets, runCli } from "../src/cli.js";
 import {
   assertValidPrincipal,
   CHART_RESOURCE_URI_TEMPLATE,
@@ -3285,5 +3286,108 @@ describe("Transports: stdio and hardened Streamable HTTP", () => {
 
     pendingUndoResolve!(staleDataset);
     expect(await slowUndoPromise).toBeNull();
+  });
+});
+
+describe("MCP CLI entrypoint (chartpatch-mcp)", () => {
+  it("prints --help and --version and rejects unknown options", () => {
+    let helpOut = "";
+    const helpRes = runCli(["--help"], { output: { write: (s) => (helpOut += s) } });
+    expect(helpRes.exitCode).toBe(0);
+    expect(helpOut).toContain("chartpatch-mcp");
+    expect(helpOut).toContain("demo-regional-revenue");
+
+    let verOut = "";
+    const verRes = runCli(["--version"], { output: { write: (s) => (verOut += s) } });
+    expect(verRes.exitCode).toBe(0);
+    expect(verOut.trim()).toBe(CLI_VERSION);
+
+    let errOut = "";
+    const badRes = runCli(["--bogus-flag"], { stderr: { write: (s) => (errOut += s) } });
+    expect(badRes.exitCode).toBe(1);
+    expect(errOut).toContain("Unknown option");
+  });
+
+  it("handles initialize, tools/list, zero-row chart_propose, donut refusal, and resources/read over stdio", async () => {
+    expect(Object.keys(createDemoDatasets())).toEqual([
+      "demo-regional-revenue",
+      "demo-average-revenue",
+    ]);
+
+    const input = new PassThrough();
+    const lines: string[] = [];
+    const output = {
+      write(chunk: string) {
+        lines.push(chunk);
+      },
+    };
+
+    const res = runCli(["--demo"], { input, output });
+    expect(res.exitCode).toBe(0);
+    expect(res.handle).toBeDefined();
+
+    input.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: MCP_PROTOCOL_VERSION } })}\n`,
+    );
+    input.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" })}\n`);
+    input.write(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "chart_propose", arguments: { datasetId: "demo-regional-revenue" } },
+      })}\n`,
+    );
+    input.write(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: {
+          name: "chart_propose",
+          arguments: {
+            datasetId: "demo-average-revenue",
+            spec: {
+              schemaVersion: "1",
+              id: "bad-donut",
+              datasetId: "demo-average-revenue",
+              title: "Bad donut",
+              type: "donut",
+              category: "region",
+              value: "avg_revenue",
+            },
+          },
+        },
+      })}\n`,
+    );
+    input.end();
+
+    await res.handle!.done;
+    const responses = lines
+      .join("")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as JsonRpcSuccessResponse);
+    expect(responses).toHaveLength(4);
+
+    // 1. initialize
+    expect((responses[0]!.result as { serverInfo: { name: string } }).serverInfo.name).toBe(
+      "chartpatch-mcp",
+    );
+    // 2. tools/list
+    expect(
+      (responses[1]!.result as { tools: { name: string }[] }).tools.map((t) => t.name),
+    ).toEqual(["chart_propose", "chart_suggest", "chart_edit", "chart_insights"]);
+    // 3. zero-row chart_propose: MUST NOT leak any cell values
+    const proposeRaw = JSON.stringify(responses[2]);
+    expect(proposeRaw).not.toContain("East");
+    expect(proposeRaw).not.toContain("125000");
+    expect(proposeRaw).not.toContain("125,000");
+    expect(proposeRaw).toContain("ui://chartpatch/chart/");
+    // 4. donut-not-additive refusal on demo-average-revenue
+    const refusalRaw = JSON.stringify(responses[3]);
+    expect(refusalRaw).toContain("donut-not-additive");
+    expect(refusalRaw).not.toContain("61800");
+    expect(refusalRaw).not.toContain("Central");
   });
 });

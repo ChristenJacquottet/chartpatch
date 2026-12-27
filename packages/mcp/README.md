@@ -6,6 +6,27 @@ Zero-row, principal-isolated Model Context Protocol (MCP) server for Chartpatch 
 pnpm add @chartpatch/mcp @chartpatch/core
 ```
 
+## Instant CLI demo (`npx @chartpatch/mcp`)
+
+Try the zero-row MCP server immediately in Claude Desktop, Cursor, or VS Code using the built-in synthetic demo datasets (`demo-regional-revenue` and `demo-average-revenue`), or pass your own `ChartDataset` JSON files with `--dataset`:
+
+```bash
+npx -y @chartpatch/mcp --demo
+# Or load local ChartDataset JSON files:
+npx -y @chartpatch/mcp --dataset ./sales.json
+```
+
+```json
+{
+  "mcpServers": {
+    "chartpatch": {
+      "command": "npx",
+      "args": ["-y", "@chartpatch/mcp", "--demo"]
+    }
+  }
+}
+```
+
 ## Quick start (stdio)
 
 ```ts

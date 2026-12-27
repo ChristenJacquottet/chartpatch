@@ -1,5 +1,6 @@
 {
   "name": "@chartpatch/mcp",
+  "mcpName": "io.github.christenjacquottet/chartpatch-mcp",
   "version": "0.1.0-preview.2",
   "description": "Chartpatch Model Context Protocol (MCP) server with zero-row tools and CSP-safe MCP Apps chart views.",
   "license": "MIT",
@@ -19,6 +20,9 @@
   "publishConfig": { "access": "public" },
   "type": "module",
   "sideEffects": false,
+  "bin": {
+    "chartpatch-mcp": "./dist/cli.js"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ChristenJacquottet/chartpatch.git",

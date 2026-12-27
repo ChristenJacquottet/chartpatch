@@ -85,13 +85,18 @@ Every HTTP request requires a valid `{ tenantId, subjectId, scope }` principal (
 
 ## Client configuration
 
-Point your MCP client at your Node server entrypoint (`chartpatch-mcp.mjs`):
+Try Chartpatch MCP immediately with the built-in synthetic demo datasets (`demo-regional-revenue` and `demo-average-revenue`) using `npx -y @chartpatch/mcp --demo`, pass your own `ChartDataset` JSON file with `--dataset ./sales.json`, or point your client at a custom Node server entrypoint:
 
 ### Claude Desktop (`claude_desktop_config.json`)
 
 ```json
 {
-  "mcpServers": { "chartpatch": { "command": "node", "args": ["./chartpatch-mcp.mjs"] } }
+  "mcpServers": {
+    "chartpatch": {
+      "command": "npx",
+      "args": ["-y", "@chartpatch/mcp", "--demo"]
+    }
+  }
 }
 ```
 
@@ -99,7 +104,12 @@ Point your MCP client at your Node server entrypoint (`chartpatch-mcp.mjs`):
 
 ```json
 {
-  "mcpServers": { "chartpatch": { "command": "node", "args": ["./chartpatch-mcp.mjs"] } }
+  "mcpServers": {
+    "chartpatch": {
+      "command": "npx",
+      "args": ["-y", "@chartpatch/mcp", "--demo"]
+    }
+  }
 }
 ```
 
@@ -107,6 +117,12 @@ Point your MCP client at your Node server entrypoint (`chartpatch-mcp.mjs`):
 
 ```json
 {
-  "servers": { "chartpatch": { "type": "stdio", "command": "node", "args": ["./chartpatch-mcp.mjs"] } }
+  "servers": {
+    "chartpatch": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@chartpatch/mcp", "--demo"]
+    }
+  }
 }
 ```
