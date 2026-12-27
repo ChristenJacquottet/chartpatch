@@ -642,6 +642,16 @@ All gates below ran on the commit that carries the `0.1.0-preview.1` versions. T
 | A17 Secret isolation | **Pass** | `pnpm check:secrets` on the production client bundle and public files; browser guard on `@chartpatch/thoughtspot/server` |
 | A18 Repeatable release | **Pass (local RC)** | Packages, registry, and docs built from `0828a17` at `0.1.0-preview.1`; a clean rebuild reproduces every tarball and registry hash (`pnpm release:manifest`). The packages are on npm since 2026-12-24 and a deployed install passed on 2026-12-25; the `v0.1.0-preview.1` tag waits for the owner |
 
+## Chart and table keyboard help (#4) — 2026-12-27
+
+Both view buttons reference the same keyboard instructions within their card. Playwright checks the descriptions and height at two sizes across all 13 switchable chart blocks. On the home page it checks focus, pressed state and axe results after switching in both directions.
+
+Local fixture checks on top of `3417986` on macOS with Node 24.22.3 and pnpm 10.28.0:
+
+- `just check` passed lint, type checks and 829 tests. Ran `pnpm test --concurrency=2` to avoid contention in the timing checks.
+- `pnpm build` and `just registry` passed with 27 registry items.
+- `pnpm test:e2e --workers=2 --reporter=list apps/web/e2e/chart-table.spec.ts` passed all 15 tests in Chromium.
+
 ## Blockers and owner actions
 
 - ThoughtSpot tenant, credentials, and test resource IDs (A05–A09; Phase 0 tenant checks).

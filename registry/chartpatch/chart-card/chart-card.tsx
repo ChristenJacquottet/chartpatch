@@ -76,6 +76,7 @@ export function ChartCard({
   const [view, setView] = React.useState<"chart" | "table">("chart");
   const titleId = React.useId();
   const descId = React.useId();
+  const viewHintId = React.useId();
   const height = plotHeight ?? model.height ?? PLOT_HEIGHT[size];
   const canChart = model.status === "ready" && model.type !== "table";
   const showTable = view === "table" || model.status === "invalid" || model.type === "table";
@@ -155,12 +156,16 @@ export function ChartCard({
           {actions}
           {canChart && status !== "loading" ? (
             <fieldset className="m-0 flex rounded-md border p-0.5" aria-label="View">
+              <span id={viewHintId} className="sr-only">
+                Use Tab or Shift+Tab to move between buttons. Press Enter or Space to select a view.
+              </span>
               <Button
                 variant={view === "chart" ? "secondary" : "ghost"}
                 size="icon"
                 className="size-7"
                 aria-pressed={view === "chart"}
                 aria-label="Show chart"
+                aria-describedby={viewHintId}
                 onClick={() => setView("chart")}
               >
                 <BarChart3 aria-hidden="true" />
@@ -171,6 +176,7 @@ export function ChartCard({
                 className="size-7"
                 aria-pressed={view === "table"}
                 aria-label="Show table"
+                aria-describedby={viewHintId}
                 onClick={() => setView("table")}
               >
                 <Table2 aria-hidden="true" />
