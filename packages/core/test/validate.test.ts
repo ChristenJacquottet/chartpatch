@@ -188,6 +188,48 @@ describe("validateChart", () => {
     if (!r.ok) expect(r.issues[0]?.message).toContain("default, gradient");
   });
 
+  it("rejects a scatter plot with the same measure on both axes", () => {
+    const measure = (id: string): Field => ({
+      id,
+      label: id,
+      type: "number",
+      role: "measure",
+      nullable: false,
+    });
+    const d = dataset({
+      fields: [measure("spend"), measure("orders")],
+      rows: [
+        { spend: 10, orders: 2 },
+        { spend: 30, orders: 5 },
+      ],
+    });
+    const scatter = (x: string, y: string) =>
+      validateChart(d, {
+        schemaVersion: "1",
+        id: "s",
+        datasetId: "ds",
+        title: "Spend and orders",
+        type: "scatter",
+        x,
+        y,
+      });
+
+    const same = scatter("spend", "spend");
+    expect(same.ok).toBe(false);
+    if (!same.ok) {
+      expect(same.issues).toHaveLength(1);
+      expect(same.issues[0]).toMatchObject({
+        code: "scatter-same-axes",
+        message: "A scatter plot requires two distinct measures for x and y.",
+        path: ["y"],
+        fieldId: "spend",
+      });
+    }
+    expect(scatter("spend", "orders").ok).toBe(true);
+    // An unknown field keeps its own issue.
+    expect(codes(scatter("missing", "spend"))).not.toContain("scatter-same-axes");
+  });
+
   it("does not turn numeric dimension ids into measures", () => {
     const fields: Field[] = [
       { id: "zip", label: "Postal code", type: "number", role: "dimension", nullable: false },
@@ -304,6 +346,39 @@ describe("validateChart", () => {
       expect(stacked.ok).toBe(false);
       expect(codes(stacked)).toContain("stack-not-additive");
     }
+  });
+
+  it.each(["number", "decimal"] as const)("warns at eight positive donut slices (%s)", (type) => {
+    const check = (positive: number) => {
+      const fields = revenueDataset().fields.map((f) => (f.id === "revenue" ? { ...f, type } : f));
+      // Region 0 is omitted from the donut. Only the remaining rows draw slices.
+      const rows = Array.from({ length: positive + 1 }, (_, i) => ({
+        region: `Region ${i}`,
+        revenue: type === "decimal" ? String(i) : i,
+      }));
+      const d = dataset({ fields, rows });
+      return validateChart(d, {
+        schemaVersion: "1",
+        id: "shares",
+        datasetId: d.id,
+        title: "Revenue by region",
+        type: "donut",
+        category: "region",
+        value: "revenue",
+      });
+    };
+
+    const seven = check(7);
+    expect(seven.ok).toBe(true);
+    expect(seven.warnings.map((w) => w.code)).not.toContain("lint/donut-many-slices");
+
+    expect(LINT_CODES.donutManySlices).toBe("lint/donut-many-slices");
+    const eight = check(8);
+    expect(eight.ok).toBe(true);
+    expect(eight.warnings).toContainEqual(
+      expect.objectContaining({ code: LINT_CODES.donutManySlices, severity: "warning" }),
+    );
+    expect(codes(check(9))).toContain("donut-too-many-slices");
   });
 
   it("refuses donuts over partial results", () => {

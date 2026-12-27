@@ -73,7 +73,11 @@ export default async function ChartPage({ params }: { params: Promise<{ slug: st
       >
         <p>{ex.summary}</p>
         <div className="mt-3 -ml-3 flex flex-wrap gap-1">
-          <CopyButton text={urlInstallCommand(ex.name)} label="Copy install" />
+          <CopyButton
+            text={urlInstallCommand(ex.name)}
+            label="Copy install"
+            trackInstallCopy={{ item: ex.name, surface: "chart-header" }}
+          />
           <CopyButton text={aiPrompt(ex)} label="Copy prompt for AI" />
           <CopyButton text={chartPageMarkdown(ex)} label="Copy page as Markdown" />
         </div>
@@ -84,7 +88,7 @@ export default async function ChartPage({ params }: { params: Promise<{ slug: st
           <h2 id="install" className="font-display text-2xl">
             Install
           </h2>
-          <InstallTabs item={ex.name} />
+          <InstallTabs item={ex.name} surface="chart-install" />
           <Window title="page.tsx" copy={{ text: usageSnippet(ex), label: "Copy code" }}>
             <CodeBlock className="overflow-x-auto p-4 text-sm">
               <code>{usageSnippet(ex)}</code>

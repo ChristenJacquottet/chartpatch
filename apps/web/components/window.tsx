@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { CopyButton } from "@/components/copy-button";
+import { CopyButton, type InstallCopyTrack } from "@/components/copy-button";
 import { cn } from "@/lib/utils";
 
 /**
@@ -15,7 +15,7 @@ export function Window({
 }: {
   /** The program or file on show, for example "Terminal" or "app/api/chat/route.ts". */
   title: string;
-  copy: { text: string; label: string };
+  copy: { text: string; label: string; trackInstallCopy?: InstallCopyTrack };
 } & Omit<React.ComponentProps<"div">, "title">) {
   return (
     <div
@@ -34,7 +34,11 @@ export function Window({
         <span className="min-w-0 flex-1 truncate font-mono text-sm text-muted-foreground">
           {title}
         </span>
-        <CopyButton text={copy.text} label={copy.label} />
+        <CopyButton
+          text={copy.text}
+          label={copy.label}
+          {...(copy.trackInstallCopy ? { trackInstallCopy: copy.trackInstallCopy } : {})}
+        />
       </div>
       {children}
     </div>

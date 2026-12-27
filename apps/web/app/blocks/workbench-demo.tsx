@@ -6,6 +6,7 @@ import {
   type WorkbenchPanel,
   type WorkbenchQuery,
 } from "@/components/chartpatch/analytics-workbench/analytics-workbench";
+import { WorkbenchCrimeTracker } from "@/components/workbench-crime-tracker";
 import comboFixture from "@/fixtures/datasets/retail-combo-revenue-margin.json";
 import funnelFixture from "@/fixtures/datasets/retail-conversion-funnel.json";
 import { PREVIEW_REGIONS, previewDataset } from "@/lib/overview-preview";
@@ -96,12 +97,14 @@ const workbenchPreviewQuery: WorkbenchQuery = async (resource, filters) => {
 /** In-browser preview of AnalyticsWorkbench on /blocks with zero network requests. */
 export function AnalyticsWorkbenchPreview() {
   return (
-    <AnalyticsWorkbench
-      title="Executive workbench preview"
-      panels={WORKBENCH_PREVIEW_PANELS}
-      regions={PREVIEW_REGIONS}
-      initialFocusedPanelId="regions"
-      query={workbenchPreviewQuery}
-    />
+    <WorkbenchCrimeTracker>
+      <AnalyticsWorkbench
+        title="Executive workbench preview"
+        panels={WORKBENCH_PREVIEW_PANELS}
+        regions={PREVIEW_REGIONS}
+        initialFocusedPanelId="regions"
+        query={workbenchPreviewQuery}
+      />
+    </WorkbenchCrimeTracker>
   );
 }

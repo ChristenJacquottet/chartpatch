@@ -702,7 +702,7 @@ declare function suggestCharts(
 
 Precedence: explicit application mapping, validated metadata, explicit user selection, then conservative heuristics. Column names alone are weak evidence. An upstream chart-type hint (for example a Spotter answer's `visualization.chart_type`) is a tie-breaking signal that the explanation must cite; it never overrides the rules above.
 
-Run a small set of design lints on every suggestion and every externally supplied spec, inspired by Draco's visualization rules, implemented as plain TypeScript checks with stable codes. Examples: donut with more than eight slices, a non-zero bar baseline, a stacked percentage, more than 12 series, a line over unordered categories, a dual-unit mapping. A lint failure produces a warning or `requiresConfirmation`, not an exception, unless §8 already makes it invalid.
+Run a small set of design lints on every suggestion and every externally supplied spec, inspired by Draco's visualization rules, implemented as plain TypeScript checks with stable codes. Examples: donut with more than seven positive slices, a non-zero bar baseline, a stacked percentage, more than 12 series, a line over unordered categories, a dual-unit mapping. A lint failure produces a warning or `requiresConfirmation`, not an exception, unless §8 already makes it invalid.
 
 Callers may request `preferredType: "auto"`, which is equivalent to omitting it. A model can therefore leave the chart type open (as CompassQL wildcards do) and let `suggestCharts` choose with reasons.
 

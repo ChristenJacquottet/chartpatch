@@ -36,7 +36,7 @@ export function Setup() {
           Your rows stay home.
         </h2>
         <div className={s.steps}>
-          <InstallTabs item="bar-basic" title="Copy a block into your app" />
+          <InstallTabs item="bar-basic" surface="home-setup" title="Copy a block into your app" />
           <Window
             title="app/api/chat/route.ts"
             copy={{ text: TOOL, label: "Copy code" }}
@@ -52,7 +52,11 @@ export function Setup() {
               <code>{TOOL}</code>
             </CodeBlock>
           </Window>
-          <Terminal command={urlInstallCommand("bar-basic")} output={printed} />
+          <Terminal
+            command={urlInstallCommand("bar-basic")}
+            output={printed}
+            trackInstallCopy={{ item: "bar-basic", surface: "home-terminal" }}
+          />
         </div>
       </div>
     </section>

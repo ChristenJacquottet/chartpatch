@@ -1,6 +1,7 @@
 import { GeistMono } from "geist/font/mono";
 import type { Metadata } from "next";
 import "./globals.css";
+import { AnalyticsTracker } from "@/components/analytics-tracker";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { SITE_DESCRIPTION } from "@/lib/site";
 import { siteUrl } from "@/lib/site-url";
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <SiteHeader />
         <div id="main">{children}</div>
         <SiteFooter />
+        <AnalyticsTracker />
       </body>
     </html>
   );

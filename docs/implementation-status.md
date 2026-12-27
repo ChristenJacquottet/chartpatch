@@ -4,6 +4,16 @@ Update this file at the end of every phase or meaningful slice (SPEC.md §24). R
 
 _Last updated: 2026-12-27_
 
+## Duration formatting in core — 2026-12-27
+
+Duration fields now display elapsed seconds as days, hours, minutes and seconds. Exact labels
+preserve decimal digits. Compact axis ticks use one unit.
+
+- `pnpm --filter @chartpatch/core test` passed 158 tests. `pnpm lint`, `pnpm typecheck`,
+  `pnpm test`, `pnpm build`, `pnpm registry:build`, `pnpm registry:validate` and `pnpm release:check` passed.
+- `pnpm test:e2e` passed all 136 Chromium tests on the final run. The AI SDK starter theme test
+  timed out on an earlier run and on the unchanged base (`3417986`).
+
 ## Launch videos with Patch's voice, lip-sync, effects, and music — 2026-12-27
 
 Branch `ChristenJacquottet/gtm-opus-patch-videos`. The four launch videos and their players on the blog now have sound:
@@ -641,6 +651,10 @@ All gates below ran on the commit that carries the `0.1.0-preview.1` versions. T
 | A16 Responsive | **Pass** | No horizontal overflow at 375/768/1440 on the main pages and the chat; 375 px tick-clipping checks. CI-verified in [41881108842](https://github.com/ChristenJacquottet/chartpatch/actions/runs/41881108842) (Phase 2) and [41884050407](https://github.com/ChristenJacquottet/chartpatch/actions/runs/41884050407) (Phase 3) (`e2e`, `visual`) |
 | A17 Secret isolation | **Pass** | `pnpm check:secrets` on the production client bundle and public files; browser guard on `@chartpatch/thoughtspot/server` |
 | A18 Repeatable release | **Pass (local RC)** | Packages, registry, and docs built from `0828a17` at `0.1.0-preview.1`; a clean rebuild reproduces every tarball and registry hash (`pnpm release:manifest`). The packages are on npm since 2026-12-24 and a deployed install passed on 2026-12-25; the `v0.1.0-preview.1` tag waits for the owner |
+
+## Donut slice readability (#8) — 2026-12-27
+
+Eight positive slices now trigger `lint/donut-many-slices` and a suggestion to use bars. Zero values stay out of the count. Nine positive slices still fail validation. Local core tests cover both numbers and decimal strings. The MCP suggestion test verifies that the warning code and advice reach the caller. `just check` passed locally.
 
 ## Chart and table keyboard help (#4) — 2026-12-27
 

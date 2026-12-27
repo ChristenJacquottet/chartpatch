@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { TrackedDownloadLink, TrackedVideoPlayer } from "@/components/blog-video-controls";
 import { Badge } from "@/components/ui/badge";
 import type { BlogVideo } from "@/lib/blog-videos";
 import { cn } from "@/lib/utils";
@@ -17,39 +17,6 @@ function VideoMetaBadges({ video }: { video: BlogVideo }) {
       <Badge variant="outline">{video.resolution}</Badge>
       <Badge variant="outline">{video.duration}</Badge>
     </div>
-  );
-}
-
-function VideoPlayer({ video }: { video: BlogVideo }) {
-  return (
-    <video
-      controls
-      playsInline
-      preload="metadata"
-      poster={video.poster}
-      aria-label={`${video.title} (${video.channel}, ${video.resolution}, ${video.duration})`}
-      className="block h-full w-full object-contain"
-    >
-      <source src={video.src} type="video/mp4" />
-      <track kind="captions" src={video.captions} srcLang="en" label="English" />
-    </video>
-  );
-}
-
-function DownloadLink({ video, className }: { video: BlogVideo; className?: string }) {
-  return (
-    <a
-      href={video.src}
-      download={video.downloadFilename}
-      aria-label={`Download MP4: ${video.title} (${video.fileSize})`}
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-2 rounded-md bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-        className,
-      )}
-    >
-      <Download className="size-4 shrink-0" aria-hidden="true" />
-      <span>Download MP4</span>
-    </a>
   );
 }
 
@@ -74,7 +41,7 @@ function HeroVideoCard({ video }: { video: BlogVideo }) {
 
       <div className="bg-slab p-2 sm:p-3">
         <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-slab">
-          <VideoPlayer video={video} />
+          <TrackedVideoPlayer video={video} />
         </div>
       </div>
 
@@ -82,7 +49,7 @@ function HeroVideoCard({ video }: { video: BlogVideo }) {
         <p className="max-w-2xl text-pretty text-sm leading-relaxed text-muted-foreground">
           {video.description}
         </p>
-        <DownloadLink video={video} className="w-full sm:w-auto" />
+        <TrackedDownloadLink video={video} className="w-full sm:w-auto" />
       </div>
     </article>
   );
@@ -112,13 +79,13 @@ function SocialVideoCard({ video }: { video: BlogVideo }) {
         {isVertical ? (
           <div className="mx-auto w-full max-w-[260px] rounded-[1.75rem] border-4 border-slab bg-slab p-1.5 shadow-md dark:border-border">
             <div className="relative aspect-[9/16] w-full overflow-hidden rounded-[1.2rem] bg-slab">
-              <VideoPlayer video={video} />
+              <TrackedVideoPlayer video={video} />
             </div>
           </div>
         ) : (
           <div className="mx-auto w-full max-w-[340px] overflow-hidden rounded-2xl border-2 border-slab bg-slab p-1 shadow-md dark:border-border">
             <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-slab">
-              <VideoPlayer video={video} />
+              <TrackedVideoPlayer video={video} />
             </div>
           </div>
         )}
@@ -130,7 +97,7 @@ function SocialVideoCard({ video }: { video: BlogVideo }) {
         </p>
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <span className="font-mono text-xs text-muted-foreground">MP4 · {video.fileSize}</span>
-          <DownloadLink video={video} />
+          <TrackedDownloadLink video={video} />
         </div>
       </div>
     </article>

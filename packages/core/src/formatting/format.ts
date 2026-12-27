@@ -1,4 +1,5 @@
 import type { Field, Scalar } from "../schemas/dataset.js";
+import { isDecimalString } from "../validate/values.js";
 
 export interface FormatOptions {
   /** Explicit BCP 47 locale. The demo default is en-US; never inferred from data. */
@@ -39,6 +40,64 @@ function decimals(value: number | string): number {
   return dot === -1 ? 0 : s.length - dot - 1;
 }
 
+const DURATION_UNITS = [
+  [86400, "d"],
+  [3600, "h"],
+  [60, "m"],
+] as const;
+
+function compactDuration(seconds: number, locale: string): string {
+  const [scale, unit] = DURATION_UNITS.find(([size]) => Math.abs(seconds) >= size) ?? [1, "s"];
+  const value = seconds / scale;
+  const magnitude = Math.abs(value);
+  if ((magnitude > 0 && magnitude < 0.0001) || magnitude >= 1e6) {
+    const scientific = numberFormat(locale, {
+      notation: "scientific",
+      maximumSignificantDigits: 2,
+    });
+    return scientific.format(value) + unit;
+  }
+  const digits = magnitude < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 1 };
+  return numberFormat(locale, digits).format(value) + unit;
+}
+
+function exactDuration(value: number | string, locale: string): string {
+  // Expand scientific notation for numbers, but never round decimal strings through Number.
+  const decimal =
+    typeof value === "number"
+      ? numberFormat(DEFAULT_LOCALE, { useGrouping: false, maximumSignificantDigits: 21 }).format(
+          value,
+        )
+      : value;
+  if (!isDecimalString(decimal)) return decimal;
+  const [whole = "0", fraction] = decimal.replace(/^-/, "").split(".");
+  let seconds = BigInt(whole);
+  const parts: string[] = [];
+  function component(amount: bigint): string {
+    return numberFormat(locale, {
+      useGrouping: false,
+      minimumIntegerDigits: parts.length ? 2 : 1,
+    }).format(amount);
+  }
+  for (const [size, unit] of DURATION_UNITS) {
+    const count = seconds / BigInt(size);
+    if (count > 0n) parts.push(component(count) + unit);
+    seconds %= BigInt(size);
+  }
+  if (seconds > 0n || fraction || parts.length === 0) {
+    let tail = component(seconds);
+    if (fraction) {
+      const digits = numberFormat(locale, { useGrouping: false });
+      const separator = digits.formatToParts(1.1).find((part) => part.type === "decimal")?.value;
+      const localized = fraction.replace(/\d/g, (digit) => digits.format(Number(digit)));
+      tail = `${tail}${separator ?? "."}${localized}`;
+    }
+    parts.push(`${tail}s`);
+  }
+  const sign = decimal.startsWith("-") && /[1-9]/.test(decimal) ? "-" : "";
+  return sign + parts.join(" ");
+}
+
 /** Exact numeric formatting: never drops digits the value has (SPEC.md §7.1). */
 export function formatNumberValue(
   field: Field,
@@ -51,6 +110,7 @@ export function formatNumberValue(
   const input = value as unknown as number;
   if (options.compact) {
     const n = typeof value === "number" ? value : Number(value);
+    if (field.unit === "duration") return compactDuration(n, locale);
     if (field.unit === "currency" && field.currency) {
       return numberFormat(locale, {
         style: "currency",
@@ -70,6 +130,8 @@ export function formatNumberValue(
     return numberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(n);
   }
   switch (field.unit) {
+    case "duration":
+      return exactDuration(value, locale);
     case "currency": {
       if (!field.currency) break;
       return numberFormat(locale, {

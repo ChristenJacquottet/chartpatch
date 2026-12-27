@@ -6,11 +6,12 @@ import { usePathname } from "next/navigation";
 import * as React from "react";
 import { BrandIcon, Wordmark } from "@/components/brand/art";
 import { LogoFace } from "@/components/brand/logo-face";
+import { GitHubLink } from "@/components/github-link";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { GITHUB } from "@/lib/logos";
-import { currentDestination, DESTINATIONS, GITHUB_URL } from "@/lib/site";
+import { currentDestination, DESTINATIONS } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 const item =
@@ -125,9 +126,9 @@ export function SiteNav() {
           size="icon"
           className="hover:bg-on-ground/10 hover:text-on-ground dark:hover:bg-on-ground/10"
         >
-          <a href={GITHUB_URL} aria-label="Chartpatch on GitHub">
+          <GitHubLink location="header" aria-label="Chartpatch on GitHub">
             <Logo art={GITHUB} className="size-5" />
-          </a>
+          </GitHubLink>
         </Button>
         <ThemeToggle />
         <Button

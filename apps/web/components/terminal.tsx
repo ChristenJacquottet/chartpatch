@@ -1,5 +1,6 @@
 import type * as React from "react";
 import { CodeBlock } from "@/components/code-block";
+import type { InstallCopyTrack } from "@/components/copy-button";
 import { Window } from "@/components/window";
 import { cn } from "@/lib/utils";
 
@@ -8,15 +9,21 @@ export function Terminal({
   command,
   output,
   className,
+  trackInstallCopy,
 }: {
   command: string;
   output: string;
   className?: string;
+  trackInstallCopy?: InstallCopyTrack;
 }) {
   return (
     <Window
       title="Terminal"
-      copy={{ text: command, label: "Copy command" }}
+      copy={{
+        text: command,
+        label: "Copy command",
+        ...(trackInstallCopy ? { trackInstallCopy } : {}),
+      }}
       className={cn("dark", className)}
       style={{ "--card": "#0d0820", "--border": "#ffffff24" } as React.CSSProperties}
     >

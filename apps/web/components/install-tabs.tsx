@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { CodeBlock } from "@/components/code-block";
-import { CopyButton } from "@/components/copy-button";
+import { CopyButton, type InstallCopyTrack } from "@/components/copy-button";
 import { Window } from "@/components/window";
 import {
   installCommand,
@@ -27,10 +27,13 @@ type Method = (typeof METHODS)[number]["id"];
  */
 export function InstallTabs({
   item,
+  surface = "install-tabs",
   title,
   className,
 }: {
   item: string;
+  /** Where this install widget is rendered (used for cookieless copy counts). */
+  surface?: string;
   /** A heading inside the window, where the page around it has none. */
   title?: string;
   className?: string;
@@ -39,6 +42,7 @@ export function InstallTabs({
   const [runner, setRunner] = React.useState<Runner>("npx");
   const id = React.useId();
   const tabs = React.useRef<(HTMLButtonElement | null)[]>([]);
+  const trackInstallCopy: InstallCopyTrack = { item, surface };
 
   function onKeyDown(event: React.KeyboardEvent, index: number) {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -55,6 +59,7 @@ export function InstallTabs({
       copy={{
         text: method === "url" ? urlInstallCommand(item, runner) : installCommand(item, runner),
         label: "Copy command",
+        trackInstallCopy,
       }}
       className={className}
       data-install={item}
@@ -106,7 +111,12 @@ export function InstallTabs({
           hidden={method !== "url"}
           className="flex min-w-0 flex-col gap-2"
         >
-          <Command text={urlInstallCommand(item, runner)} prompt copy="Copy install command" />
+          <Command
+            text={urlInstallCommand(item, runner)}
+            prompt
+            copy="Copy install command"
+            trackInstallCopy={trackInstallCopy}
+          />
           <p className="text-xs text-muted-foreground">
             One command in any shadcn/ui project. Nothing to add to <code>components.json</code>.
           </p>
@@ -124,7 +134,12 @@ export function InstallTabs({
           </p>
           <Command text={namespaceSnippet()} copy="Copy registry entry" />
           <p className="text-xs text-muted-foreground">2. Then install any item by name:</p>
-          <Command text={installCommand(item, runner)} prompt copy="Copy install command" />
+          <Command
+            text={installCommand(item, runner)}
+            prompt
+            copy="Copy install command"
+            trackInstallCopy={trackInstallCopy}
+          />
         </div>
       </div>
     </Window>
@@ -132,7 +147,17 @@ export function InstallTabs({
 }
 
 /** One line to copy. `prompt` marks a shell command; `copy` names its button. */
-function Command({ text, copy, prompt }: { text: string; copy: string; prompt?: boolean }) {
+function Command({
+  text,
+  copy,
+  prompt,
+  trackInstallCopy,
+}: {
+  text: string;
+  copy: string;
+  prompt?: boolean;
+  trackInstallCopy?: InstallCopyTrack;
+}) {
   return (
     <div className="flex min-w-0 items-start gap-1 rounded-md border bg-muted py-1 pr-1 pl-3">
       {prompt ? (
@@ -143,7 +168,12 @@ function Command({ text, copy, prompt }: { text: string; copy: string; prompt?: 
       <CodeBlock className="min-w-0 flex-1 overflow-x-auto py-1.5 text-sm">
         <code>{text}</code>
       </CodeBlock>
-      <CopyButton text={text} label={copy} compact />
+      <CopyButton
+        text={text}
+        label={copy}
+        compact
+        {...(trackInstallCopy ? { trackInstallCopy } : {})}
+      />
     </div>
   );
 }

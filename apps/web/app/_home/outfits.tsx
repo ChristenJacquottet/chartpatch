@@ -73,7 +73,12 @@ export function Outfits() {
                 <div className={s.tag}>
                   <Link href={`/charts/${block}`}>{title}</Link>
                   <span>{fits ? null : `Doesn’t come in ${look}`}</span>
-                  <CopyButton text={urlInstallCommand(block)} label={`Copy ${block}`} compact />
+                  <CopyButton
+                    text={urlInstallCommand(block)}
+                    label={`Copy ${block}`}
+                    compact
+                    trackInstallCopy={{ item: block, surface: "home-outfits" }}
+                  />
                 </div>
               </li>
             );

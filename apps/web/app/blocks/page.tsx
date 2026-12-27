@@ -134,7 +134,7 @@ export default function BlocksPage() {
             </div>
             <div className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">Install {block.item}</h3>
-              <InstallTabs item={block.item} />
+              <InstallTabs item={block.item} surface="blocks" />
             </div>
             {block.example ? (
               <p className="text-sm">

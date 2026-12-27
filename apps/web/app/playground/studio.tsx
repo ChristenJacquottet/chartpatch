@@ -1094,7 +1094,11 @@ function StudioWorkspace({
         <section className="flex min-w-0 flex-col gap-2" aria-label="Install CLI">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-medium">Install CLI</h2>
-            <CopyButton text={cliCommand} label="Copy shadcn add CLI" />
+            <CopyButton
+              text={cliCommand}
+              label="Copy shadcn add CLI"
+              trackInstallCopy={{ item: block, surface: "studio" }}
+            />
           </div>
           <CodeBlock
             className="overflow-x-auto rounded-md border bg-muted p-3 text-xs"

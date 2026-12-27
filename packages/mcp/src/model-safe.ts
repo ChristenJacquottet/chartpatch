@@ -12,6 +12,7 @@ import {
   type ChartSuggestion,
   errorShape,
   type Issue,
+  LINT_CODES,
   validateChart,
 } from "@chartpatch/core";
 import type {
@@ -155,6 +156,7 @@ const FIXED_ISSUE_MESSAGES: Readonly<Record<string, string>> = {
     "This dataset includes a step-role field; specify roleField to separate totals from deltas.",
   "waterfall-unmarked-total":
     "A category row looks like a total; provide roleField to separate totals from deltas.",
+  "scatter-same-axes": "A scatter plot requires two distinct measures for x and y.",
   "heatmap-same-axes": "A heatmap requires two distinct dimensions for x and y.",
   "heatmap-too-many-cells": "Too many cells for a heatmap; aggregate or filter upstream.",
   "data-scope-change":
@@ -208,6 +210,7 @@ const FIXED_ISSUE_MESSAGES: Readonly<Record<string, string>> = {
   "lint/dual-unit":
     "Measures use different units on one axis; consider separate charts or a dual-axis combo.",
   "lint/many-series": "Many series may be hard to distinguish; consider fewer series.",
+  [LINT_CODES.donutManySlices]: "More than seven slices are hard to compare. Consider a bar chart.",
   "lint/partial-data": "This result is partial or sampled; the chart does not show every row.",
   "lint/unknown-completeness": "The source did not confirm that this result is complete.",
   "lint/sampled-data": "This result is sampled; the chart does not show every row.",
