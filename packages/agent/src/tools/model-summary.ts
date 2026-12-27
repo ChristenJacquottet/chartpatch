@@ -123,6 +123,7 @@ export const MODEL_SAFE_ISSUE_CODES: ReadonlySet<string> = new Set([
   "waterfall-total-mismatch",
   "waterfall-role-required",
   "waterfall-unmarked-total",
+  "scatter-same-axes",
   "heatmap-same-axes",
   "heatmap-too-many-cells",
   "result-too-large",
@@ -745,6 +746,10 @@ const ISSUE_ALLOWLIST: Readonly<Record<string, { pattern: RegExp; fallback: stri
       /^A row in "[^\s"]+" looks like an opening, subtotal, or total step\. Provide `roleField` to separate totals from deltas so they are never double-counted\.$/,
     fallback:
       "A row looks like an opening, subtotal, or total step; provide `roleField` to separate totals from deltas.",
+  },
+  "scatter-same-axes": {
+    pattern: /^A scatter plot requires two distinct measures for x and y\.$/,
+    fallback: "A scatter plot requires two distinct measures for x and y.",
   },
   "heatmap-same-axes": {
     pattern: /^A heatmap requires two distinct dimensions for x and y\.$/,

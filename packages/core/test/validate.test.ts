@@ -188,6 +188,48 @@ describe("validateChart", () => {
     if (!r.ok) expect(r.issues[0]?.message).toContain("default, gradient");
   });
 
+  it("rejects a scatter plot with the same measure on both axes", () => {
+    const measure = (id: string): Field => ({
+      id,
+      label: id,
+      type: "number",
+      role: "measure",
+      nullable: false,
+    });
+    const d = dataset({
+      fields: [measure("spend"), measure("orders")],
+      rows: [
+        { spend: 10, orders: 2 },
+        { spend: 30, orders: 5 },
+      ],
+    });
+    const scatter = (x: string, y: string) =>
+      validateChart(d, {
+        schemaVersion: "1",
+        id: "s",
+        datasetId: "ds",
+        title: "Spend and orders",
+        type: "scatter",
+        x,
+        y,
+      });
+
+    const same = scatter("spend", "spend");
+    expect(same.ok).toBe(false);
+    if (!same.ok) {
+      expect(same.issues).toHaveLength(1);
+      expect(same.issues[0]).toMatchObject({
+        code: "scatter-same-axes",
+        message: "A scatter plot requires two distinct measures for x and y.",
+        path: ["y"],
+        fieldId: "spend",
+      });
+    }
+    expect(scatter("spend", "orders").ok).toBe(true);
+    // An unknown field keeps its own issue.
+    expect(codes(scatter("missing", "spend"))).not.toContain("scatter-same-axes");
+  });
+
   it("does not turn numeric dimension ids into measures", () => {
     const fields: Field[] = [
       { id: "zip", label: "Postal code", type: "number", role: "dimension", nullable: false },

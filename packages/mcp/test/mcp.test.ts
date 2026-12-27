@@ -2283,6 +2283,19 @@ describe("Planted-canary strict model-safe output boundary", () => {
       },
       { code: "DATA_WARNING", message: "Data warning." },
     ]);
+    expect(
+      toModelSafeIssues(
+        [{ code: "scatter-same-axes", message: "private-east", fieldId: "region" }],
+        "error",
+        declaredFields,
+      ),
+    ).toEqual([
+      {
+        code: "scatter-same-axes",
+        message: "A scatter plot requires two distinct measures for x and y.",
+        fieldId: "region",
+      },
+    ]);
     const safeErr = toModelSafeError(
       {
         code: "CHART_INVALID",

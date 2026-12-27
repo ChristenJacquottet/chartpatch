@@ -359,6 +359,26 @@ describe("summarizeChartToolResult", () => {
     assertZeroCanaries(invalidDonutSummary);
     expect(invalidDonutSummary.error?.issues?.[0]?.code).toBe("donut-not-additive");
 
+    // A scatter plot with one measure on both axes keeps its code and message.
+    const sameAxesScatter = buildChartToolResult(canaryDataset, {
+      resultId: "e1-scatter",
+      spec: {
+        schemaVersion: "1",
+        id: "s1",
+        datasetId: "canary-ds",
+        title: "CANARY_SPEC_TITLE_908",
+        type: "scatter",
+        x: "revenue",
+        y: "revenue",
+      },
+    });
+    const sameAxesSummary = summarizeChartToolResult(sameAxesScatter);
+    assertZeroCanaries(sameAxesSummary);
+    expect(sameAxesSummary.error?.issues?.[0]).toMatchObject({
+      code: "scatter-same-axes",
+      message: "A scatter plot requires two distinct measures for x and y.",
+    });
+
     // Invalid presentation.series entry must not leak key via path.
     const invalidSeriesSpec = buildChartToolResult(canaryDataset, {
       resultId: "e2",
