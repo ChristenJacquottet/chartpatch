@@ -34,8 +34,9 @@ test("starter renders a repaired AnswerCard, restores history and falls back to 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-test("starter passes axe in light and dark themes", async ({ page }) => {
-  for (const theme of ["light", "dark"]) {
+// Each theme needs a fresh thread so the starter still offers its first prompt.
+for (const theme of ["light", "dark"] as const) {
+  test(`starter passes axe in the ${theme} theme`, async ({ page }) => {
     await page.goto(`/examples/ai-sdk-starter?theme=${theme}`);
     await page.getByRole("button", { name: "Try a donut of averages" }).click();
     await expect(page.locator(".recharts-bar-rectangle")).toHaveCount(3);
@@ -45,5 +46,5 @@ test("starter passes axe in light and dark themes", async ({ page }) => {
       results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`),
       `/examples/ai-sdk-starter ${theme}`,
     ).toEqual([]);
-  }
-});
+  });
+}
