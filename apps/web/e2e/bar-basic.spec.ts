@@ -8,11 +8,20 @@ test.describe("bar-basic", () => {
     await expect(page.locator("iframe")).toHaveCount(0);
     await expect(page.getByText("Sample data")).toBeVisible();
     await page.getByRole("button", { name: "Show table" }).click();
+    await expect(page.getByRole("table")).toHaveAccessibleName("Revenue by region data");
     await expect(page.locator("table tbody tr")).toHaveText([
       "East$125,000",
       "West$98,000",
       "Central$112,000",
     ]);
+  });
+
+  test("the partial row count is visible and part of the table caption", async ({ page }) => {
+    await page.goto("/preview/bar-basic?state=partial");
+    await page.getByRole("button", { name: "Show table" }).click();
+    const table = page.getByRole("table");
+    await expect(table).toHaveAccessibleName("Revenue by region data. Partial: 3 of 12 rows");
+    await expect(page.getByText("Partial: 3 of 12 rows", { exact: true })).toBeVisible();
   });
 
   test("chart and table switch is keyboard operable (A15)", async ({ page }) => {

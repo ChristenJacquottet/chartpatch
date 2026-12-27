@@ -210,6 +210,7 @@ export function ChartCard({
           <ChartSource
             source={dataset.source}
             completeness={dataset.completeness}
+            partialSummary={model.table.partialSummary}
             locale={locale}
           />
         </CardFooter>

@@ -2,6 +2,7 @@ import {
   type ChartDataset,
   type ChartSpec,
   createFieldFormatter,
+  DEFAULT_LOCALE,
   type Field,
   type FormatOptions,
   formatValue,
@@ -45,6 +46,8 @@ export interface TableColumn {
   align: "left" | "right";
 }
 export interface TableModel {
+  /** Query scope for partial results, independent of client-side pagination. */
+  partialSummary?: string;
   columns: TableColumn[];
   /** Exact formatted text per cell; values are never rounded for display. */
   rows: { key: string; cells: { text: string; raw: Scalar }[] }[];
@@ -395,6 +398,7 @@ export function buildChartModel(
     case "table": {
       const visible = new Set(spec.columns);
       const t: TableModel = {
+        ...table,
         columns: table.columns.filter((c) => visible.has(c.id)),
         rows: table.rows.map((r) => ({
           key: r.key,
@@ -837,6 +841,16 @@ function baseModel(table: TableModel, title: string): ChartModel {
   };
 }
 
+function partialSummary(
+  { returnedRows, totalRows }: ChartDataset["completeness"],
+  locale = DEFAULT_LOCALE,
+): string {
+  const count = new Intl.NumberFormat(locale);
+  const total = totalRows === undefined ? "" : ` of ${count.format(totalRows)}`;
+  const unit = (totalRows ?? returnedRows) === 1 ? "row" : "rows";
+  return `Partial: ${count.format(returnedRows)}${total} ${unit}`;
+}
+
 function buildTable(dataset: ChartDataset, options: FormatOptions): TableModel {
   const columns: TableColumn[] = dataset.fields.map((f) => ({
     id: f.id,
@@ -845,6 +859,9 @@ function buildTable(dataset: ChartDataset, options: FormatOptions): TableModel {
   }));
   const fmts = dataset.fields.map((f) => createFieldFormatter(f, options));
   return {
+    ...(dataset.completeness.status === "partial"
+      ? { partialSummary: partialSummary(dataset.completeness, options.locale) }
+      : {}),
     columns,
     rows: dataset.rows.map((r, i) => ({
       key: String(i),
