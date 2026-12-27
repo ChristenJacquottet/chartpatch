@@ -1,24 +1,40 @@
 /**
- * Render the four launch videos starring Patch, frame by frame.
+ * Render the four launch videos starring Patch, frame by frame, with sound.
  *
  * Every frame is a pure function of time: no browser clock, no screen recording, no randomness.
  * Node writes the markup for a frame, headless Chromium photographs it as a PNG, and FFmpeg gets
  * the PNGs in order at exactly 30 fps. Two runs give the same pictures.
+ *
+ * Patch talks. Its lines, effects, and music come from ElevenLabs once and are then kept on disk
+ * (patch-sound.ts), its mouth follows the recording (patch-mouth.ts), and the mix is made here too
+ * (patch-mix.ts). What is heard is described in patch-cast.ts; when, next to each film's scenes.
  *
  * Patch is the site's own rig (apps/web/lib/brand), the errors are what `validateChart` returns, and
  * the callouts are what `summarizeInsights` returns. All data is synthetic: the datasets in fixtures/,
  * plus a few small ones written below. The charts are redrawn for video from that data; they are
  * illustrations, not recordings of the blocks.
  *
- * Usage: pnpm exec tsx scripts/render-patch-videos.ts [all|1|2|3|4] [--stills 0.5,2,7.1]
+ * Usage: pnpm exec tsx scripts/render-patch-videos.ts [all|1|2|3|4] [option]
  *   Videos, contact sheets, and keyframes go to .release/gtm-pack/videos/ (ignored by git).
- *   With --stills, only those moments are written, to .release/gtm-pack/stills/.
+ *   --stills 0.5,2,7.1  writes only those moments, to .release/gtm-pack/stills/
+ *   --cues              prints what is said and when, and renders nothing
+ *   --remix             keeps the pictures of the last render and mixes the sound again
+ *   --publish           also copies the videos, posters, and captions to apps/web/public/videos/
  *
  * Needs ffmpeg and ffprobe on PATH, and Playwright's Chromium.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { type Browser, chromium, type Page } from "@playwright/test";
@@ -38,6 +54,19 @@ import {
   validateChart,
   validateDataset,
 } from "../packages/core/src/index.ts";
+import { EFFECTS, type EffectName, MUSIC, VOICE } from "./patch-cast.ts";
+import { type Mix, mix as mixSound, pulse, repeatBar } from "./patch-mix.ts";
+import { lipSync, type Mouth, SILENT } from "./patch-mouth.ts";
+import {
+  music as compose,
+  type Effect,
+  effect,
+  type Line,
+  levels,
+  type Music,
+  type Phrase,
+  speak,
+} from "./patch-sound.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 const FPS = 30;
@@ -607,6 +636,8 @@ interface Role {
   acts?: readonly (readonly [at: number, act: Act])[];
   /** Where it looks from a moment on, or `null` for wherever its mood looks. */
   looks?: readonly (readonly [at: number, to: readonly [number, number] | null])[];
+  /** Its mouth, when it has something to say. */
+  mouth?: (t: number) => Mouth;
 }
 
 /** Lands a little past the goal and comes back, as on the site (lib/brand/performer.ts). */
@@ -638,20 +669,83 @@ function poseAt(t: number, role: Role): Pose {
   const busy = played.some(([from, to]) => beat < to + 0.1 && beat + 0.3 > from);
   if (t >= 1.3 && !busy && now.lid! < 0.1)
     layers.push(acts.sample(acts.ACTS.blink, (t - beat) * 1000));
+  if (role.mouth) layers.push(speaking(t, role.mouth));
   return acts.pose({ ...now, lookX: eye.x, lookY: eye.y }, ...layers);
+}
+
+/** Talking moves the whole head: it is a bar chart, so its bars follow the voice like a meter. */
+function speaking(t: number, mouth: (t: number) => Mouth): Pose {
+  const { energy, talking } = mouth(t);
+  return {
+    stretch: 0.02 * energy,
+    hop: -5 * energy,
+    lean: 1.1 * talking * Math.sin(t * 2.3),
+    bar1: -11 * energy,
+    bar2: -17 * mouth(t - 0.05).energy,
+    bar3: -24 * mouth(t - 0.1).energy,
+  };
+}
+
+/**
+ * The mouth. At rest it is the mood's own line; talking, the line parts into two lips with a tongue
+ * behind them. Surprise (the rig's `gape`) opens the same mouth.
+ */
+function lips(pose: Pose, said: Mouth, look: Look) {
+  const gape = clamp(pose.gape!);
+  const open = Math.max(said.open, gape);
+  const loose = Math.max(said.talking, clamp(gape * 5));
+  const wide = lerp(said.wide, -0.7, gape);
+  // The mood's line, as the ends and the two handles of a curve.
+  const [x, y, end] = [pose.mouthX!, pose.mouthY!, pose.endX!];
+  const bend = pose.bendY! - pose.endY! / 2;
+  const rest = {
+    left: [x, y],
+    right: [x + end, y + pose.endY!],
+    in: [x + (pose.bendX! * 2) / 3, y + (pose.bendY! * 2) / 3],
+    out: [
+      x + end + ((pose.bendX! - end) * 2) / 3,
+      y + pose.endY! + ((pose.bendY! - pose.endY!) * 2) / 3,
+    ],
+  } as const;
+  const [cx, cy] = [x + end / 2, y + pose.endY! / 2 + bend * 0.3 - open * 18];
+  const half = 60 + wide * (wide > 0 ? 18 : 26);
+  // A smile stays a smile and a scowl a scowl while it talks.
+  const mood = bend * 0.42;
+  const part = (from: number, to: number) => n(lerp(from, to, loose));
+  const [lx, ly] = [part(rest.left[0], cx - half), part(rest.left[1], cy - mood * 0.4)];
+  const [rx, ry] = [part(rest.right[0], cx + half), part(rest.right[1], cy - mood * 0.4)];
+  // Round lips bow up as much as down; spread lips stay flat on top.
+  const up = mood - open * lerp(44, 14, (wide + 1) / 2);
+  const down = mood + open * lerp(132, 122, (wide + 1) / 2);
+  const tuck = lerp(0.02, 0.24, (wide + 1) / 2) * half;
+  const curve = (by: number) => ({
+    in: `${part(rest.in[0], cx - half + tuck)} ${part(rest.in[1], cy + by)}`,
+    out: `${part(rest.out[0], cx + half - tuck)} ${part(rest.out[1], cy + by)}`,
+  });
+  const [above, below] = [curve(up), curve(down)];
+  const d = `M${lx} ${ly}C${above.in} ${above.out} ${rx} ${ry}C${below.out} ${below.in} ${lx} ${ly}Z`;
+  const line = `stroke="${look.mouth}" stroke-width="${n(lerp(16, 13, loose))}" stroke-linecap="round" stroke-linejoin="round"`;
+  if (open < 0.04) return `<path d="${d}" fill="${look.mouth}" ${line}/>`;
+  // Named after its own outline, so two drawings of one frame never share the wrong clip.
+  const id = `m${d.replaceAll(/[^0-9]/g, "")}`;
+  const tongue = cy + down * 0.75 + 30 - open * 34;
+  return `<clipPath id="${id}"><path d="${d}"/></clipPath><path d="${d}" fill="${look.throat}"/><g clip-path="url(#${id})"><ellipse cx="${n(cx + 4)}" cy="${n(tongue)}" rx="${n(half * 0.72)}" ry="36" fill="${PINK}"/></g><path d="${d}" fill="none" ${line}/>`;
 }
 
 interface Look {
   body: string;
   line: string;
   mouth: string;
+  /** Behind the lips. */
+  throat: string;
 }
-const BY_DAY: Look = { body: INK, line: INK, mouth: PAPER };
-const BY_NIGHT: Look = { body: "#7d63f2", line: "#1a1238", mouth: "#1a1238" };
+const BY_DAY: Look = { body: INK, line: INK, mouth: PAPER, throat: STAMP };
+const BY_NIGHT: Look = { body: "#7d63f2", line: "#1a1238", mouth: "#1a1238", throat: "#1a1238" };
 const dusk = (k: number): Look => ({
   body: mix(BY_DAY.body, BY_NIGHT.body, k),
   line: mix(BY_DAY.line, BY_NIGHT.line, k),
   mouth: mix(BY_DAY.mouth, BY_NIGHT.mouth, k),
+  throat: mix(BY_DAY.throat, BY_NIGHT.throat, k),
 });
 
 /** Draws Patch as components/brand/live.tsx does: flat, with a strap that goes around. */
@@ -661,7 +755,8 @@ function patch(
   [x, y, size]: readonly [number, number, number],
   look: Look = BY_DAY,
 ) {
-  const d = rig.draw(FIGURE, poseAt(t, role));
+  const pose = poseAt(t, role);
+  const d = rig.draw(FIGURE, pose);
   const { eye, pupil, strapWidth } = FIGURE;
   const inside = mix(look.line, LIME, 0.62);
   const outlined = (width: number, fill: string) =>
@@ -681,7 +776,7 @@ ${p("spareBack", outlined(10, inside))}${p("strapBack", `${band} stroke="${insid
 ${p("body", `fill="${look.body}"`)}
 <circle cx="${eye.x}" cy="${eye.y}" r="${eye.r}" fill="#fff"/>
 <g transform="${d.pupil}"><circle r="${pupil.r}" fill="${INK}"/><circle r="${pupil.r * 0.62}" fill="none" stroke="${LIME}" stroke-width="${pupil.r * 0.42}" pathLength="1" stroke-dasharray="${d.donut}" transform="rotate(-90)"/><circle cx="16" cy="-18" r="14" fill="#fff"/></g>
-${p("lid", `fill="${look.body}"`)}${p("arc", drawn)}${p("mouth", drawn)}${p("gape", `fill="${look.mouth}"`)}
+${p("lid", `fill="${look.body}"`)}${p("arc", drawn)}${lips(pose, role.mouth?.(t) ?? SILENT, look)}
 ${p("spare", outlined(10, LIME))}${p("spareStitch", stitch)}${p("strap", `${band} stroke="${LIME}"`)}
 <g transform="translate(${ex} ${ey}) scale(.58) translate(${-ex} ${-ey})">${p("under", outlined(FIGURE.patchOutline, LIME))}${p("underStitch", stitch)}</g>
 <g transform="${d.flap}">${p("patch", outlined(FIGURE.patchOutline, LIME))}${p("stitch", stitch)}${p("lining", `fill="${inside}"`)}</g>
@@ -689,20 +784,28 @@ ${p("spare", outlined(10, LIME))}${p("spareStitch", stitch)}${p("strap", `${band
   );
 }
 
-/** What Patch says, over its first bar, with the tail toward its face. Never a cell value. */
+/**
+ * What Patch says, over its first bar, with the tail toward its face. Never a cell value. Each word
+ * appears as it is spoken, so the bubble never gives away the joke.
+ */
 function bubble(
   t: number,
-  at: number,
+  { words }: Pick<Phrase, "words">,
   until: number,
   [px, py, size]: readonly [number, number, number],
   width: number,
-  text: string,
   type_ = 36,
 ) {
+  const at = words[0]!.from - 0.14;
   if (t < at || t > until + 0.12) return "";
+  const text = words
+    .map(({ text: word, from }) =>
+      t >= from - 0.05 ? esc(word) : `<span style="visibility:hidden">${esc(word)}</span>`,
+    )
+    .join(" ");
   const s = spring(t, at, 3.1, 0.55) * (1 - during(t, until, 0.12));
   const [right, bottom] = [px + 0.3125 * size - 14, py + 0.42 * size - 40];
-  return `<div style="${css({ position: "absolute", left: `${n(right - width)}px`, bottom: `calc(100% - ${n(bottom)}px)`, width: `${width}px`, "box-sizing": "border-box", padding: "18px 24px 20px", background: PAPER, border: `5px solid ${INK}`, "border-radius": "28px", "transform-origin": "calc(100% - 30px) calc(100% + 28px)", transform: `scale(${n(s)})`, ...type(TEXT, type_, INK, { "white-space": "normal", "line-height": 1.18, "text-wrap": "balance" }) })}"><span data-words>${esc(text)}</span><svg viewBox="0 0 40 30" style="position:absolute;top:100%;right:26px;width:48px;height:36px;overflow:visible"><path d="M2 -2H26V6H2Z" fill="${PAPER}"/><path d="M2 2C5 14 18 26 38 28 28 21 25 11 26 2" fill="${PAPER}" stroke="${INK}" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
+  return `<div style="${css({ position: "absolute", left: `${n(right - width)}px`, bottom: `calc(100% - ${n(bottom)}px)`, width: `${width}px`, "box-sizing": "border-box", padding: "18px 24px 20px", background: PAPER, border: `5px solid ${INK}`, "border-radius": "28px", "transform-origin": "calc(100% - 30px) calc(100% + 28px)", transform: `scale(${n(s)})`, ...type(TEXT, type_, INK, { "white-space": "normal", "line-height": 1.18, "text-wrap": "balance" }) })}"><span data-words>${text}</span><svg viewBox="0 0 40 30" style="position:absolute;top:100%;right:26px;width:48px;height:36px;overflow:visible"><path d="M2 -2H26V6H2Z" fill="${PAPER}"/><path d="M2 2C5 14 18 26 38 28 28 21 25 11 26 2" fill="${PAPER}" stroke="${INK}" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
 }
 
 /* ---------- Charts, redrawn for video. `k` runs 0 to 1 while a chart draws itself. ---------- */
@@ -1145,10 +1248,52 @@ interface Video {
   seconds: number;
   /** Where words may be, as left, top, right, bottom. App buttons cover the rest. */
   safe: (y: number) => readonly [number, number, number, number];
-  /** Four moments worth checking by eye, in seconds. */
+  /** Four moments worth checking by eye, in seconds. The one in `poster` stands for the film. */
   keys: readonly [number, number, number, number];
+  poster: 0 | 1 | 2 | 3;
+  phrases: readonly Phrase[];
+  cues: readonly Cue[];
+  music: Music & { gain: number };
   draw: (t: number) => string;
 }
+/** An effect at a moment, in decibels louder or softer than usual, cut to `length` seconds. */
+type Cue = readonly [
+  at: number,
+  name: EffectName,
+  how?: { gain?: number; length?: number; pan?: number },
+];
+
+/** Has Patch say its lines, and finds them again by name. */
+async function perform(film: string, seconds: number, lines: readonly Line[]) {
+  const phrases: Phrase[] = [];
+  for (const line of lines)
+    phrases.push(...(await speak(VOICE, { ...line, id: `${film}-${line.id}` })));
+  const mouth = lipSync(
+    phrases.map((p) => ({ ...p, level: levels(p.audio) })),
+    seconds,
+  );
+  const said = (id: string, part = 0) => {
+    const found = phrases.filter((p) => p.line === `${film}-${id}`)[part];
+    if (!found) throw new Error(`Patch never says ${id} ${part}.`);
+    return found;
+  };
+  return { phrases, mouth, said };
+}
+const wordAt = ({ words }: Phrase, text: string) => {
+  const found = words.find((w) => w.text.toLowerCase().startsWith(text));
+  if (!found) throw new Error(`"${text}" is not in "${words.map((w) => w.text).join(" ")}".`);
+  return found.from;
+};
+/** Moments counted in beats of a film's music, so its cuts land on them. */
+const onBeat = <T extends readonly number[]>({ bpm }: Music, ...beats: T) =>
+  beats.map((b) => (b * 60) / bpm) as { [K in keyof T]: number };
+/** A stamp comes down: the thump and the paper land on the frame where it stops growing. */
+const slam = (hit: number): Cue[] => [
+  [hit + 0.06, "stamp"],
+  [hit + 0.06, "slap"],
+];
+/** The sound of a scene rising into place. */
+const wipe = (at: number, gain = 0): Cue => [at + 0.16, "whoosh", { gain }];
 
 /**
  * Upright video: TikTok, Reels, and Shorts put their own text over the bottom quarter and buttons
@@ -1158,10 +1303,42 @@ const upright: Video["safe"] = (y) => [56, 190, y > 860 ? 956 : 1024, 1490];
 
 /* ---------- 1. The donut of averages ---------- */
 
-function donutOfAverages(): Video {
-  const [ask, no, fix, end] = [2.6, 6.6, 10.6, 14.5];
-  const hit = no + 0.62;
+async function donutOfAverages(): Promise<Video> {
+  const [ask, no, hit, fix, end, last] = onBeat(MUSIC.donut, 5.5, 14, 15, 21, 30.5, 36);
+  const seconds = 20;
+  const { phrases, mouth, said } = await perform("1", seconds, [
+    {
+      id: "hook",
+      say: "[mischievously] Psst! Your AI just lied on your revenue chart.",
+      at: [0.18],
+    },
+    {
+      id: "ask",
+      say: "You ask for a donut. | [cheerfully] The model says, sure!",
+      at: [ask + 0.1, ask + 1.32],
+    },
+    { id: "slice", say: "[deadpan] A slice of what, exactly?", at: [ask + 3.08] },
+    {
+      id: "nope",
+      say: "[firmly] Nope! | Averages don’t add up to a whole.",
+      at: [hit + 0.2, hit + 0.82],
+    },
+    {
+      id: "fix",
+      say: "So the model fixes it. | [pleased] Bars. Excellent taste.",
+      at: [fix + 0.1, fix + 1.45],
+      take: 2,
+    },
+    { id: "rows", say: "[smugly] Four rows. Didn’t see a thing.", at: [fix + 3.24], take: 3 },
+    {
+      id: "end",
+      say: "[confident] Charts that lie get caught. | {chartpatch.dev=Chartpatch dot dev}!",
+      at: [end + 0.15, end + 1.95],
+      take: 2,
+    },
+  ]);
   const role: Role = {
+    mouth,
     moods: [
       [0, "puzzled"],
       [no + 0.55, "refused"],
@@ -1176,7 +1353,7 @@ function donutOfAverages(): Video {
       [fix + 0.45, "nod"],
       [fix + 2.4, "wink"],
       [end + 0.5, "hooray"],
-      [end + 2.1, "wink"],
+      [last - 0.1, "wink"],
     ],
     looks: [
       [0.7, [-34, -58]],
@@ -1193,17 +1370,20 @@ function donutOfAverages(): Video {
       track(t, [
         [0, 236],
         [ask, 344],
-        [end, 200],
+        [fix, 352],
+        [end, 214],
       ]),
       track(t, [
         [0, 1012],
         [ask, 1092],
-        [end, 1064],
+        [fix, 1146],
+        [end, 1130],
       ]),
       track(t, [
         [0, 800],
         [ask, 620],
-        [end, 700],
+        [fix, 600],
+        [end, 670],
       ]),
     ] as const;
 
@@ -1321,7 +1501,7 @@ function donutOfAverages(): Video {
       lerp(352, 430, k),
     ];
     const gone = t > fix ? during(t, fix, WIPE) : 0;
-    const center = t < ask + 3.3 ? ["100%"] : ["of", "what?"];
+    const center = t < wordAt(said("slice"), "what") ? ["100%"] : ["of", "what?"];
     const [dx, dy] = jolt(t, hit);
     const drawn = shaken(
       [dx, dy - gone ** 2 * 1500],
@@ -1342,18 +1522,43 @@ function donutOfAverages(): Video {
     id: "1",
     slug: "01-tiktok-donut-of-averages-9x16",
     size: [1080, 1920],
-    seconds: 18,
+    seconds,
     safe: upright,
-    keys: [1.8, 6.2, 9.4, 13.6],
+    keys: [1.8, no - 0.4, fix - 1.2, end - 1],
+    poster: 2,
+    phrases,
+    cues: [
+      [0.2, "pop"],
+      [0.5, "boing", { gain: -3 }],
+      wipe(ask),
+      [ask + 0.6, "keys", { length: 0.95 }],
+      [ask + 1.68, "pop", { pan: -0.3 }],
+      [ask + 1.85, "keys", { length: 0.9, gain: -2 }],
+      [ask + 2.43, "pop", { pan: 0.3 }],
+      wipe(no),
+      ...slam(hit),
+      [hit + 0.12, "denied"],
+      [no + 1.12, "pop", { gain: -3 }],
+      wipe(fix),
+      [fix + 0.9, "bars"],
+      [fix + 1, "chime"],
+      [fix + 1.63, "pop"],
+      wipe(end),
+      [end + 0.7, "keys", { length: 1 }],
+      [end + 1.05, "reveal", { gain: -3 }],
+      [end + 0.6, "boing", { gain: -5 }],
+      [last, "pop"],
+    ],
+    music: { ...MUSIC.donut, gain: 0 },
     draw: (t) => {
       const at = spot(t);
       return (
         stage(t, [1080, 1920], scenes) +
         patch(t, role, at, dusk(during(t, end + 0.1, 0.25))) +
         exhibit(t) +
-        bubble(t, ask + 3.1, no - 0.05, at, 420, "A slice of what, exactly?", 40) +
-        bubble(t, no + 1.5, fix - 0.05, at, 430, "Averages don’t add up to a whole.", 40) +
-        bubble(t, fix + 2.2, end - 0.05, at, 400, "4 rows. Didn’t see a thing.", 40)
+        bubble(t, said("slice"), no - 0.05, at, 420, 40) +
+        bubble(t, said("nope", 1), fix - 0.05, at, 430, 40) +
+        bubble(t, said("rows"), end - 0.05, at, 400, 40)
       );
     },
   };
@@ -1361,23 +1566,48 @@ function donutOfAverages(): Video {
 
 /* ---------- 2. Zero rows ---------- */
 
-function zeroRows(): Video {
-  const [split, stack, end] = [3.1, 9.2, 13.8];
+async function zeroRows(): Promise<Video> {
+  /** In the middle, the count of zero lands and then the user's half slides up. */
+  const [split, zero, rise, stack, end, last] = onBeat(MUSIC.rows, 6, 12, 14, 20, 28, 36);
+  const seconds = 19.2;
+  const { phrases, mouth, said } = await perform("2", seconds, [
+    { id: "panic", say: "[panicked] Whoa, whoa, nope! Not allowed to look at that!", at: [0.3] },
+    {
+      id: "model",
+      say: "What I see: column names, a row count, | and zero rows.",
+      at: [split + 0.12, ["zero", zero + 0.08]],
+      take: 2,
+    },
+    { id: "user", say: "What your user sees? [warmly] Everything.", at: [rise + 0.38] },
+    {
+      id: "keep",
+      say: "Keep your SDK. Keep your data. | [mischievously] I’ll keep the patch on.",
+      at: [stack + 0.15, stack + 2.6],
+      take: 2,
+    },
+    {
+      id: "end",
+      say: "Zero rows sent to the model. | {chartpatch.dev=Chartpatch dot dev}!",
+      at: [end + 0.2, end + 2.4],
+    },
+  ]);
   const role: Role = {
+    mouth,
     moods: [
       [0, "idle"],
-      [1.0, "no-peeking"],
+      [0.85, "no-peeking"],
       [stack + 0.1, "idle"],
       [end + 0.3, "idle"],
     ],
     acts: [
-      [0.62, "startle"],
-      [2.0, "nope"],
-      [6.4, "recount"],
-      [stack + 1.0, "tick"],
+      [0.35, "startle"],
+      [1.9, "nope"],
+      [zero + 0.1, "nod"],
+      [rise + 1.1, "recount"],
+      [stack + 0.9, "tick"],
       [stack + 2.9, "spin"],
       [end + 0.5, "hooray"],
-      [end + 2.2, "wink"],
+      [last - 0.1, "wink"],
     ],
     looks: [
       [0, [-20, -58]],
@@ -1436,7 +1666,7 @@ function zeroRows(): Video {
         headline(t, 0.3, [64, 594], 74, ["just to draw a chart."], { step: 0.05 }) +
         // The rows it must not see slide in over Patch's head.
         box(
-          [120 + 1100 * (1 - spring(t, 0.45, 1.7, 0.84)), 706, 700],
+          [120 + 1100 * (1 - spring(t, 0.2, 1.7, 0.84)), 706, 700],
           {
             ...card(),
             padding: "24px 32px 26px",
@@ -1458,10 +1688,10 @@ function zeroRows(): Video {
       draw: (t) => {
         const line = (i: number, spans: Span[]) =>
           `<div data-words>${typed(t, split + 0.45 + i * 0.4, 72, spans)}</div>`;
-        const up = spring(t, split + 1.75, 1.8, 0.78);
+        const up = spring(t, rise, 1.8, 0.78);
         const lower = 1920 - 1140 * up;
         const beat = 1 + 0.045 * Math.max(0, Math.sin((t - split) * 5.2));
-        const chart = inOut(during(t, split + 2.0, 1.2));
+        const chart = inOut(during(t, rise + 0.25, 1.2));
         const insight = (at: number, x: number, w: number, kind: string) => {
           const { label: named, value, detail } = callout(kind);
           const top = REGIONS.find((region) => detail.includes(region));
@@ -1515,8 +1745,8 @@ function zeroRows(): Video {
               ...type(PIXEL, 128, INK, { "line-height": 1 }),
               background: LIME,
               padding: "14px 34px 22px",
-              ...pop(t, split + 1.95, { tilt: -8 }),
-              ...(t > split + 2.8 ? { transform: `scale(${n(beat)})` } : {}),
+              ...pop(t, zero, { tilt: -8 }),
+              ...(t > zero + 0.85 ? { transform: `scale(${n(beat)})` } : {}),
             },
             "rows: 0",
             true,
@@ -1530,15 +1760,15 @@ function zeroRows(): Video {
                 "0 0 880 272",
                 regionLines([880, 272], chart, { type: 30, names: 136 }),
               ) +
-              insight(split + 3.0, 64, 400, "trend") +
-              insight(split + 3.2, 484, 460, "leader") +
+              insight(rise + 1.25, 64, 400, "trend") +
+              insight(rise + 1.45, 484, 460, "leader") +
               box(
                 [64, 486, 880],
                 {},
                 table
                   .slice(0, 3)
                   .map((r, i) => {
-                    const shown = during(t, split + 2.35 + i * 0.12, 0.14);
+                    const shown = during(t, rise + 0.6 + i * 0.12, 0.14);
                     return `<div style="opacity:${n(shown)};transform:translateX(${n(30 * (1 - outCubic(shown)))}px);padding:7px 0;border-top:3px solid ${LILAC}">${row([month(r.month), String(r.region), usd.format(num(r.revenue))], 36, INK, 600)}</div>`;
                   })
                   .join(""),
@@ -1607,7 +1837,7 @@ function zeroRows(): Video {
         headline(t, end + 0.45, [474, 252], 84, ["rows sent", "to the", "model."], {
           color: PAPER,
         }) +
-        headline(t, end + 0.95, [60, 632], 97, ["chartpatch.dev"], { color: LIME }) +
+        headline(t, end + 0.95, [63, 632], 96, ["chartpatch.dev"], { color: LIME }) +
         note(t, end + 1.2, [66, 764], 40, "Open source. MIT.", PAPER) +
         note(t, end + 1.35, [66, 820], 40, "Copy-and-own shadcn blocks.", PAPER),
     },
@@ -1618,7 +1848,8 @@ function zeroRows(): Video {
         t,
         [
           [0, 280],
-          [split, 400],
+          [split, 250],
+          [rise, 380],
           [stack, 330],
           [end, 190],
         ],
@@ -1627,8 +1858,9 @@ function zeroRows(): Video {
       track(
         t,
         [
-          [0, 1084],
-          [split, 1500],
+          [0, 1138],
+          [split, 1000],
+          [rise, 1474],
           [stack, 1108],
           [end, 930],
         ],
@@ -1638,7 +1870,8 @@ function zeroRows(): Video {
         t,
         [
           [0, 720],
-          [split, 450],
+          [split, 700],
+          [rise, 452],
           [stack, 610],
           [end, 760],
         ],
@@ -1649,16 +1882,41 @@ function zeroRows(): Video {
     id: "2",
     slug: "02-tiktok-zero-row-privacy-9x16",
     size: [1080, 1920],
-    seconds: 17.6,
+    seconds,
     safe: upright,
-    keys: [2.4, 7.9, 12.6, 16.2],
+    keys: [2.4, stack - 0.6, end - 0.9, seconds - 1.4],
+    poster: 1,
+    phrases,
+    cues: [
+      [0.36, "slide"],
+      [0.95, "flap"],
+      wipe(split),
+      [split + 0.45, "keys", { length: 1.6 }],
+      [zero + 0.1, "reveal"],
+      [rise + 0.28, "slide", { gain: -2 }],
+      [rise + 0.6, "bars"],
+      [rise + 1.33, "pop", { pan: -0.3 }],
+      [rise + 1.53, "pop", { pan: 0.3 }],
+      wipe(stack),
+      ...[0, 1, 2, 3, 4, 5].map(
+        (i): Cue => [stack + 0.68 + i * 0.13, "pop", { gain: -7, pan: i % 2 ? 0.35 : -0.35 }],
+      ),
+      [stack + 1.75, "keys", { length: 0.6 }],
+      [stack + 2.95, "slide", { gain: -8 }],
+      wipe(end),
+      [end + 0.3, "reveal"],
+      [end + 0.6, "boing", { gain: -4 }],
+      [last, "pop"],
+    ],
+    music: { ...MUSIC.rows, gain: -4 },
     draw: (t) => {
       const at = spot(t);
-      const night = during(t, split + 0.1, 0.25) - during(t, split + 1.9, 0.2);
+      const night = during(t, split + 0.1, 0.25) - during(t, rise + 0.15, 0.2);
       return (
         stage(t, [1080, 1920], scenes) +
         patch(t, role, at, dusk(night + during(t, end + 0.1, 0.25))) +
-        bubble(t, 1.45, split - 0.05, at, 440, "Nope. Not allowed to look at that.", 40)
+        bubble(t, said("panic"), split - 0.05, at, 440, 40) +
+        bubble(t, said("keep", 1), end - 0.05, at, 380, 40)
       );
     },
   };
@@ -1666,42 +1924,91 @@ function zeroRows(): Video {
 
 /* ---------- 3. The launch film ---------- */
 
-function launchFilm(): Video {
-  const [views, repair, show, edit, dense, end] = [4.2, 8.4, 12.6, 17.2, 19.4, 21.6];
-  const cut = 1.15;
+async function launchFilm(): Promise<Video> {
+  const [views, repair, hit, fixed, show, edit, dense, end, last] = onBeat(
+    MUSIC.launch,
+    ...([8.5, 15, 18.5, 21.5, 24.5, 32.5, 36.5, 41.5, 52] as const),
+  );
+  const [cut] = onBeat(MUSIC.launch, 2);
   const [W, H] = [1920, 1080];
-  const hit = repair + 0.95;
+  const seconds = 29.4;
+  const { phrases, mouth, said } = await perform("3", seconds, [
+    {
+      id: "hi",
+      say: "[cheerful] Hi! I’m Patch. | [mischievously] I wear this, so your model never sees your rows.",
+      at: [0.28, 1.65],
+      take: 2,
+    },
+    {
+      id: "views",
+      say: "You see every dollar. | [whispers] The model? Just column names.",
+      at: [views + 0.12, views + 1.62],
+      take: 2,
+      tempo: 1.05,
+    },
+    {
+      id: "crime",
+      say: "[suspicious] A donut of averages? | Nope! | The error says why. The model fixes it.",
+      at: [repair + 0.15, hit + 0.18, hit + 0.7],
+      tempo: 1.06,
+    },
+    {
+      id: "tour",
+      say: "[excited] Combo! | Funnel! | Waterfall! | Heatmap!",
+      at: [0, 1, 2, 3].map((i) => show + cut * i + 0.12),
+    },
+    {
+      id: "edit",
+      say: "[playful] Change your mind? | Zero refetch.",
+      at: [edit + 0.1, edit + 1.14],
+    },
+    {
+      id: "dense",
+      say: "[impressed] Fifty thousand points? | [cocky] One canvas.",
+      at: [dense + 0.1, dense + 2.08],
+    },
+    {
+      id: "end",
+      say: "[clearly] {npx=N. P. X.} {shadcn=shad C. N.} {add.=add!} | {chartpatch.dev=Chartpatch dot dev}. | [mischievously] I’ll keep an eye out.",
+      at: [end + 0.25, end + 2.52, end + 3.95],
+      take: 3,
+      tempo: 1.08,
+    },
+  ]);
   const role: Role = {
+    mouth,
     moods: [
       [0, "idle"],
       [views + 0.2, "no-peeking"],
       [repair, "puzzled"],
       [hit, "refused"],
-      [repair + 2.35, "happy"],
+      [fixed + 0.15, "happy"],
       [show, "idle"],
       [edit + 0.9, "happy"],
       [end, "idle"],
     ],
     acts: [
       [0, "arrive"],
+      [wordAt(said("hi", 1), "this") - 0.1, "flap"],
       [views + 1.9, "nope"],
       [hit, "nope"],
-      [repair + 2.5, "nod"],
-      [repair + 3.3, "wink"],
+      [fixed + 0.3, "nod"],
+      [fixed + 1.1, "wink"],
       [show + 0.15, "recount"],
       [show + cut + 0.1, "hooray"],
       [show + cut * 2 + 0.1, "recount"],
       [show + cut * 3 + 0.1, "nod"],
       [edit + 1.0, "nod"],
       [end + 0.7, "hooray"],
-      [end + 2.5, "wink"],
+      [last - 0.1, "wink"],
     ],
     looks: [
-      [2.3, [-50, 0]],
+      [1.9, [-20, 6]],
       [views, null],
       [repair + 0.2, [-10, -58]],
       [hit - 0.1, null],
       [show, [54, -36]],
+      [dense, [-40, 50]],
       [end, [-50, -10]],
       [end + 2.2, null],
     ],
@@ -1905,37 +2212,27 @@ function launchFilm(): Video {
                 border: `5px solid ${INK}`,
                 "border-radius": "20px",
                 padding: "16px 28px 20px",
-                ...pop(t, repair + 2.2, { tilt: -5 }),
+                ...pop(t, fixed, { tilt: -5 }),
               },
               'type: "donut" → "bar"'.replace("→", "&rarr;").replaceAll('"', "&quot;"),
               true,
             ) +
-            note(
-              t,
-              repair + 2.45,
-              [96, 876],
-              38,
-              "The error says what to fix. The model fixes it.",
-            ),
+            note(t, fixed + 0.25, [96, 876], 38, "The error says what to fix. The model fixes it."),
         ) +
         shaken(
           jolt(t, hit),
           box(
             [1010, 90, 820, 560],
             { ...card(), ...pop(t, repair + 0.12, { rise: 120, tilt: 3 }) },
-            t < repair + 2.2
+            t < fixed
               ? svg(
                   [0, 0, 810, 550],
                   "0 0 810 550",
                   donut([810, 550], inOut(during(t, repair + 0.2, 0.6)), ["100%"]),
                 )
               : box([44, 30], type(TEXT, 34, INK), "Average revenue per account", true) +
-                  svg(
-                    [44, 100, 722, 400],
-                    "0 0 722 400",
-                    averageBars(t, repair + 2.25, [722, 400]),
-                  ),
-          ) + (t < repair + 2.2 ? stamp(t, hit, [1432, 376], 122) : ""),
+                  svg([44, 100, 722, 400], "0 0 722 400", averageBars(t, fixed + 0.05, [722, 400])),
+          ) + (t < fixed ? stamp(t, hit, [1432, 376], 122) : ""),
         ),
     },
     ...showcase,
@@ -2021,20 +2318,45 @@ function launchFilm(): Video {
     id: "3",
     slug: "03-linkedin-x-launch-hero-16x9",
     size: [W, H],
-    seconds: 26,
+    seconds,
     safe: () => [64, 56, W - 64, H - 40],
-    keys: [3.2, 7.4, 10.4, 15.9],
+    keys: [3.2, repair - 1, hit + 1.05, show + cut * 2 + 0.95],
+    poster: 0,
+    phrases,
+    cues: [
+      [0.25, "slide", { gain: -4 }],
+      [1.62, "pop"],
+      [wordAt(said("hi", 1), "this"), "flap"],
+      wipe(views),
+      [views + 1.45, "slide"],
+      [views + 2.18, "chime", { gain: -3 }],
+      wipe(repair),
+      ...slam(hit),
+      [hit + 0.12, "denied"],
+      [fixed + 0.05, "chime"],
+      [fixed + 0.1, "bars"],
+      ...cuts.map((_, i) => wipe(show + cut * i, -2)),
+      [show + 0.35, "bars", { gain: -2 }],
+      [show + cut * 2 + 0.35, "bars", { gain: -2 }],
+      wipe(edit),
+      [edit + 0.45, "keys", { length: 0.5 }],
+      [edit + 1.05, "bars"],
+      wipe(dense),
+      [dense + 0.15, "swarm"],
+      wipe(end),
+      [end + 0.7, "keys", { length: 1 }],
+      [end + 0.75, "boing", { gain: -5 }],
+      [end + 1.85, "reveal", { gain: -2 }],
+      [last, "pop"],
+    ],
+    music: { ...MUSIC.launch, gain: 0 },
     draw: (t) => {
       const shown = (at: readonly [number, number, number], look = BY_DAY) =>
         patch(t, role, at, look);
       const over = stage(t, [W, H], scenes);
       if (t < views + 0.3) {
         const at = [1080, 190 + 1100 * inOut(during(t, views - 0.05, 0.32)), 800] as const;
-        return (
-          over +
-          shown(at) +
-          bubble(t, 2.35, views - 0.1, at, 322, "3 fields, 36 rows. I’d draw a line.", 36)
-        );
+        return over + shown(at) + bubble(t, said("hi"), said("hi", 1).from - 0.1, at, 322, 44);
       }
       if (t < repair) return over;
       if (t < show) {
@@ -2044,18 +2366,19 @@ function launchFilm(): Video {
           650 + leave + 600 * (1 - spring(t, repair + 0.35, 2, 0.62)),
           450,
         ] as const;
-        return (
-          over +
-          shown(at) +
-          bubble(t, hit + 0.55, repair + 2.1, at, 330, "Averages don’t add up.", 36)
-        );
+        return over + shown(at) + bubble(t, said("crime"), hit - 0.05, at, 330, 36);
       }
       if (t < dense) {
         const leave = 560 * inOut(during(t, dense - 0.2, 0.2));
         const at = [150, 660 + leave + 600 * (1 - spring(t, show + 0.15, 2.2, 0.62)), 430] as const;
         return over + shown(at);
       }
-      if (t < end) return over;
+      if (t < end) {
+        // It looks over the top of the chart, which is as tall as the picture is wide.
+        const ledge = 424;
+        const up = 420 * (1 - spring(t, dense + 0.3, 2.1, 0.66));
+        return `${over}${box([0, 0, W, ledge], { overflow: "hidden" }, shown([1444, 8 + up, 392]))}${box([0, ledge, W, 6], { background: INK })}`;
+      }
       return over + shown([1270, 330 + 900 * (1 - spring(t, end + 0.3, 1.8, 0.6)), 590], BY_NIGHT);
     },
   };
@@ -2063,11 +2386,12 @@ function launchFilm(): Video {
 
 /* ---------- 4. Five chart crimes ---------- */
 
-function chartCrimes(): Video {
-  const intro = 2;
-  const each = 2.42;
+async function chartCrimes(): Promise<Video> {
+  // Five beats for each crime, and the stamp comes down on the fourth.
+  const [strike, each, last] = onBeat(MUSIC.crimes, 3, 5, 36);
+  const intro = each;
   const end = intro + each * 5;
-  const strike = 0.98;
+  const seconds = 20.1;
   const at = (i: number) => intro + each * i;
   const crimes = [
     {
@@ -2108,7 +2432,58 @@ function chartCrimes(): Video {
       chart: (size: Size, t: number, from: number) => leak(size, t, from, from + strike - 0.35),
     },
   ];
+  const verdict = (i: number) => [at(i) - 0.04, at(i) + strike + 0.16] as const;
+  const { phrases, mouth } = await perform("4", seconds, [
+    {
+      id: "intro",
+      say: "[excited] Five chart crimes your AI keeps committing!",
+      at: [0.12],
+      take: 4,
+    },
+    {
+      id: "donut",
+      say: "[fast] One: donut of averages! | Nope!",
+      at: verdict(0),
+      take: 2,
+      tempo: 1.06,
+    },
+    {
+      id: "stack",
+      say: "[fast] Two: stacked percentages! | Nuh-uh.",
+      at: verdict(1),
+      take: 3,
+      tempo: 1.04,
+    },
+    {
+      id: "twins",
+      say: "[fast] Three: two Easts, one bar! | [smugly] Caught you.",
+      at: verdict(2),
+      take: 2,
+      tempo: 1.08,
+    },
+    {
+      id: "totals",
+      say: "[fast] Four: totals counted twice! | Denied!",
+      at: verdict(3),
+      take: 2,
+      tempo: 1.1,
+    },
+    {
+      id: "leak",
+      say: "[shocked] Five: rows in the prompt?! | [firmly] Not on my watch.",
+      at: verdict(4),
+      take: 4,
+      tempo: 1.13,
+    },
+    {
+      id: "end",
+      say: "[charming] Let me guard your charts. | {chartpatch.dev=Chartpatch dot dev}!",
+      at: [end + 0.36, end + 1.98],
+      take: 2,
+    },
+  ]);
   const role: Role = {
+    mouth,
     moods: [
       [0, "idle"],
       [at(0) + strike, "refused"],
@@ -2130,7 +2505,7 @@ function chartCrimes(): Video {
       [at(3) + strike, "nope"],
       [at(4) + strike, "recount"],
       [end + 0.3, "hooray"],
-      [end + 1.7, "wink"],
+      [last - 0.1, "wink"],
     ],
     looks: [
       [0, [-50, -20]],
@@ -2243,9 +2618,25 @@ function chartCrimes(): Video {
     id: "4",
     slug: "04-social-five-chart-crimes-1x1",
     size: [1080, 1080],
-    seconds: 17,
+    seconds,
     safe: () => [44, 24, 1036, 1050],
-    keys: [1.4, at(0) + 1.9, at(3) + 1.9, at(4) + 1.9],
+    keys: [1.4, at(0) + 2.2, at(3) + 2.2, at(4) + 2.2],
+    poster: 0,
+    phrases,
+    cues: [
+      [0.1, "boing", { gain: -4 }],
+      ...crimes.flatMap((_, i): Cue[] => [
+        wipe(at(i), -2),
+        ...slam(at(i) + strike),
+        [at(i) + strike + 0.14, "denied", { gain: i === 4 ? 0 : -3 }],
+      ]),
+      [at(4) + strike - 0.3, "flap"],
+      wipe(end),
+      [end + 0.6, "reveal"],
+      [end + 0.4, "boing", { gain: -4 }],
+      [last, "pop"],
+    ],
+    music: { ...MUSIC.crimes, gain: 0 },
     draw: (t) => {
       const spot = [
         track(
@@ -2284,7 +2675,9 @@ function chartCrimes(): Video {
 
 /* ---------- Camera ---------- */
 
-const VIDEOS: readonly Video[] = [donutOfAverages(), zeroRows(), launchFilm(), chartCrimes()];
+/** Pictures without sound, and the stems of each mix. */
+const WORK = path.join(root, ".release/gtm-pack/work");
+const FILMS = [donutOfAverages, zeroRows, launchFilm, chartCrimes] as const;
 
 const font = (family: string, file: string, weight: string) =>
   `@font-face{font-family:${family};font-weight:${weight};src:url(data:font/woff2;base64,${readFileSync(path.join(root, file)).toString("base64")}) format("woff2")}`;
@@ -2384,15 +2777,19 @@ const run = (command: string, args: readonly string[]) => {
 const encoder = (file: string) => [
   ...["-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "png"],
   ...["-i", "-", "-an"],
-  ...["-vf", "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd,format=yuv420p"],
+  // FFmpeg takes the tags from the frames, not from its color options, so the frames need them too.
+  "-vf",
+  [
+    "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd,format=yuv420p",
+    "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv",
+  ].join(","),
   ...["-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "14", "-g", "60"],
   ...["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"],
   ...["-color_range", "tv", "-r", String(FPS), "-movflags", "+faststart", file],
 ];
 
-async function film(browser: Browser, video: Video, out: string) {
+async function film(browser: Browser, video: Video, file: string) {
   const frames = Math.round(video.seconds * FPS);
-  const file = path.join(out, `${video.slug}.mp4`);
   const ffmpeg = spawn("ffmpeg", encoder(file), { stdio: ["pipe", "ignore", "inherit"] });
   const closed = once(ffmpeg, "close");
   const pages = await Promise.all(
@@ -2433,20 +2830,83 @@ async function film(browser: Browser, video: Video, out: string) {
   const [code] = await closed;
   await Promise.all(pages.map((page) => page.context().close()));
   if (code !== 0) throw new Error(`ffmpeg failed on ${video.slug}.`);
-  return { file, frames, strays: [...found.values()] };
+  return [...found.values()];
+}
+
+/** Patch says one thing at a time, and finishes before the film does. */
+function checkTiming(video: Video) {
+  const clash = [...video.phrases]
+    .sort((a, b) => a.from - b.from)
+    .find((p, i, all) => p.to > (all[i + 1]?.from ?? video.seconds - 0.1));
+  if (clash) throw new Error(`${video.slug}: "${clash.text}" runs into what comes after it.`);
+}
+
+/** Puts the sound under the pictures. */
+async function score(video: Video, picture: string, file: string): Promise<Mix> {
+  const heard = new Map<EffectName, Float32Array>();
+  for (const name of new Set(video.cues.map(([, name]) => name)))
+    heard.set(name, await effect(name, EFFECTS[name]));
+  const { gain, ...asked } = video.music;
+  const heardAs = pulse(await compose(video.slug, asked), asked.bpm);
+  const steady = await compose(video.slug, asked, asked.bpm / heardAs.bpm);
+  const { first } = pulse(steady, asked.bpm);
+  const audio =
+    asked.again === undefined ? steady : repeatBar(steady, first, asked.bpm, asked.again);
+  return mixSound(picture, file, path.join(WORK, video.slug), video.seconds, {
+    phrases: video.phrases,
+    hits: video.cues.map(([at, name, how]) => ({
+      at,
+      audio: heard.get(name)!,
+      effect: EFFECTS[name],
+      ...how,
+    })),
+    score: { audio, skip: first, gain },
+  });
+}
+
+/** What is said and heard, as WebVTT. */
+function captions({ phrases, cues }: Video) {
+  const clock = (t: number) => `00:${t.toFixed(3).padStart(6, "0")}`;
+  const sounds = cues.flatMap(([at, name]) => {
+    const { caption }: Effect = EFFECTS[name];
+    return caption ? [{ from: at, to: at + 0.7, text: `[${caption}]` }] : [];
+  });
+  // A line stays up a moment longer than it sounds, unless the next one is already starting.
+  const speech = phrases.map(({ from, to, text }, i) => ({
+    from,
+    to: Math.min(to + 0.15, phrases[i + 1]?.from ?? Number.POSITIVE_INFINITY),
+    text,
+  }));
+  const lines = [...speech, ...sounds].sort((a, b) => a.from - b.from);
+  return `WEBVTT\n\n${lines.map(({ from, to, text }) => `${clock(from)} --> ${clock(to)}\n${text}\n`).join("\n")}`;
 }
 
 /** Reads the finished file back: what a phone will get, not what we meant to write. */
-function inspect(video: Video, file: string, frames: number) {
+function inspect(video: Video, file: string, { integrated, truePeak, clear }: Mix) {
+  const frames = Math.round(video.seconds * FPS);
   const probe = JSON.parse(
     run("ffprobe", [
       ...["-v", "error", "-count_frames", "-select_streams", "v:0", "-of", "json"],
       ...["-show_entries"],
-      "stream=codec_name,profile,width,height,pix_fmt,r_frame_rate,avg_frame_rate,nb_read_frames,color_space:format=duration,bit_rate",
+      "stream=codec_name,profile,width,height,pix_fmt,r_frame_rate,avg_frame_rate,nb_read_frames,color_space,color_primaries,color_transfer:format=duration,bit_rate",
       file,
     ]),
   ) as { streams: Record<string, string | number>[]; format: Record<string, string> };
   const s = probe.streams[0]!;
+  const sound = JSON.parse(
+    run("ffprobe", [
+      ...["-v", "error", "-select_streams", "a", "-of", "json", "-show_entries"],
+      ...["stream=codec_name,sample_rate,channels,duration", file],
+    ]),
+  ) as { streams: Record<string, string | number>[] };
+  const [a, ...extra] = sound.streams;
+  if (
+    !a ||
+    extra.length ||
+    `${a.codec_name} ${a.sample_rate} ${a.channels}` !== "aac 48000 2" ||
+    Math.abs(Number(a.duration) - video.seconds) > 0.05
+  )
+    throw new Error(`${video.slug}: the sound is ${JSON.stringify(sound.streams)}`);
   const want: Record<string, string | number> = {
     codec_name: "h264",
     profile: "High",
@@ -2457,6 +2917,8 @@ function inspect(video: Video, file: string, frames: number) {
     avg_frame_rate: `${FPS}/1`,
     nb_read_frames: String(frames),
     color_space: "bt709",
+    color_primaries: "bt709",
+    color_transfer: "bt709",
   };
   const wrong = Object.entries(want).filter(([key, value]) => s[key] !== value);
   if (wrong.length)
@@ -2468,7 +2930,10 @@ function inspect(video: Video, file: string, frames: number) {
     size: `${s.width}×${s.height}`,
     seconds: Number(probe.format.duration),
     frames: Number(s.nb_read_frames),
-    codec: `${s.codec_name} ${s.profile} ${s.pix_fmt}`,
+    codec: `${s.codec_name} ${s.profile} ${s.pix_fmt}, ${a.codec_name} stereo`,
+    LUFS: integrated,
+    dBTP: truePeak,
+    voice: `+${clear.toFixed(1)} dB`,
     megabytes: Number((statSync(file).size / 1e6).toFixed(2)),
   };
 }
@@ -2501,49 +2966,95 @@ function sample(video: Video, file: string, out: string) {
 }
 
 const args = process.argv.slice(2);
+const has = (flag: string) => args.includes(flag);
 const stillsAt = args.indexOf("--stills");
 const stills = stillsAt < 0 ? undefined : (args[stillsAt + 1] ?? "").split(",").map(Number);
 const pick = args[0]?.startsWith("--") ? "all" : (args[0] ?? "all");
-const chosen = VIDEOS.filter((v) => pick === "all" || v.id === pick);
+const chosen = FILMS.filter((_, i) => pick === "all" || pick === String(i + 1));
 if (!chosen.length || stills?.some(Number.isNaN))
-  throw new Error("Usage: render-patch-videos.ts [all|1|2|3|4] [--stills 0.5,2,7.1]");
+  throw new Error(
+    "Usage: render-patch-videos.ts [all|1|2|3|4] [--stills 0.5,2,7.1 | --cues | --remix] [--publish]",
+  );
 
-const browser = await chromium.launch();
-try {
-  if (stills) {
-    const out = path.join(root, ".release/gtm-pack/stills");
-    rmSync(out, { recursive: true, force: true });
-    mkdirSync(out, { recursive: true });
-    for (const video of chosen) {
-      const page = await studio(browser, video.size);
-      for (const t of stills) {
-        writeFileSync(
-          path.join(out, `${video.id}-${t.toFixed(2).padStart(5, "0")}.png`),
-          await shoot(page, video, t),
-        );
-        for (const s of await settled(page, video, t))
-          console.warn(`${video.id} at ${t}s: "${s.text}" strays`, s);
-      }
-      await page.context().close();
+const videos: Video[] = [];
+for (const make of chosen) videos.push(await make());
+
+/** What is said when, with the silence that follows each phrase. */
+function cueSheet(video: Video) {
+  const phrases = [...video.phrases].sort((a, b) => a.from - b.from);
+  console.log(`\n${video.slug} (${video.seconds} s)`);
+  console.table(
+    phrases.map((p, i) => ({
+      from: n(p.from),
+      to: n(p.to),
+      gap: n((phrases[i + 1]?.from ?? video.seconds) - p.to),
+      text: p.text,
+    })),
+  );
+}
+
+async function takeStills(browser: Browser, moments: readonly number[]) {
+  const out = path.join(root, ".release/gtm-pack/stills");
+  mkdirSync(out, { recursive: true });
+  for (const video of videos) {
+    for (const old of readdirSync(out).filter((name) => name.startsWith(`${video.id}-`)))
+      rmSync(path.join(out, old));
+    const page = await studio(browser, video.size);
+    for (const t of moments) {
+      writeFileSync(
+        path.join(out, `${video.id}-${t.toFixed(2).padStart(5, "0")}.png`),
+        await shoot(page, video, t),
+      );
+      for (const s of await settled(page, video, t))
+        console.warn(`${video.id} at ${t}s: "${s.text}" strays`, s);
     }
-    console.log(`Stills are in ${out}`);
-  } else {
-    const out = path.join(root, ".release/gtm-pack/videos");
-    mkdirSync(out, { recursive: true });
-    const results = [];
-    const complaints: string[] = [];
-    for (const video of chosen) {
-      const { file, frames, strays: found } = await film(browser, video, out);
-      results.push(inspect(video, file, frames));
-      sample(video, file, out);
-      complaints.push(...found.map((s) => `${video.slug}: ${s}`));
-    }
-    console.table(results);
-    if (complaints.length) {
-      console.error(`Words outside the safe area:\n${complaints.join("\n")}`);
-      process.exitCode = 1;
-    }
+    await page.context().close();
   }
-} finally {
-  await browser.close();
+  console.log(`Stills are in ${out}`);
+}
+
+/** Copies a finished film to the site, with its poster and captions. */
+function publish(video: Video, file: string, out: string) {
+  const site = path.join(root, "apps/web/public/videos");
+  for (const dir of ["posters", "captions"]) mkdirSync(path.join(site, dir), { recursive: true });
+  copyFileSync(file, path.join(site, `${video.slug}.mp4`));
+  copyFileSync(
+    path.join(out, "frames", `${video.slug}-${video.poster + 1}.png`),
+    path.join(site, "posters", `${video.slug}.png`),
+  );
+  writeFileSync(path.join(site, "captions", `${video.slug}.vtt`), captions(video));
+}
+
+async function finish(browser: Browser) {
+  const out = path.join(root, ".release/gtm-pack/videos");
+  mkdirSync(out, { recursive: true });
+  const results = [];
+  const complaints: string[] = [];
+  for (const video of videos) {
+    checkTiming(video);
+    const picture = path.join(WORK, `${video.slug}.mp4`);
+    mkdirSync(WORK, { recursive: true });
+    if (!has("--remix") || !existsSync(picture))
+      for (const s of await film(browser, video, picture)) complaints.push(`${video.slug}: ${s}`);
+    const file = path.join(out, `${video.slug}.mp4`);
+    results.push(inspect(video, file, await score(video, picture, file)));
+    sample(video, file, out);
+    if (has("--publish")) publish(video, file, out);
+  }
+  console.table(results);
+  if (complaints.length) {
+    console.error(`Words outside the safe area:\n${complaints.join("\n")}`);
+    process.exitCode = 1;
+  }
+}
+
+if (has("--cues")) for (const video of videos) cueSheet(video);
+else {
+  const browser = await chromium.launch();
+  try {
+    if (stills) await takeStills(browser, stills);
+    else await finish(browser);
+  } finally {
+    await browser.close();
+  }
 }

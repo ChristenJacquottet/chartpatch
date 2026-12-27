@@ -2,7 +2,27 @@
 
 Update this file at the end of every phase or meaningful slice (SPEC.md §24). Record only gates that actually ran and passed; a gate skipped for missing credentials is **blocked**, not passed.
 
-_Last updated: 2026-12-26_
+_Last updated: 2026-12-27_
+
+## Launch videos with Patch's voice, lip-sync, effects, and music — 2026-12-27
+
+Branch `ChristenJacquottet/gtm-opus-patch-videos`. The four launch videos and their players on the blog now have sound:
+
+- **Script (`scripts/render-patch-videos.ts`, `patch-cast.ts`, `patch-sound.ts`, `patch-mouth.ts`, `patch-mix.ts`):** Patch speaks in a voice made for it with ElevenLabs, its mouth follows the character timestamps and loudness of each recording, effects land on the frame that shows them, and an instrumental ducks under the voice. Sounds are cached in `.release/gtm-pack/audio-cache/` (ignored by git). A sound that is not in the cache needs `ELEVENLABS_API_KEY`.
+- **Site:** the players are no longer muted and have WebVTT captions, generated with the videos (`apps/web/public/videos/captions/`). `test/seo.test.ts` checks each stated file size and that captions fit the video.
+
+Gates run locally on Windows 11 with `CHARTPATCH_REGISTRY_ORIGIN` unset:
+
+| Command | Result |
+| --- | --- |
+| `pnpm exec tsx scripts/render-patch-videos.ts <1–4> --publish` | 4 MP4s: H.264 High, yuv420p, BT.709 matrix, primaries, and transfer, 30 fps; AAC stereo, 48 kHz, 192 kbps. 20.0, 19.2, 29.4, and 20.1 s. −14.1 to −14.0 LUFS, true peak −2.2 to −1.8 dBTP. No text outside the safe areas |
+| `pnpm lint` | Passed (508 files, 0 errors, 0 warnings) |
+| `pnpm typecheck` | Passed (19 tasks) |
+| `pnpm --filter @chartpatch/web test` | Passed: 269 tests across 18 files |
+| `pnpm build:site`, then `pnpm check:secrets` | Passed: 73 client and public files scanned clean |
+| `playwright test seo-blog.spec.ts` against the production build | Passed: 11 tests |
+
+Not run for this change: the other packages' unit tests, the full Playwright suite, and the consumer smoke test. Nobody has listened to the films yet: speech was checked by transcribing the finished mixes, and levels by measurement.
 
 ## Cache adapter typing, promise-chain hygiene, & atomic LRU swap (`v0.1.0-preview.2`) — 2026-12-26
 

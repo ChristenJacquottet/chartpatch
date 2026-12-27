@@ -24,7 +24,6 @@ function VideoPlayer({ video }: { video: BlogVideo }) {
   return (
     <video
       controls
-      muted
       playsInline
       preload="metadata"
       poster={video.poster}
@@ -32,6 +31,7 @@ function VideoPlayer({ video }: { video: BlogVideo }) {
       className="block h-full w-full object-contain"
     >
       <source src={video.src} type="video/mp4" />
+      <track kind="captions" src={video.captions} srcLang="en" label="English" />
     </video>
   );
 }
@@ -151,12 +151,13 @@ export function BlogVideoShowcase({ videos }: { videos: readonly BlogVideo[] }) 
             Watch &amp; download all {videos.length} launch videos
           </h2>
           <span className="font-mono text-xs text-muted-foreground">
-            30 fps · H.264 High · BT.709 · silent kinetic typography
+            30 fps · H.264 High · AAC stereo · Patch VO, SFX &amp; music
           </span>
         </div>
         <p className="max-w-3xl text-pretty text-sm leading-relaxed text-muted-foreground">
-          Play any cut right here or download the original MP4 directly for social posts, team
-          demos, or decks. Every clip is sized for its native frame with zero cropping.
+          Turn your sound on: Patch does the talking. Play any cut right here, with captions if you
+          want them, or download the original MP4 for social posts, team demos, or decks. Every clip
+          is sized for its native frame with zero cropping.
         </p>
       </div>
 

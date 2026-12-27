@@ -6,6 +6,8 @@ export interface BlogVideo {
   subtitle: string;
   src: string;
   poster: string;
+  /** WebVTT: what Patch says, and the sounds that matter. */
+  captions: string;
   aspect: BlogVideoAspect;
   resolution: string;
   width: number;
@@ -28,17 +30,18 @@ export const BLOG_VIDEOS_BY_SLUG: Readonly<Record<string, readonly BlogVideo[]>>
       subtitle: "Zero-row AI boundary, live chart refusals, copy-and-own blocks, and 50K Canvas",
       src: "/videos/03-linkedin-x-launch-hero-16x9.mp4",
       poster: "/videos/posters/03-linkedin-x-launch-hero-16x9.png",
+      captions: "/videos/captions/03-linkedin-x-launch-hero-16x9.vtt",
       aspect: "16/9",
       resolution: "1920×1080",
       width: 1920,
       height: 1080,
-      duration: "26s",
-      isoDuration: "PT26S",
+      duration: "29.4s",
+      isoDuration: "PT29S",
       channel: "LinkedIn / X / YouTube",
-      fileSize: "6.2 MB",
+      fileSize: "8.8 MB",
       downloadFilename: "03-linkedin-x-launch-hero-16x9.mp4",
       description:
-        "Full widescreen launch trailer starring Patch: your model picks the chart from field metadata while your server keeps every row, bad specs like donut-not-additive bounce back for automatic repair, edits redraw with zero refetch, and opt-in Apache ECharts renders 50,000 points on Canvas.",
+        "Full widescreen launch trailer, narrated by Patch: your model picks the chart from field metadata while your server keeps every row, bad specs like donut-not-additive bounce back for automatic repair, edits redraw with zero refetch, and opt-in Apache ECharts renders 50,000 points on Canvas.",
     },
     {
       id: "five-chart-crimes-1x1",
@@ -46,17 +49,18 @@ export const BLOG_VIDEOS_BY_SLUG: Readonly<Record<string, readonly BlogVideo[]>>
       subtitle: "Five analytical and privacy failures refused before a pixel renders",
       src: "/videos/04-social-five-chart-crimes-1x1.mp4",
       poster: "/videos/posters/04-social-five-chart-crimes-1x1.png",
+      captions: "/videos/captions/04-social-five-chart-crimes-1x1.vtt",
       aspect: "1/1",
       resolution: "1080×1080",
       width: 1080,
       height: 1080,
-      duration: "17s",
-      isoDuration: "PT17S",
+      duration: "20.1s",
+      isoDuration: "PT20S",
       channel: "LinkedIn / X Square",
-      fileSize: "4.4 MB",
+      fileSize: "6.1 MB",
       downloadFilename: "04-social-five-chart-crimes-1x1.mp4",
       description:
-        "Square social cut stepping through five real refusals from @chartpatch/core and chartTool(): a donut of averages (donut-not-additive), stacked percentages (stack-not-additive), silent duplicate-key summing (duplicate-keys), double-counted waterfall totals (waterfall-role-required), and customer rows blocked from LLM prompts.",
+        "Patch calls out five real refusals, one stamp each, from @chartpatch/core and chartTool(): a donut of averages (donut-not-additive), stacked percentages (stack-not-additive), silent duplicate-key summing (duplicate-keys), double-counted waterfall totals (waterfall-role-required), and customer rows blocked from LLM prompts.",
     },
     {
       id: "donut-of-averages-9x16",
@@ -64,17 +68,18 @@ export const BLOG_VIDEOS_BY_SLUG: Readonly<Record<string, readonly BlogVideo[]>>
       subtitle: "Donut of averages caught with donut-not-additive and repaired to bars",
       src: "/videos/01-tiktok-donut-of-averages-9x16.mp4",
       poster: "/videos/posters/01-tiktok-donut-of-averages-9x16.png",
+      captions: "/videos/captions/01-tiktok-donut-of-averages-9x16.vtt",
       aspect: "9/16",
       resolution: "1080×1920",
       width: 1080,
       height: 1920,
-      duration: "18s",
-      isoDuration: "PT18S",
+      duration: "20s",
+      isoDuration: "PT20S",
       channel: "TikTok / Reels / Shorts",
-      fileSize: "4.2 MB",
+      fileSize: "6.0 MB",
       downloadFilename: "01-tiktok-donut-of-averages-9x16.mp4",
       description:
-        "Vertical short tracing an average-revenue donut request: validateChart() stamps REFUSED with CHART_INVALID (donut-not-additive), and the model repairs the spec to a vertical bar chart while receiving zero data rows.",
+        "Patch talks you through an average-revenue donut request: validateChart() stamps REFUSED with CHART_INVALID (donut-not-additive), and the model repairs the spec to a vertical bar chart while receiving zero data rows.",
     },
     {
       id: "zero-row-privacy-9x16",
@@ -82,17 +87,18 @@ export const BLOG_VIDEOS_BY_SLUG: Readonly<Record<string, readonly BlogVideo[]>>
       subtitle: "What the model sees (rows: 0) vs. what your user sees, across any SDK",
       src: "/videos/02-tiktok-zero-row-privacy-9x16.mp4",
       poster: "/videos/posters/02-tiktok-zero-row-privacy-9x16.png",
+      captions: "/videos/captions/02-tiktok-zero-row-privacy-9x16.vtt",
       aspect: "9/16",
       resolution: "1080×1920",
       width: 1080,
       height: 1920,
-      duration: "17.6s",
-      isoDuration: "PT18S",
+      duration: "19.2s",
+      isoDuration: "PT19S",
       channel: "TikTok / Reels / Shorts",
-      fileSize: "4.4 MB",
+      fileSize: "6.8 MB",
       downloadFilename: "02-tiktok-zero-row-privacy-9x16.mp4",
       description:
-        "Vertical short comparing the row-free summary sent to the model (datasetId, field metadata, rowCount, rows: 0) against the live chart, deterministic callouts, and exact table shown to your user—working with Vercel AI SDK, assistant-ui, OpenAI, Anthropic, Gemini, MCP Apps, Postgres, Drizzle, Prisma, DuckDB, Cube, and Metabase.",
+        "Patch, both eyes covered, compares the row-free summary sent to the model (datasetId, field metadata, rowCount, rows: 0) against the live chart, deterministic callouts, and exact table shown to your user—working with Vercel AI SDK, assistant-ui, OpenAI, Anthropic, Gemini, MCP Apps, Postgres, Drizzle, Prisma, DuckDB, Cube, and Metabase.",
     },
   ],
 };

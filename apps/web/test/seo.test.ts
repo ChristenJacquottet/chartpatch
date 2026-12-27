@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import robots from "../app/robots";
@@ -191,6 +191,26 @@ describe("blog video showcase", () => {
       expect(existsSync(posterPath), video.poster).toBe(true);
       expect(statSync(mp4Path).size, video.src).toBeGreaterThan(0);
       expect(statSync(posterPath).size, video.poster).toBeGreaterThan(0);
+    }
+  });
+
+  it("captions every video with what Patch says, inside the length it advertises", () => {
+    for (const video of getBlogVideos(WATCH_PATCH_VIDEOS_SLUG) ?? []) {
+      const vtt = readFileSync(path.join(publicDir, video.captions), "utf8");
+      expect(vtt.startsWith("WEBVTT\n\n"), video.captions).toBe(true);
+      expect(vtt, video.captions).toContain("chartpatch.dev");
+      const ends = [...vtt.matchAll(/--> 00:(\d\d\.\d{3})/g)].map(([, at]) => Number(at));
+      expect(ends.length, video.captions).toBeGreaterThan(4);
+      expect(Math.max(...ends), video.captions).toBeLessThanOrEqual(
+        Number.parseFloat(video.duration),
+      );
+    }
+  });
+
+  it("states the size of the file people download", () => {
+    for (const video of getBlogVideos(WATCH_PATCH_VIDEOS_SLUG) ?? []) {
+      const { size } = statSync(path.join(publicDir, video.src));
+      expect(video.fileSize, video.src).toBe(`${(size / 1e6).toFixed(1)} MB`);
     }
   });
 

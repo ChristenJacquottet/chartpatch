@@ -207,6 +207,8 @@ test.describe("technical SEO & blog", () => {
         const source = video.querySelector("source");
         return {
           controls: video.controls,
+          muted: video.muted,
+          captions: video.querySelector("track[kind=captions]")?.getAttribute("src"),
           playsInline: video.playsInline,
           preload: video.getAttribute("preload"),
           ariaLabel: video.getAttribute("aria-label"),
@@ -220,6 +222,7 @@ test.describe("technical SEO & blog", () => {
 
     for (const meta of videoMeta) {
       expect(meta.controls).toBe(true);
+      expect(meta.muted, "Play must be heard").toBe(false);
       expect(meta.playsInline).toBe(true);
       expect(meta.preload).toBe("metadata");
       expect(meta.ariaLabel).toBeTruthy();
@@ -231,6 +234,12 @@ test.describe("technical SEO & blog", () => {
       expect(posterRes.status(), meta.poster!).toBe(200);
       expect(posterRes.headers()["content-type"], meta.poster!).toContain("image/png");
       expect((await posterRes.body()).byteLength, meta.poster!).toBeGreaterThan(10_000);
+
+      expect(meta.captions).toMatch(/^\/videos\/captions\/.+\.vtt$/);
+      const captionsRes = await request.get(meta.captions!);
+      expect(captionsRes.status(), meta.captions!).toBe(200);
+      expect(captionsRes.headers()["content-type"], meta.captions!).toContain("text/vtt");
+      expect(await captionsRes.text()).toMatch(/^WEBVTT/);
 
       const mp4Res = await request.get(meta.src!);
       expect(mp4Res.status(), meta.src!).toBe(200);

@@ -1,0 +1,25 @@
+WEBVTT
+
+00:00.300 --> 00:02.730
+Whoa, whoa, nope! Not allowed to look at that!
+
+00:03.223 --> 00:06.043
+What I see: column names, a row count,
+
+00:06.131 --> 00:07.621
+and zero rows.
+
+00:07.621 --> 00:10.281
+What your user sees? Everything.
+
+00:10.495 --> 00:12.845
+Keep your SDK. Keep your data.
+
+00:12.945 --> 00:14.525
+I’ll keep the patch on.
+
+00:14.683 --> 00:16.553
+Zero rows sent to the model.
+
+00:16.883 --> 00:18.323
+chartpatch.dev!
