@@ -1,7 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
+const VIDEO_SHOWCASE_SLUG = "watch-patch-catch-chart-crimes";
+
 const BLOG_SLUGS = [
+  VIDEO_SHOWCASE_SLUG,
   "why-we-stopped-sending-database-rows-to-llms-for-charts",
   "chartpatch-vs-assistant-ui-evilcharts-json-render-gpt-vis",
   "seven-chart-crimes-llms-commit-and-how-to-catch-them",
@@ -143,4 +146,121 @@ test.describe("technical SEO & blog", () => {
       }
     });
   }
+
+  test("video showcase post renders 4 MP4 videos, posters, downloads, VideoObject JSON-LD, and /md route", async ({
+    page,
+    request,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+
+    const path = `/blog/${VIDEO_SHOWCASE_SLUG}`;
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(200);
+    await page.waitForLoadState("load");
+
+    const mdRoute = await request.get(`/md/blog/${VIDEO_SHOWCASE_SLUG}`);
+    expect(mdRoute.status()).toBe(200);
+    expect(mdRoute.headers()["content-type"]).toContain("text/markdown");
+    expect(await mdRoute.text()).toContain("Watch Patch Catch Chart Crimes");
+
+    const schemas = await readJsonLd(page);
+    const posting = schemas.find((s) => s["@type"] === "BlogPosting");
+    const videoObjects = schemas.filter((s) => s["@type"] === "VideoObject");
+    expect(posting, "BlogPosting JSON-LD").toBeDefined();
+    expect(videoObjects, "VideoObject JSON-LD count").toHaveLength(4);
+    for (const item of videoObjects) {
+      expect(item.name).toBeTruthy();
+      expect(item.description).toBeTruthy();
+      expect(String(item.contentUrl)).toMatch(/^https?:\/\/.+\/videos\/.+\.mp4$/);
+      expect(String(item.contentUrl)).not.toMatch(/localhost|127\.0\.0\.1/i);
+      const thumbs = item.thumbnailUrl as string[];
+      expect(Array.isArray(thumbs) && thumbs.length > 0).toBe(true);
+      expect(String(thumbs[0])).toMatch(/^https?:\/\/.+\/videos\/posters\/.+\.png$/);
+      expect(String(thumbs[0])).not.toMatch(/localhost|127\.0\.0\.1/i);
+      expect(item.uploadDate).toBe("2026-12-27T00:00:00Z");
+      expect(String(item.duration)).toMatch(/^PT\d+S$/);
+    }
+
+    const videos = page.locator("video");
+    await expect(videos).toHaveCount(4);
+
+    // Check rendered box proportions at desktop width (16:9 hero, 1:1 square, two 9:16 vertical).
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const expectedRatios = [16 / 9, 1, 9 / 16, 9 / 16];
+    for (let i = 0; i < expectedRatios.length; i++) {
+      const box = await videos.nth(i).boundingBox();
+      expect(box, `video ${i} bounding box`).not.toBeNull();
+      const actualRatio = box!.width / box!.height;
+      expect(Math.abs(actualRatio - expectedRatios[i]!), `video ${i} aspect ratio`).toBeLessThan(
+        0.05,
+      );
+    }
+
+    const videoMeta = await videos.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const video = node as HTMLVideoElement;
+        const source = video.querySelector("source");
+        return {
+          controls: video.controls,
+          playsInline: video.playsInline,
+          preload: video.getAttribute("preload"),
+          ariaLabel: video.getAttribute("aria-label"),
+          poster: video.getAttribute("poster"),
+          src: source?.getAttribute("src") ?? video.getAttribute("src"),
+          type: source?.getAttribute("type"),
+          canPlayMp4: video.canPlayType('video/mp4; codecs="avc1.640028"'),
+        };
+      }),
+    );
+
+    for (const meta of videoMeta) {
+      expect(meta.controls).toBe(true);
+      expect(meta.playsInline).toBe(true);
+      expect(meta.preload).toBe("metadata");
+      expect(meta.ariaLabel).toBeTruthy();
+      expect(meta.poster).toMatch(/^\/videos\/posters\/.+\.png$/);
+      expect(meta.src).toMatch(/^\/videos\/.+\.mp4$/);
+      expect(meta.type).toBe("video/mp4");
+
+      const posterRes = await request.get(meta.poster!);
+      expect(posterRes.status(), meta.poster!).toBe(200);
+      expect(posterRes.headers()["content-type"], meta.poster!).toContain("image/png");
+      expect((await posterRes.body()).byteLength, meta.poster!).toBeGreaterThan(10_000);
+
+      const mp4Res = await request.get(meta.src!);
+      expect(mp4Res.status(), meta.src!).toBe(200);
+      expect(mp4Res.headers()["content-type"], meta.src!).toContain("video/mp4");
+      expect((await mp4Res.body()).byteLength, meta.src!).toBeGreaterThan(100_000);
+    }
+
+    // When the browser includes H.264 decoding, wait for metadata and assert dimensions loaded.
+    if (videoMeta.every((m) => m.canPlayMp4 !== "")) {
+      await expect
+        .poll(async () =>
+          videos.evaluateAll((nodes) =>
+            nodes.every((n) => {
+              const v = n as HTMLVideoElement;
+              return v.readyState >= 1 && v.videoWidth > 0 && v.videoHeight > 0;
+            }),
+          ),
+        )
+        .toBe(true);
+    }
+
+    const downloadLinks = page.getByRole("link", { name: /^Download MP4:/ });
+    await expect(downloadLinks).toHaveCount(4);
+    for (let i = 0; i < 4; i++) {
+      const link = downloadLinks.nth(i);
+      await expect(link).toHaveAttribute("href", /^\/videos\/.+\.mp4$/);
+      await expect(link).toHaveAttribute("download", /\.mp4$/);
+    }
+
+    expect(consoleErrors, "console errors").toEqual([]);
+    expect(pageErrors, "page errors").toEqual([]);
+  });
 });

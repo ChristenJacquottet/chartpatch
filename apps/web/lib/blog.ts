@@ -1,7 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { type BlogVideo, getBlogVideos, WATCH_PATCH_VIDEOS_SLUG } from "@/lib/blog-videos";
 import { PRODUCTION_ORIGIN, registryOrigin } from "@/lib/install";
 import { siteUrl } from "@/lib/site-url";
+
+export type { BlogVideo } from "@/lib/blog-videos";
 
 const contentDir = path.resolve(process.cwd(), "content/blog");
 
@@ -14,9 +17,11 @@ export interface BlogPost {
   readingTime: string;
   tags: string[];
   body: string;
+  videos?: readonly BlogVideo[];
 }
 
 export const BLOG_SLUGS: readonly string[] = [
+  WATCH_PATCH_VIDEOS_SLUG,
   "why-we-stopped-sending-database-rows-to-llms-for-charts",
   "chartpatch-vs-assistant-ui-evilcharts-json-render-gpt-vis",
   "seven-chart-crimes-llms-commit-and-how-to-catch-them",
@@ -51,6 +56,7 @@ function parse(slug: string, raw: string): BlogPost {
       meta[line.slice(0, colon).trim()] = stripQuotes(line.slice(colon + 1).trim());
     }
   }
+  const videos = getBlogVideos(slug);
   return {
     slug,
     title: meta.title ?? slug,
@@ -60,6 +66,7 @@ function parse(slug: string, raw: string): BlogPost {
     readingTime: meta.readingTime ?? "",
     tags: parseTags(meta.tags),
     body: match ? raw.slice(match[0].length) : raw,
+    ...(videos ? { videos } : {}),
   };
 }
 

@@ -1,8 +1,11 @@
+import { existsSync, statSync } from "node:fs";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import robots from "../app/robots";
 import sitemap from "../app/sitemap";
 import { serializeJsonLd } from "../components/json-ld";
-import { BLOG_SLUGS } from "../lib/blog";
+import { BLOG_SLUGS, getBlogPost } from "../lib/blog";
+import { buildVideoObjectSchema, getBlogVideos, WATCH_PATCH_VIDEOS_SLUG } from "../lib/blog-videos";
 import { DOC_ORDER } from "../lib/docs";
 import { BLOCKS } from "../lib/examples";
 
@@ -91,7 +94,8 @@ describe("sitemap", () => {
     ];
 
     expect(BLOCKS).toHaveLength(14);
-    expect(BLOG_SLUGS).toHaveLength(4);
+    expect(BLOG_SLUGS).toHaveLength(5);
+    expect(BLOG_SLUGS).toContain(WATCH_PATCH_VIDEOS_SLUG);
     for (const expected of expectedUrls) {
       expect(urls).toContain(expected);
     }
@@ -162,5 +166,66 @@ describe("serializeJsonLd", () => {
     ];
     const serialized = serializeJsonLd(schemas);
     expect(JSON.parse(serialized)).toEqual(schemas);
+  });
+});
+
+describe("blog video showcase", () => {
+  const publicDir = path.resolve(import.meta.dirname, "../public");
+
+  it("attaches all four launch videos with existing MP4 and poster assets", () => {
+    const post = getBlogPost(WATCH_PATCH_VIDEOS_SLUG);
+    expect(post).not.toBeNull();
+    expect(post?.publishedAt).toBe("2026-12-27");
+
+    const videos = post?.videos ?? [];
+    expect(videos).toEqual(getBlogVideos(WATCH_PATCH_VIDEOS_SLUG));
+    expect(videos).toHaveLength(4);
+    expect(videos.map((v) => v.aspect)).toEqual(["16/9", "1/1", "9/16", "9/16"]);
+
+    for (const video of videos) {
+      expect(video.src).toMatch(/^\/videos\/.+\.mp4$/);
+      expect(video.poster).toMatch(/^\/videos\/posters\/.+\.png$/);
+      const mp4Path = path.join(publicDir, video.src);
+      const posterPath = path.join(publicDir, video.poster);
+      expect(existsSync(mp4Path), video.src).toBe(true);
+      expect(existsSync(posterPath), video.poster).toBe(true);
+      expect(statSync(mp4Path).size, video.src).toBeGreaterThan(0);
+      expect(statSync(posterPath).size, video.poster).toBeGreaterThan(0);
+    }
+  });
+
+  it("builds valid escaped VideoObject JSON-LD with canonical HTTPS URLs", () => {
+    const videos = getBlogVideos(WATCH_PATCH_VIDEOS_SLUG) ?? [];
+    expect(videos).toHaveLength(4);
+
+    const schemas = videos.map((video) =>
+      buildVideoObjectSchema(video, {
+        origin: "https://chartpatch.dev",
+        pageUrl: `https://chartpatch.dev/blog/${WATCH_PATCH_VIDEOS_SLUG}`,
+        uploadDate: "2026-12-27",
+      }),
+    );
+
+    const serialized = serializeJsonLd(schemas);
+    expect(serialized).not.toContain("<");
+    expect(serialized).not.toMatch(/localhost|127\.0\.0\.1/i);
+
+    const parsed = JSON.parse(serialized) as Record<string, unknown>[];
+    expect(parsed).toHaveLength(4);
+    for (const item of parsed) {
+      expect(item["@context"]).toBe("https://schema.org");
+      expect(item["@type"]).toBe("VideoObject");
+      expect(item.encodingFormat).toBe("video/mp4");
+      expect(item.uploadDate).toBe("2026-12-27T00:00:00Z");
+      expect(String(item.contentUrl)).toMatch(/^https:\/\/chartpatch\.dev\/videos\/.+\.mp4$/);
+      expect(Array.isArray(item.thumbnailUrl)).toBe(true);
+      expect(String((item.thumbnailUrl as string[])[0])).toMatch(
+        /^https:\/\/chartpatch\.dev\/videos\/posters\/.+\.png$/,
+      );
+      expect(String(item.embedUrl)).toMatch(
+        /^https:\/\/chartpatch\.dev\/blog\/watch-patch-catch-chart-crimes#.+$/,
+      );
+      expect(String(item.duration)).toMatch(/^PT\d+S$/);
+    }
   });
 });

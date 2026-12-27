@@ -72,6 +72,12 @@ export default function BlogIndexPage() {
                 <span>{post.readingTime}</span>
                 <span aria-hidden="true">·</span>
                 <span>{post.author}</span>
+                {post.videos && post.videos.length > 0 ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <Badge variant="default">{post.videos.length} videos</Badge>
+                  </>
+                ) : null}
               </div>
 
               <h2 className="font-display text-2xl text-balance sm:text-3xl">

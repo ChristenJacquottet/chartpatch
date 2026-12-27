@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BlogVideoShowcase } from "@/components/blog-video-showcase";
 import { JsonLd } from "@/components/json-ld";
 import { Markdown } from "@/components/markdown";
 import { PageHeader } from "@/components/page-header";
@@ -12,6 +13,8 @@ import {
   formatPublishedDate,
   getBlogPost,
 } from "@/lib/blog";
+import { buildVideoObjectSchema } from "@/lib/blog-videos";
+import { cn } from "@/lib/utils";
 
 type Params = Promise<{ slug: string }>;
 
@@ -26,6 +29,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
   const origin = canonicalOrigin();
   const canonicalUrl = `${origin}/blog/${post.slug}`;
+  const heroVideo = post.videos?.find((video) => video.aspect === "16/9");
+  const ogImage = heroVideo
+    ? { url: heroVideo.poster, width: heroVideo.width, height: heroVideo.height }
+    : { url: "/og/home.png", width: 1280, height: 640 };
 
   return {
     title: `${post.title} · Chartpatch Blog`,
@@ -42,13 +49,13 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
       publishedTime: post.publishedAt,
       authors: [post.author],
       tags: post.tags,
-      images: [{ url: "/og/home.png", width: 1280, height: 640 }],
+      images: [ogImage],
     },
     twitter: {
       card: "summary_large_image",
       title: post.title,
       description: post.description,
-      images: ["/og/home.png"],
+      images: [ogImage.url],
     },
   };
 }
@@ -60,6 +67,9 @@ export default async function BlogPostPage({ params }: { params: Params }) {
 
   const origin = canonicalOrigin();
   const canonicalUrl = `${origin}/blog/${post.slug}`;
+  const videos = post.videos ?? [];
+  const hasVideos = videos.length > 0;
+  const heroVideo = videos.find((video) => video.aspect === "16/9");
   const blogPostingSchema: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "BlogPosting",
@@ -72,22 +82,32 @@ export default async function BlogPostPage({ params }: { params: Params }) {
     mainEntityOfPage: { "@type": "WebPage", "@id": canonicalUrl },
     url: canonicalUrl,
     keywords: post.tags.join(", "),
-    image: `${origin}/og/home.png`,
+    image: heroVideo ? `${origin}${heroVideo.poster}` : `${origin}/og/home.png`,
   };
+  const videoSchemas = videos.map((video) =>
+    buildVideoObjectSchema(video, {
+      origin,
+      pageUrl: canonicalUrl,
+      uploadDate: post.publishedAt,
+    }),
+  );
+  const structuredData =
+    videoSchemas.length > 0 ? [blogPostingSchema, ...videoSchemas] : blogPostingSchema;
 
   // The page's own "# Title" moves into the header band; the Markdown twin keeps it in place.
   const [heading, title = post.title] = /^\s*# (.+)\r?\n/.exec(post.body) ?? [""];
   const morePosts = allBlogPosts().filter((other) => other.slug !== post.slug);
   const primaryTag = post.tags[0] ?? "Engineering";
+  const contentWidth = hasVideos ? "max-w-5xl" : "max-w-3xl";
 
   return (
     <main>
-      <JsonLd data={blogPostingSchema} />
+      <JsonLd data={structuredData} />
 
       <PageHeader
         title={<span className="block break-words text-3xl sm:text-4xl">{title}</span>}
         icon="docs"
-        width="max-w-3xl"
+        width={contentWidth}
         above={
           <p className="flex flex-wrap items-center gap-1.5">
             <Link href="/blog" className="font-medium underline underline-offset-4">
@@ -120,8 +140,10 @@ export default async function BlogPostPage({ params }: { params: Params }) {
         ) : null}
       </PageHeader>
 
-      <div className="mx-auto flex max-w-3xl flex-col gap-12 px-4 py-10">
-        <article className="min-w-0">
+      <div className={cn("mx-auto flex flex-col gap-12 px-4 py-10", contentWidth)}>
+        {hasVideos ? <BlogVideoShowcase videos={videos} /> : null}
+
+        <article className="min-w-0 max-w-3xl">
           <div className="min-w-0 [&_:not(pre)>code]:break-words">
             <Markdown>{post.body.slice(heading.length)}</Markdown>
           </div>
