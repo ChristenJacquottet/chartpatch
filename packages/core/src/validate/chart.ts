@@ -401,7 +401,15 @@ class Checker {
       if (c) this.seriesCount(c);
     }
     if (spec.label !== undefined) this.field(spec.label, ["label"]);
-    if (!x || !y) return;
+    if (spec.x === spec.y) {
+      this.issues.push(
+        issue("scatter-same-axes", "A scatter plot requires two distinct measures for x and y.", {
+          path: ["y"],
+          fieldId: spec.y,
+        }),
+      );
+    }
+    if (!x || !y || spec.x === spec.y) return;
     const points = this.rows.filter((r) => r[x.id] !== null && r[y.id] !== null).length;
     if (points > LIMITS.plottedPoints) {
       this.issues.push(

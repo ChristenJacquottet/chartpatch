@@ -156,6 +156,7 @@ const FIXED_ISSUE_MESSAGES: Readonly<Record<string, string>> = {
     "This dataset includes a step-role field; specify roleField to separate totals from deltas.",
   "waterfall-unmarked-total":
     "A category row looks like a total; provide roleField to separate totals from deltas.",
+  "scatter-same-axes": "A scatter plot requires two distinct measures for x and y.",
   "heatmap-same-axes": "A heatmap requires two distinct dimensions for x and y.",
   "heatmap-too-many-cells": "Too many cells for a heatmap; aggregate or filter upstream.",
   "data-scope-change":
