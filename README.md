@@ -9,7 +9,7 @@
 
 The model proposes the chart. Your server supplies the rows. A runtime validator sits between them — catching misleading specs (like a donut of averages) as structured errors the model can repair, never silently rendering a wrong chart.
 
-**[Live demo](https://chartpatch.dev)** (no signup, sample data) · [Workbench](https://chartpatch.dev/examples/workbench) · [Liveboard](https://chartpatch.dev/examples/liveboard) · [50k Canvas](https://chartpatch.dev/examples/high-density) · [Chat](https://chartpatch.dev/examples/chat) · [Studio](https://chartpatch.dev/playground) · [AI SDK Starter](https://chartpatch.dev/examples/ai-sdk-starter) · [Dashboard](https://chartpatch.dev/examples/dashboard) · [Gallery](https://chartpatch.dev/charts) · [Docs](https://chartpatch.dev/docs) · [Blog](https://chartpatch.dev/blog)
+**[Live demo](https://chartpatch.dev)** (no signup, sample data) · [Workbench](https://chartpatch.dev/examples/workbench) · [Patchboard](https://chartpatch.dev/examples/patchboard) · [50k Canvas](https://chartpatch.dev/examples/high-density) · [Chat](https://chartpatch.dev/examples/chat) · [Studio](https://chartpatch.dev/playground) · [AI SDK Starter](https://chartpatch.dev/examples/ai-sdk-starter) · [Dashboard](https://chartpatch.dev/examples/dashboard) · [Gallery](https://chartpatch.dev/charts) · [Docs](https://chartpatch.dev/docs) · [Blog](https://chartpatch.dev/blog)
 
 [![CI](https://github.com/ChristenJacquottet/chartpatch/actions/workflows/ci.yml/badge.svg)](https://github.com/ChristenJacquottet/chartpatch/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
@@ -18,6 +18,13 @@ The model proposes the chart. Your server supplies the rows. A runtime validator
 [![Chartpatch demo loop: scripted chat answer, in-place bar switch, gallery, and shadcn install](docs/launch/hero-loop.webp)](https://chartpatch.dev)
 
 Copy-and-own React blocks on shadcn/ui and Recharts, with zero-row adapters for the Vercel AI SDK, `assistant-ui`, MCP Apps (`@chartpatch/mcp`), and direct provider SDKs.
+
+<a href="https://github.com/ChristenJacquottet/chartpatch">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/star-cta-on-dark.svg">
+    <img src="docs/brand/star-cta.svg" width="640" alt="Star Chartpatch on GitHub. Patch, the mascot, looks at a star: “Finally, something I’m allowed to look at.”">
+  </picture>
+</a>
 
 ## Install in one command
 
@@ -108,7 +115,7 @@ pnpm exec turbo run build --filter=@chartpatch/web^...
 pnpm dev
 ```
 
-Open [http://localhost:3000/examples/ai-sdk-starter](http://localhost:3000/examples/ai-sdk-starter), ask for a donut of account averages, inspect the rejection and repaired bars across reloads, then click **Repeat the mistake** to see the exact-value table fallback. ([Starter guide](packages/ai-sdk/examples/README.md) · [AI chat docs](apps/web/content/docs/ai-chat.md))
+Open [http://localhost:3000/examples/ai-sdk-starter](http://localhost:3000/examples/ai-sdk-starter), click **Try a donut of averages**, open the refused and repaired steps to read the exact request behind each one, then click **Force two refusals** to see the exact-value table fallback. ([Starter guide](packages/ai-sdk/examples/README.md) · [AI chat docs](apps/web/content/docs/ai-chat.md))
 
 ## Render a copied block
 
@@ -145,7 +152,7 @@ Every item is installable by URL (`https://chartpatch.dev/r/<item>.json`) or as 
 | `@chartpatch/assistant-ui` | Runtime, transports, and tool UI that put Chartpatch results in an `assistant-ui` thread. |
 | `@chartpatch/mcp` | Zero-row Model Context Protocol server (`chart_propose`, `chart_suggest`, `chart_edit`, `chart_insights`) over stdio/HTTP with CSP-safe `ui://chartpatch/chart/<resultId>` MCP Apps views. |
 
-Workspace-private v0.2 preview packages in-tree (not yet published to npm; see [ADR 0011](docs/decisions/0011-opt-in-echarts-canvas-engine.md) and [ADR 0012](docs/decisions/0012-tenant-safe-cache-and-bi-kit.md)): `@chartpatch/echarts` (opt-in modular Apache ECharts Canvas & DOM-free Node.js SSR SVG engine for 50,000+ points — [ECharts docs](apps/web/content/docs/echarts.md) · [50k Canvas demo](https://chartpatch.dev/examples/high-density)), `@chartpatch/cache` (tenant-safe SWR dataset caching with singleflight coalescing and Memory LRU / Cloudflare KV / Redis / Upstash adapters — [caching docs](apps/web/content/docs/caching.md)), and `@chartpatch/bi-kit` (toggleable drill-down, cross-filtering, Liveboard pinning, underlying data drawer, formula-safe exports, and goal reference lines — [BI features docs](apps/web/content/docs/bi-features.md) · [Liveboard showcase](https://chartpatch.dev/examples/liveboard)).
+Workspace-private v0.2 preview packages in-tree (not yet published to npm; see [ADR 0011](docs/decisions/0011-opt-in-echarts-canvas-engine.md) and [ADR 0012](docs/decisions/0012-tenant-safe-cache-and-bi-kit.md)): `@chartpatch/echarts` (opt-in modular Apache ECharts Canvas & DOM-free Node.js SSR SVG engine for 50,000+ points — [ECharts docs](apps/web/content/docs/echarts.md) · [50k Canvas demo](https://chartpatch.dev/examples/high-density)), `@chartpatch/cache` (tenant-safe SWR dataset caching with singleflight coalescing and Memory LRU / Cloudflare KV / Redis / Upstash adapters — [caching docs](apps/web/content/docs/caching.md)), and `@chartpatch/bi-kit` (toggleable drill-down, cross-filtering, Liveboard pinning, underlying data drawer, formula-safe exports, and goal reference lines — [BI features docs](apps/web/content/docs/bi-features.md) · [Patchboard showcase](https://chartpatch.dev/examples/patchboard)).
 
 ## How it compares
 

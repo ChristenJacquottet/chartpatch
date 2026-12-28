@@ -2,6 +2,8 @@
 
 Thanks for stopping by. Whether you are a first-time open-source contributor or working with a coding agent, small focused PRs, docs fixes, bug reports, and ideas are all welcome here. The full architecture and agent guide lives in [AGENTS.md](AGENTS.md); this page is the quick version.
 
+If you enjoy working in the repo or your fork of it, and have not starred it yet, [a GitHub star](https://github.com/ChristenJacquottet/chartpatch) helps other people find it. Thank you!
+
 ## 4-step PR flow
 
 1. **Pick a task.** Browse open [`good first issue`s](https://github.com/ChristenJacquottet/chartpatch/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) (each names exact files and tests), or start a [GitHub Discussion](https://github.com/ChristenJacquottet/chartpatch/discussions) / [issue](https://github.com/ChristenJacquottet/chartpatch/issues) first if you want to propose a larger change.

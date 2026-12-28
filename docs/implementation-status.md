@@ -4,6 +4,15 @@ Update this file at the end of every phase or meaningful slice (SPEC.md §24). R
 
 _Last updated: 2026-12-28_
 
+## Wave 1 interface upgrades (#32, #33, #34, #35) — 2026-12-28
+
+- **Navigation (#32):** a compact 56 px `PageHeader`, an Examples menu in the header, and an `/examples` index. The chart type picker names combo, funnel, waterfall and heatmap charts.
+- **Chart marks (#33):** right-click events on marks (from the keyboard too on funnel and heatmap), selected, dimmed and excluded states on bars and donuts, drawn reference lines on basic bar, line and area charts, a `ChartContextMenu`, drilling into any dimension, and exclude filters. `usePatchboard` is the main name and the `Liveboard` names stay as aliases. Every new prop is optional.
+- **AI SDK starter (#34):** the conversation on one side and the exact model requests on the other. The privacy badge comes from a scan of every request in the turn.
+- **Chat (#35):** `AnalyticsChat` can fill its container with a scrolling thread and a pinned composer (`layout="contained"`). `inline` stays the default.
+
+CI passed on each pull request before its merge and on `main` at `95642c9`, which holds all four: lint, types, unit tests, builds, registry validation, `release:check`, Chromium end-to-end tests, visual baselines and the consumer install. The local commands and test counts are in each pull request. The starter's live mode was checked against a fake local provider only, not a real model.
+
 ## Liveboard keyboard drill navigation — 2026-12-28
 
 Escape moves up one drill level in Liveboard. An open drawer gets the first Escape.
