@@ -203,7 +203,7 @@ test.describe("site header", () => {
       "/examples",
       "/examples/chat",
       "/examples/ai-sdk-starter",
-      "/examples/liveboard",
+      "/examples/patchboard",
       "/examples/workbench",
       "/examples/dashboard",
       "/examples/high-density",
@@ -227,7 +227,7 @@ test.describe("site header", () => {
       ["/docs/agents", "Agents"],
       ["/charts/bar-basic", "Gallery"],
       ["/examples", "Examples"],
-      ["/examples/liveboard", "Examples"],
+      ["/examples/patchboard", "Examples"],
     ] as const) {
       await page.goto(path);
       await expect(current, path).toHaveText(label);
@@ -258,7 +258,7 @@ test.describe("site header", () => {
       "/docs/agents",
       "/examples/chat",
       "/examples/ai-sdk-starter",
-      "/examples/liveboard",
+      "/examples/patchboard",
       "/examples/workbench",
       "/examples/dashboard",
       "/examples/high-density",
@@ -325,7 +325,7 @@ test.describe("site header", () => {
         await inline.getByRole("button", { name: "Examples", exact: true }).click();
         const dropdown = page.getByRole("region", { name: "Examples" });
         await expect(dropdown).toBeVisible();
-        await expect(dropdown.getByRole("link", { name: /^Liveboard/ })).toBeVisible();
+        await expect(dropdown.getByRole("link", { name: /^Patchboard/ })).toBeVisible();
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );
@@ -336,7 +336,7 @@ test.describe("site header", () => {
         const open = page.getByRole("navigation", { name: "Explore" });
         await expect(open.getByRole("link", { name: /^Examples/ })).toBeVisible();
         await expect(open.getByRole("link", { name: /^Chat/ })).toBeVisible();
-        await expect(open.getByRole("link", { name: /^Liveboard/ })).toBeVisible();
+        await expect(open.getByRole("link", { name: /^Patchboard/ })).toBeVisible();
         await expect(open.getByRole("link", { name: /^High-density/ })).toBeVisible();
         await expect(open.getByRole("link", { name: /^AI SDK starter/ })).toBeVisible();
         const overflow = await page.evaluate(
@@ -458,7 +458,7 @@ test.describe("site", () => {
     const expectedRoutes = [
       ["Chat", "/examples/chat"],
       ["AI SDK starter", "/examples/ai-sdk-starter"],
-      ["Liveboard", "/examples/liveboard"],
+      ["Patchboard", "/examples/patchboard"],
       ["Workbench", "/examples/workbench"],
       ["Dashboard", "/examples/dashboard"],
       ["High-density", "/examples/high-density"],

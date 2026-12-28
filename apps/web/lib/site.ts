@@ -91,11 +91,11 @@ export const EXAMPLE_GROUPS: ExampleGroup[] = [
     items: [
       {
         group: "explore",
-        href: "/examples/liveboard",
-        label: "Liveboard",
+        href: "/examples/patchboard",
+        label: "Patchboard",
         blurb: "Right-click any mark",
         summary:
-          "Explore a tenant-scoped board with drill-down, cross-filtering, pinning, underlying data, and formula-safe exports.",
+          "Right-click any mark to drill, exclude, or read its rows, on a tenant-scoped board with goals, pins, and safe exports.",
         icon: "bar",
       },
       {
