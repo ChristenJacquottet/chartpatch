@@ -24,6 +24,8 @@ export interface DrillStep {
   dimensionField: string;
   value: Scalar;
   displayValue?: string;
+  /** Target breakdown dimension chosen when drilling from this step (Drill Anywhere). */
+  nextDimensionField?: string;
 }
 
 export interface DrillState {
@@ -33,10 +35,21 @@ export interface DrillState {
   currentDepth: number;
   canDrillFurther: boolean;
   activeFilters: Record<string, Scalar>;
+  /**
+   * Dimensions still available to drill into from the current level.
+   * When `availableDimensions` is provided, contains every pool dimension not yet
+   * used in `path` and not the active axis. Otherwise contains the next linear level.
+   */
+  remainingDimensions: readonly DrillLevel[];
 }
 
 export interface UseDrillDownOptions {
   levels: readonly DrillLevel[];
+  /**
+   * Optional pool of drillable dimensions for multi-dimension "Drill Anywhere".
+   * When omitted, behaves identically to the linear `levels` hierarchy.
+   */
+  availableDimensions?: readonly DrillLevel[];
   initialPath?: readonly DrillStep[];
   /** Let an unhandled Escape step back one level. Off by default. */
   escapeToStepBack?: boolean;
@@ -45,7 +58,11 @@ export interface UseDrillDownOptions {
 }
 
 export interface UseDrillDownReturn extends DrillState {
-  drillInto: (value: Scalar, displayValue?: string) => boolean;
+  drillInto: (
+    value: Scalar,
+    displayValue?: string,
+    targetDimension?: DrillLevel | string,
+  ) => boolean;
   jumpTo: (depth: number) => void;
   stepBack: () => void;
   reset: () => void;
@@ -57,6 +74,10 @@ export interface DrillBreadcrumbProps {
   onJumpTo: (depth: number) => void;
   onReset?: () => void;
   rootLabel?: string;
+  /** Active breakdown level (helpful in Drill Anywhere mode when deviating from linear `levels`). */
+  currentLevel?: DrillLevel;
+  /** Optional pool of dimensions used to resolve `step.nextDimensionField` labels. */
+  availableDimensions?: readonly DrillLevel[];
   enabled?: boolean;
   className?: string;
   style?: CSSProperties;
@@ -81,8 +102,35 @@ function hasOpenDialog(): boolean {
   return false;
 }
 
-function clampPath(path: readonly DrillStep[], levelCount: number): readonly DrillStep[] {
-  const maxDepth = Math.max(0, levelCount - 1);
+function dedupeLevels(list: readonly DrillLevel[]): DrillLevel[] {
+  const seen = new Set<string>();
+  const result: DrillLevel[] = [];
+  for (const level of list) {
+    if (seen.has(level.dimensionField)) continue;
+    seen.add(level.dimensionField);
+    result.push(level);
+  }
+  return result;
+}
+
+function maxDrillDepth(
+  levels: readonly DrillLevel[],
+  availableDimensions?: readonly DrillLevel[],
+): number {
+  if (availableDimensions && availableDimensions.length > 0) {
+    const first = levels[0];
+    const pool = dedupeLevels(first ? [first, ...availableDimensions] : availableDimensions);
+    return Math.max(0, pool.length - 1);
+  }
+  return Math.max(0, levels.length - 1);
+}
+
+function clampPath(
+  path: readonly DrillStep[],
+  levels: readonly DrillLevel[],
+  availableDimensions?: readonly DrillLevel[],
+): readonly DrillStep[] {
+  const maxDepth = maxDrillDepth(levels, availableDimensions);
   return path.length > maxDepth ? path.slice(0, maxDepth) : path;
 }
 
@@ -94,8 +142,16 @@ function buildActiveFilters(path: readonly DrillStep[]): Record<string, Scalar> 
   return filters;
 }
 
+function findDimensionInPool(
+  pool: readonly DrillLevel[],
+  dimensionField: string,
+): DrillLevel | undefined {
+  return pool.find((d) => d.dimensionField === dimensionField || d.id === dimensionField);
+}
+
 function computeDrillState(
   levels: readonly DrillLevel[],
+  availableDimensions: readonly DrillLevel[] | undefined,
   path: readonly DrillStep[],
   isEnabled: boolean,
 ): DrillState {
@@ -103,27 +159,55 @@ function computeDrillState(
   if (!firstLevel) {
     throw new RangeError("useDrillDown requires at least one DrillLevel.");
   }
-  const clampedPath = clampPath(path, levels.length);
+
+  const clampedPath = clampPath(path, levels, availableDimensions);
   const currentDepth = clampedPath.length;
-  const maxDepth = levels.length - 1;
-  const currentLevel = levels[currentDepth] ?? levels[maxDepth] ?? firstLevel;
+  const hasPool = availableDimensions !== undefined && availableDimensions.length > 0;
+  const lookupPool = hasPool ? dedupeLevels([...levels, ...availableDimensions]) : levels;
+
+  const lastStep = clampedPath[clampedPath.length - 1];
+  let currentLevel: DrillLevel;
+  if (lastStep?.nextDimensionField) {
+    currentLevel =
+      findDimensionInPool(lookupPool, lastStep.nextDimensionField) ??
+      levels[currentDepth] ??
+      levels[levels.length - 1] ??
+      firstLevel;
+  } else {
+    currentLevel = levels[currentDepth] ?? levels[levels.length - 1] ?? firstLevel;
+  }
+
+  let remainingDimensions: readonly DrillLevel[];
+  if (hasPool) {
+    const usedFields = new Set<string>(clampedPath.map((step) => step.dimensionField));
+    usedFields.add(currentLevel.dimensionField);
+    remainingDimensions = dedupeLevels(availableDimensions).filter(
+      (dim) => !usedFields.has(dim.dimensionField),
+    );
+  } else {
+    const nextLinear = levels[currentDepth + 1];
+    remainingDimensions = nextLinear ? [nextLinear] : [];
+  }
 
   return {
     levels,
     path: clampedPath,
     currentLevel,
     currentDepth,
-    canDrillFurther: isEnabled && currentDepth < maxDepth,
+    canDrillFurther: isEnabled && remainingDimensions.length > 0,
     activeFilters: buildActiveFilters(clampedPath),
+    remainingDimensions,
   };
 }
 
 /**
- * Manages a multi-level dimension drill-down stack and emits governed `activeFilters`
- * on every transition so callers can execute server-side queries safely.
+ * Manages a multi-level dimension drill-down stack (both linear hierarchies and
+ * multi-dimension "Drill Anywhere" via `availableDimensions`) and emits governed
+ * `activeFilters` on every transition so callers can execute server-side queries safely.
  */
 export function useDrillDown(options: UseDrillDownOptions): UseDrillDownReturn {
-  const { levels, initialPath, enabled, escapeToStepBack, onDrillChange } = options;
+  const { levels, availableDimensions, initialPath, enabled, escapeToStepBack, onDrillChange } =
+    options;
   if (levels.length === 0) {
     throw new RangeError("useDrillDown requires at least one DrillLevel.");
   }
@@ -132,16 +216,19 @@ export function useDrillDown(options: UseDrillDownOptions): UseDrillDownReturn {
   const isEnabled = enabled ?? features.drillDown;
 
   const [path, setPath] = useState<readonly DrillStep[]>(() =>
-    clampPath(initialPath ?? [], levels.length),
+    clampPath(initialPath ?? [], levels, availableDimensions),
   );
 
   const state = useMemo(
-    () => computeDrillState(levels, path, isEnabled),
-    [levels, path, isEnabled],
+    () => computeDrillState(levels, availableDimensions, path, isEnabled),
+    [levels, availableDimensions, path, isEnabled],
   );
 
   const levelsRef = useRef(levels);
   levelsRef.current = levels;
+
+  const availableDimensionsRef = useRef(availableDimensions);
+  availableDimensionsRef.current = availableDimensions;
 
   const enabledRef = useRef(isEnabled);
   enabledRef.current = isEnabled;
@@ -152,32 +239,66 @@ export function useDrillDown(options: UseDrillDownOptions): UseDrillDownReturn {
   const pathRef = useRef<readonly DrillStep[]>(state.path);
   pathRef.current = state.path;
 
-  const drillInto = useCallback((value: Scalar, displayValue?: string): boolean => {
-    if (!enabledRef.current) return false;
-    const currentLevels = levelsRef.current;
-    const prevPath = clampPath(pathRef.current, currentLevels.length);
-    if (prevPath.length >= currentLevels.length - 1) return false;
+  const drillInto = useCallback(
+    (value: Scalar, displayValue?: string, targetDimension?: DrillLevel | string): boolean => {
+      if (!enabledRef.current) return false;
+      const currentLevels = levelsRef.current;
+      const currentPool = availableDimensionsRef.current;
+      const currentState = computeDrillState(
+        currentLevels,
+        currentPool,
+        pathRef.current,
+        enabledRef.current,
+      );
+      if (currentState.remainingDimensions.length === 0) return false;
 
-    const activeLevel = currentLevels[prevPath.length];
-    if (!activeLevel) return false;
+      let chosenTarget: DrillLevel | undefined;
+      if (targetDimension !== undefined) {
+        const key =
+          typeof targetDimension === "string" ? targetDimension : targetDimension.dimensionField;
+        chosenTarget = currentState.remainingDimensions.find(
+          (dim) => dim.dimensionField === key || dim.id === key,
+        );
+        if (!chosenTarget) return false;
+      } else {
+        const nextLinear = currentLevels[currentState.currentDepth + 1];
+        chosenTarget =
+          (nextLinear &&
+            currentState.remainingDimensions.find(
+              (dim) => dim.dimensionField === nextLinear.dimensionField,
+            )) ??
+          currentState.remainingDimensions[0];
+      }
 
-    const step: DrillStep = {
-      levelId: activeLevel.id,
-      levelLabel: activeLevel.label,
-      dimensionField: activeLevel.dimensionField,
-      value,
-      ...(displayValue !== undefined ? { displayValue } : {}),
-    };
-    const nextPath = [...prevPath, step];
-    pathRef.current = nextPath;
-    setPath(nextPath);
-    onDrillChangeRef.current?.(computeDrillState(currentLevels, nextPath, enabledRef.current));
-    return true;
-  }, []);
+      if (!chosenTarget) return false;
+
+      const activeLevel = currentState.currentLevel;
+      const useNextDimField =
+        targetDimension !== undefined || (currentPool !== undefined && currentPool.length > 0);
+
+      const step: DrillStep = {
+        levelId: activeLevel.id,
+        levelLabel: activeLevel.label,
+        dimensionField: activeLevel.dimensionField,
+        value,
+        ...(displayValue !== undefined ? { displayValue } : {}),
+        ...(useNextDimField ? { nextDimensionField: chosenTarget.dimensionField } : {}),
+      };
+      const nextPath = [...currentState.path, step];
+      pathRef.current = nextPath;
+      setPath(nextPath);
+      onDrillChangeRef.current?.(
+        computeDrillState(currentLevels, currentPool, nextPath, enabledRef.current),
+      );
+      return true;
+    },
+    [],
+  );
 
   const jumpTo = useCallback((depth: number): void => {
     const currentLevels = levelsRef.current;
-    const prevPath = clampPath(pathRef.current, currentLevels.length);
+    const currentPool = availableDimensionsRef.current;
+    const prevPath = clampPath(pathRef.current, currentLevels, currentPool);
     const target = Number.isFinite(depth)
       ? Math.max(0, Math.min(Math.trunc(depth), prevPath.length))
       : 0;
@@ -186,11 +307,13 @@ export function useDrillDown(options: UseDrillDownOptions): UseDrillDownReturn {
     const nextPath = prevPath.slice(0, target);
     pathRef.current = nextPath;
     setPath(nextPath);
-    onDrillChangeRef.current?.(computeDrillState(currentLevels, nextPath, enabledRef.current));
+    onDrillChangeRef.current?.(
+      computeDrillState(currentLevels, currentPool, nextPath, enabledRef.current),
+    );
   }, []);
 
   const stepBack = useCallback((): void => {
-    const prevPath = clampPath(pathRef.current, levelsRef.current.length);
+    const prevPath = clampPath(pathRef.current, levelsRef.current, availableDimensionsRef.current);
     if (prevPath.length === 0) return;
     jumpTo(prevPath.length - 1);
   }, [jumpTo]);
@@ -326,6 +449,8 @@ export function DrillBreadcrumb({
   onJumpTo,
   onReset,
   rootLabel,
+  currentLevel,
+  availableDimensions,
   enabled,
   className,
   style,
@@ -337,7 +462,16 @@ export function DrillBreadcrumb({
   if (!isEnabled || !firstLevel) return null;
 
   const rootText = rootLabel ?? firstLevel.label;
-  const currentBreakdownLevel = path.length > 0 ? levels[path.length] : undefined;
+  const lastStep = path[path.length - 1];
+  const lookupPool = availableDimensions ? [...levels, ...availableDimensions] : levels;
+  const currentBreakdownLevel =
+    path.length > 0
+      ? (currentLevel ??
+        (lastStep?.nextDimensionField
+          ? findDimensionInPool(lookupPool, lastStep.nextDimensionField)
+          : undefined) ??
+        levels[path.length])
+      : undefined;
 
   return (
     <nav aria-label="Drill-down path" className={className} style={{ ...navStyle, ...style }}>

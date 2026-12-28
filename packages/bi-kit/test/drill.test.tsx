@@ -233,4 +233,86 @@ describe("useDrillDown and DrillBreadcrumb", () => {
     fireEvent.click(resetBtn);
     expect(onReset).toHaveBeenCalledTimes(1);
   });
+
+  it("supports Drill Anywhere across availableDimensions, allowlist enforcement, breadcrumbs, and Escape step-back", () => {
+    const onDrillChange = vi.fn();
+    const { result } = renderHook(() =>
+      useDrillDown({
+        levels: [LEVELS[0]!],
+        availableDimensions: LEVELS,
+        escapeToStepBack: true,
+        onDrillChange,
+      }),
+    );
+
+    // At root (Region), remainingDimensions excludes active axis Region -> [Channel, Month]
+    expect(result.current.currentLevel.dimensionField).toBe("region");
+    expect(result.current.remainingDimensions.map((d) => d.dimensionField)).toEqual([
+      "channel",
+      "month",
+    ]);
+    expect(result.current.canDrillFurther).toBe(true);
+
+    // Refuses drilling into an already-active or unknown dimension
+    let invalidOk = true;
+    act(() => {
+      invalidOk = result.current.drillInto("East", "East", "region");
+    });
+    expect(invalidOk).toBe(false);
+    act(() => {
+      invalidOk = result.current.drillInto("East", "East", "unknown_dim");
+    });
+    expect(invalidOk).toBe(false);
+
+    // Drill from Region directly into Month (skipping Channel!)
+    let ok = false;
+    act(() => {
+      ok = result.current.drillInto("East", "East", "month");
+    });
+    expect(ok).toBe(true);
+    expect(result.current.currentDepth).toBe(1);
+    expect(result.current.currentLevel.dimensionField).toBe("month");
+    expect(result.current.path[0]?.nextDimensionField).toBe("month");
+    expect(result.current.activeFilters).toEqual({ region: "East" });
+    expect(result.current.remainingDimensions.map((d) => d.dimensionField)).toEqual(["channel"]);
+
+    // DrillBreadcrumb renders the Drill Anywhere breakdown dimension accurately
+    const { unmount } = render(
+      <DrillBreadcrumb
+        levels={[LEVELS[0]!]}
+        availableDimensions={LEVELS}
+        path={result.current.path}
+        onJumpTo={result.current.jumpTo}
+      />,
+    );
+    expect(screen.getByText("· Month")).toBeInTheDocument();
+    unmount();
+
+    // Drill second level from Month into Channel
+    act(() => {
+      ok = result.current.drillInto("2026-08", "Aug 2026", LEVELS[1]!);
+    });
+    expect(ok).toBe(true);
+    expect(result.current.currentDepth).toBe(2);
+    expect(result.current.currentLevel.dimensionField).toBe("channel");
+    expect(result.current.activeFilters).toEqual({ region: "East", month: "2026-08" });
+    expect(result.current.remainingDimensions).toEqual([]);
+    expect(result.current.canDrillFurther).toBe(false);
+
+    // Escape steps back one level at a time, restoring remainingDimensions and currentLevel
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(result.current.currentDepth).toBe(1);
+    expect(result.current.currentLevel.dimensionField).toBe("month");
+    expect(result.current.activeFilters).toEqual({ region: "East" });
+    expect(result.current.remainingDimensions.map((d) => d.dimensionField)).toEqual(["channel"]);
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(result.current.currentDepth).toBe(0);
+    expect(result.current.currentLevel.dimensionField).toBe("region");
+    expect(result.current.activeFilters).toEqual({});
+    expect(result.current.remainingDimensions.map((d) => d.dimensionField)).toEqual([
+      "channel",
+      "month",
+    ]);
+  });
 });

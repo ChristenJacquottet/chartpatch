@@ -1,5 +1,6 @@
 "use client";
 
+import type * as React from "react";
 import {
   Bar,
   BarChart,
@@ -11,12 +12,18 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { ChartDatum } from "../compiler/model.js";
+import { buildMarkContextMenuEvent, type ChartDatum } from "../compiler/model.js";
 import { useRevealOnce } from "../hooks/use-reduced-motion.js";
 import { axisTick, type PlotProps, TooltipBody } from "./common.js";
 
 /** Variance waterfall bridge plot for `ChartRenderer`. */
-export function WaterfallPlot({ model, onSelect }: PlotProps) {
+export function WaterfallPlot({
+  model,
+  dataset,
+  onSelect,
+  onMarkContextMenu,
+  tooltipHint,
+}: PlotProps) {
   const reveal = useRevealOnce();
   const steps = model.waterfall?.steps ?? [];
   const colorByKey = new Map(model.series.map((s) => [s.key, s.color]));
@@ -44,6 +51,7 @@ export function WaterfallPlot({ model, onSelect }: PlotProps) {
               model={model}
               label={String(label)}
               items={[{ key: p?.key ?? "s0", value: p?.value }]}
+              tooltipHint={tooltipHint}
             />
           );
         }}
@@ -59,6 +67,39 @@ export function WaterfallPlot({ model, onSelect }: PlotProps) {
           const sel = d ? model.toSelection(d) : null;
           if (sel) onSelect?.(sel);
         }}
+        onContextMenu={
+          onMarkContextMenu
+            ? (_data: unknown, index: number, event: React.MouseEvent) => {
+                const d = model.data[index] as ChartDatum | undefined;
+                if (!d) return;
+                const markEvent = dataset
+                  ? buildMarkContextMenuEvent({
+                      model,
+                      dataset,
+                      datum: d,
+                      index,
+                      ...(typeof d.key === "string" ? { seriesKey: d.key } : {}),
+                      anchor: { x: event.clientX, y: event.clientY },
+                      trigger: "contextmenu",
+                    })
+                  : null;
+                if (markEvent) {
+                  event.preventDefault();
+                  onMarkContextMenu(markEvent);
+                  return;
+                }
+                const sel = model.toSelection(d);
+                if (!sel) return;
+                event.preventDefault();
+                onMarkContextMenu({
+                  selection: sel,
+                  displayLabel: d.category,
+                  anchor: { x: event.clientX, y: event.clientY },
+                  trigger: "contextmenu",
+                });
+              }
+            : undefined
+        }
         {...reveal}
       >
         {steps.map((step, i) => (

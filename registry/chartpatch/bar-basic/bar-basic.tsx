@@ -1,9 +1,27 @@
 "use client";
 
 import type { ChartDataset, ChartSpec } from "@chartpatch/core";
-import { type ChartSelection, useChartModel, useRevealOnce } from "@chartpatch/react";
+import {
+  buildMarkContextMenuEvent,
+  type ChartMarkContextMenuEvent,
+  type ChartReferenceLine,
+  type ChartSelection,
+  type MarkVisualState,
+  useChartModel,
+  usePrefersReducedMotion,
+  useRevealOnce,
+} from "@chartpatch/react";
 import type * as React from "react";
-import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  LabelList,
+  ReferenceLine,
+  XAxis,
+  YAxis,
+} from "recharts";
 import {
   ChartCard,
   type ChartCardProps,
@@ -35,6 +53,10 @@ export interface BarBasicProps {
   stale?: boolean;
   onRetry?: () => void;
   onSelect?: (selection: ChartSelection) => void;
+  onMarkContextMenu?: (event: ChartMarkContextMenuEvent) => void;
+  getMarkState?: (selection: ChartSelection) => MarkVisualState;
+  referenceLines?: readonly ChartReferenceLine[];
+  tooltipHint?: string;
   actions?: React.ReactNode;
   locale?: string;
   className?: string;
@@ -51,11 +73,16 @@ export function BarBasic({
   size = "md",
   locale,
   onSelect,
+  onMarkContextMenu,
+  getMarkState,
+  referenceLines,
+  tooltipHint,
   className,
   ...card
 }: BarBasicProps) {
   const model = useChartModel(dataset, spec, locale ? { locale } : {});
   const reveal = useRevealOnce();
+  const reducedMotion = usePrefersReducedMotion();
 
   const horizontal = model.spec?.type === "bar" && model.spec.orientation === "horizontal";
   const dense = model.data.length > 12 || size === "sm";
@@ -63,6 +90,22 @@ export function BarBasic({
   const stacked = model.spec?.type === "bar" && model.spec.stacking === "normal";
   const { hidden, toggle } = useHiddenSeries();
   const paint = useSeriesPaint(model.variant, model.series, horizontal ? "horizontal" : "vertical");
+  const validReferenceLines = referenceLines?.filter((line) => Number.isFinite(line.value)) ?? [];
+  const hint = tooltipHint?.trim() || undefined;
+
+  const formatTooltipRow = (value: unknown, _name: unknown, item: { dataKey?: unknown }) => (
+    <div className="flex w-full items-center gap-2">
+      <span
+        aria-hidden="true"
+        className="size-2.5 shrink-0 rounded-[2px]"
+        style={{ background: `var(--color-${String(item.dataKey)})` }}
+      />
+      <span className="text-muted-foreground">{model.config[String(item.dataKey)]?.label}</span>
+      <span className="ml-auto font-mono font-medium text-foreground tabular-nums">
+        {model.formatValue(String(item.dataKey), value)}
+      </span>
+    </div>
+  );
 
   return (
     <ChartCard
@@ -138,27 +181,47 @@ export function BarBasic({
               />
             </>
           )}
+          {validReferenceLines.map((line, idx) => (
+            <ReferenceLine
+              key={line.id ?? `ref-${idx}-${line.value}`}
+              {...(horizontal ? { x: line.value } : { y: line.value })}
+              ifOverflow="extendDomain"
+              stroke={line.muted ? "var(--muted-foreground)" : "var(--foreground)"}
+              strokeOpacity={line.muted ? 0.55 : 0.75}
+              strokeWidth={line.muted ? 1 : 1.5}
+              strokeDasharray="4 4"
+              label={{
+                value: line.label,
+                position: "insideTopRight",
+                fill: line.muted ? "var(--muted-foreground)" : "var(--foreground)",
+                fontSize: 11,
+                fontWeight: line.muted ? 400 : 500,
+              }}
+            />
+          ))}
           <ChartTooltip
             cursor={{ fillOpacity: 0.4 }}
             content={
-              <ChartTooltipContent
-                indicator="dot"
-                formatter={(value, _name, item) => (
-                  <div className="flex w-full items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="size-2.5 shrink-0 rounded-[2px]"
-                      style={{ background: `var(--color-${String(item.dataKey)})` }}
-                    />
-                    <span className="text-muted-foreground">
-                      {model.config[String(item.dataKey)]?.label}
-                    </span>
-                    <span className="ml-auto font-mono font-medium text-foreground tabular-nums">
-                      {model.formatValue(String(item.dataKey), value)}
-                    </span>
-                  </div>
-                )}
-              />
+              hint ? (
+                (tooltipProps) =>
+                  tooltipProps.active && tooltipProps.payload?.length ? (
+                    <div className="grid min-w-[8rem] overflow-hidden rounded-lg border border-border/50 bg-background text-xs shadow-xl">
+                      <ChartTooltipContent
+                        active={tooltipProps.active}
+                        payload={tooltipProps.payload}
+                        label={tooltipProps.label}
+                        indicator="dot"
+                        className="border-0 bg-transparent shadow-none"
+                        formatter={formatTooltipRow}
+                      />
+                      <p className="border-t border-border/50 px-2.5 py-1 text-[11px] text-muted-foreground">
+                        {hint}
+                      </p>
+                    </div>
+                  ) : null
+              ) : (
+                <ChartTooltipContent indicator="dot" formatter={formatTooltipRow} />
+              )
             }
           />
           {model.legend === "show" ? (
@@ -183,9 +246,42 @@ export function BarBasic({
                 const selection = datum ? model.toSelection(datum, s.key) : null;
                 if (selection) onSelect?.(selection);
               }}
-              className={onSelect ? "cursor-pointer" : undefined}
+              onContextMenu={
+                onMarkContextMenu
+                  ? (_entry: unknown, index: number, event: React.MouseEvent) => {
+                      const datum = model.data[index];
+                      if (!datum) return;
+                      const markEvent = buildMarkContextMenuEvent({
+                        model,
+                        dataset,
+                        datum,
+                        index,
+                        seriesKey: s.key,
+                        anchor: { x: event.clientX, y: event.clientY },
+                        trigger: "contextmenu",
+                      });
+                      if (!markEvent) return;
+                      event.preventDefault();
+                      onMarkContextMenu(markEvent);
+                    }
+                  : undefined
+              }
+              className={onSelect || onMarkContextMenu ? "cursor-pointer" : undefined}
               {...reveal}
             >
+              {getMarkState
+                ? model.data.map((datum, index) => {
+                    const selection = model.toSelection(datum, s.key);
+                    const state = selection ? getMarkState(selection) : "default";
+                    return (
+                      <Cell
+                        key={`${s.key}-${index}`}
+                        fill={paint.fill(s.key)}
+                        {...markCellProps(state, s.opacity, reducedMotion)}
+                      />
+                    );
+                  })
+                : null}
               {model.showLabels ? (
                 <LabelList
                   dataKey={s.key}
@@ -201,6 +297,47 @@ export function BarBasic({
       </ChartContainer>
     </ChartCard>
   );
+}
+
+function markCellProps(
+  state: MarkVisualState,
+  baseOpacity: number,
+  reducedMotion: boolean,
+): React.SVGProps<SVGElement> {
+  const transition = reducedMotion
+    ? undefined
+    : { transition: "fill-opacity 160ms ease, stroke 160ms ease" };
+  switch (state) {
+    case "selected":
+      return {
+        fillOpacity: 1,
+        stroke: "var(--ring)",
+        strokeWidth: 2,
+        style: transition,
+      };
+    case "dimmed":
+      return {
+        fillOpacity: 0.35 * baseOpacity,
+        stroke: "none",
+        strokeWidth: 0,
+        style: transition,
+      };
+    case "excluded":
+      return {
+        fillOpacity: 0.08,
+        stroke: "var(--muted-foreground)",
+        strokeWidth: 1.5,
+        strokeDasharray: "4 3",
+        style: transition,
+      };
+    default:
+      return {
+        fillOpacity: baseOpacity,
+        stroke: "none",
+        strokeWidth: 0,
+        style: transition,
+      };
+  }
 }
 
 /** Round only the outer end of a bar; in a stack, only the last segment. */

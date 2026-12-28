@@ -14,21 +14,27 @@ import {
 } from "react";
 import { useBiFeatures } from "./features.js";
 
+export type CrossFilterOperator = "include" | "exclude";
+
 export interface CrossFilterSelection {
   fieldId: string;
   label: string;
   value: Scalar;
   displayValue?: string;
   sourceChartId: string;
+  /** Defaults to `"include"` when omitted (100% backward-compatible). */
+  operator?: CrossFilterOperator;
 }
 
 export interface CrossFilterContextValue {
   filters: readonly CrossFilterSelection[];
   toggleFilter: (selection: CrossFilterSelection) => void;
   setFilter: (selection: CrossFilterSelection) => void;
-  removeFilter: (fieldId: string) => void;
+  excludeFilter: (selection: Omit<CrossFilterSelection, "operator">) => void;
+  removeFilter: (fieldId: string, value?: Scalar, operator?: CrossFilterOperator) => void;
   clearFilters: () => void;
   isSelected: (fieldId: string, value: Scalar) => boolean;
+  isExcluded: (fieldId: string, value: Scalar) => boolean;
   getFiltersForChart: (
     chartId: string,
     options?: { excludeSelf?: boolean },
@@ -47,7 +53,7 @@ export interface ApplyCrossFiltersOptions {
 
 export interface ActiveFilterBarProps {
   filters?: readonly CrossFilterSelection[];
-  onRemove?: (fieldId: string) => void;
+  onRemove?: (fieldId: string, value?: Scalar, operator?: CrossFilterOperator) => void;
   onClearAll?: () => void;
   enabled?: boolean;
   className?: string;
@@ -60,16 +66,22 @@ const DEFAULT_CROSS_FILTER_CONTEXT: CrossFilterContextValue = {
   filters: [],
   toggleFilter: noop,
   setFilter: noop,
+  excludeFilter: noop,
   removeFilter: noop,
   clearFilters: noop,
   isSelected: () => false,
+  isExcluded: () => false,
   getFiltersForChart: () => [],
 };
 
 const CrossFilterContext = createContext<CrossFilterContextValue>(DEFAULT_CROSS_FILTER_CONTEXT);
 
+function getOperator(filter: CrossFilterSelection): CrossFilterOperator {
+  return filter.operator ?? "include";
+}
+
 /**
- * Coordinates interactive cross-filter selections across sibling charts.
+ * Coordinates interactive include and exclude cross-filter selections across sibling charts.
  */
 export function CrossFilterProvider({
   initialFilters,
@@ -96,20 +108,85 @@ export function CrossFilterProvider({
     onChangeRef.current?.(next);
   }, []);
 
+  const excludeFilter = useCallback(
+    (selection: Omit<CrossFilterSelection, "operator">) => {
+      if (!enabledRef.current) return;
+      const prev = filtersRef.current;
+      const alreadyExcluded = prev.some(
+        (f) =>
+          f.fieldId === selection.fieldId &&
+          getOperator(f) === "exclude" &&
+          Object.is(f.value, selection.value),
+      );
+      if (alreadyExcluded) return;
+      // Drop any "include" filter on the same field while preserving coexisting "exclude" filters.
+      const withoutFieldIncludes = prev.filter(
+        (f) => !(f.fieldId === selection.fieldId && getOperator(f) === "include"),
+      );
+      commit([...withoutFieldIncludes, { ...selection, operator: "exclude" }]);
+    },
+    [commit],
+  );
+
   const toggleFilter = useCallback(
     (selection: CrossFilterSelection) => {
       if (!enabledRef.current) return;
+      const op = getOperator(selection);
       const prev = filtersRef.current;
-      const existing = prev.find((f) => f.fieldId === selection.fieldId);
-      let next: CrossFilterSelection[];
-      if (existing && Object.is(existing.value, selection.value)) {
-        next = prev.filter((f) => f.fieldId !== selection.fieldId);
-      } else if (existing) {
-        next = prev.map((f) => (f.fieldId === selection.fieldId ? selection : f));
-      } else {
-        next = [...prev, selection];
+
+      if (op === "exclude") {
+        const exists = prev.some(
+          (f) =>
+            f.fieldId === selection.fieldId &&
+            getOperator(f) === "exclude" &&
+            Object.is(f.value, selection.value),
+        );
+        if (exists) {
+          commit(
+            prev.filter(
+              (f) =>
+                !(
+                  f.fieldId === selection.fieldId &&
+                  getOperator(f) === "exclude" &&
+                  Object.is(f.value, selection.value)
+                ),
+            ),
+          );
+        } else {
+          const withoutFieldIncludes = prev.filter(
+            (f) => !(f.fieldId === selection.fieldId && getOperator(f) === "include"),
+          );
+          commit([...withoutFieldIncludes, { ...selection, operator: "exclude" }]);
+        }
+        return;
       }
-      commit(next);
+
+      const existingInclude = prev.find(
+        (f) => f.fieldId === selection.fieldId && getOperator(f) === "include",
+      );
+      if (existingInclude && Object.is(existingInclude.value, selection.value)) {
+        commit(prev.filter((f) => f.fieldId !== selection.fieldId));
+        return;
+      }
+
+      const firstIndex = prev.findIndex((f) => f.fieldId === selection.fieldId);
+      if (firstIndex >= 0) {
+        const next: CrossFilterSelection[] = [];
+        let inserted = false;
+        for (const f of prev) {
+          if (f.fieldId === selection.fieldId) {
+            if (!inserted) {
+              next.push(selection);
+              inserted = true;
+            }
+          } else {
+            next.push(f);
+          }
+        }
+        commit(next);
+      } else {
+        commit([...prev, selection]);
+      }
     },
     [commit],
   );
@@ -117,20 +194,43 @@ export function CrossFilterProvider({
   const setFilter = useCallback(
     (selection: CrossFilterSelection) => {
       if (!enabledRef.current) return;
+      if (getOperator(selection) === "exclude") {
+        excludeFilter(selection);
+        return;
+      }
       const prev = filtersRef.current;
-      const existing = prev.find((f) => f.fieldId === selection.fieldId);
-      const next = existing
-        ? prev.map((f) => (f.fieldId === selection.fieldId ? selection : f))
-        : [...prev, selection];
-      commit(next);
+      const firstIndex = prev.findIndex((f) => f.fieldId === selection.fieldId);
+      if (firstIndex >= 0) {
+        const next: CrossFilterSelection[] = [];
+        let inserted = false;
+        for (const f of prev) {
+          if (f.fieldId === selection.fieldId) {
+            if (!inserted) {
+              next.push(selection);
+              inserted = true;
+            }
+          } else {
+            next.push(f);
+          }
+        }
+        commit(next);
+      } else {
+        commit([...prev, selection]);
+      }
     },
-    [commit],
+    [commit, excludeFilter],
   );
 
   const removeFilter = useCallback(
-    (fieldId: string) => {
+    (fieldId: string, value?: Scalar, operator?: CrossFilterOperator) => {
       const prev = filtersRef.current;
-      const next = prev.filter((f) => f.fieldId !== fieldId);
+      const next = prev.filter((f) => {
+        if (f.fieldId !== fieldId) return true;
+        if (value === undefined && operator === undefined) return false;
+        const valueMatches = value === undefined || Object.is(f.value, value);
+        const opMatches = operator === undefined || getOperator(f) === operator;
+        return !(valueMatches && opMatches);
+      });
       if (next.length === prev.length) return;
       commit(next);
     },
@@ -144,7 +244,17 @@ export function CrossFilterProvider({
 
   const isSelected = useCallback(
     (fieldId: string, value: Scalar): boolean =>
-      filters.some((f) => f.fieldId === fieldId && Object.is(f.value, value)),
+      filters.some(
+        (f) => f.fieldId === fieldId && getOperator(f) === "include" && Object.is(f.value, value),
+      ),
+    [filters],
+  );
+
+  const isExcluded = useCallback(
+    (fieldId: string, value: Scalar): boolean =>
+      filters.some(
+        (f) => f.fieldId === fieldId && getOperator(f) === "exclude" && Object.is(f.value, value),
+      ),
     [filters],
   );
 
@@ -162,12 +272,24 @@ export function CrossFilterProvider({
       filters,
       toggleFilter,
       setFilter,
+      excludeFilter,
       removeFilter,
       clearFilters,
       isSelected,
+      isExcluded,
       getFiltersForChart,
     }),
-    [filters, toggleFilter, setFilter, removeFilter, clearFilters, isSelected, getFiltersForChart],
+    [
+      filters,
+      toggleFilter,
+      setFilter,
+      excludeFilter,
+      removeFilter,
+      clearFilters,
+      isSelected,
+      isExcluded,
+      getFiltersForChart,
+    ],
   );
 
   return <CrossFilterContext.Provider value={value}>{children}</CrossFilterContext.Provider>;
@@ -181,9 +303,9 @@ export function useCrossFilter(): CrossFilterContextValue {
 }
 
 /**
- * Filters `dataset.rows` against active cross-filters whose fields exist on the dataset.
- * Updates `completeness.returnedRows` (and `totalRows` when previously complete) truthfully
- * without ever re-aggregating non-additive measures client-side.
+ * Filters `dataset.rows` against active include/exclude cross-filters whose fields exist
+ * on the dataset. Updates `completeness.returnedRows` (and `totalRows` when previously
+ * complete) truthfully without ever re-aggregating non-additive measures client-side.
  */
 export function applyCrossFilters(
   dataset: ChartDataset,
@@ -200,7 +322,11 @@ export function applyCrossFilters(
   if (applicable.length === 0) return dataset;
 
   const rows = dataset.rows.filter((row) =>
-    applicable.every((filter) => Object.is(row[filter.fieldId], filter.value)),
+    applicable.every((filter) =>
+      filter.operator === "exclude"
+        ? !Object.is(row[filter.fieldId], filter.value)
+        : Object.is(row[filter.fieldId], filter.value),
+    ),
   );
 
   const completeness: ChartDataset["completeness"] =
@@ -239,9 +365,9 @@ const barStyle: CSSProperties = {
   gap: "6px",
   padding: "6px 10px",
   borderRadius: "8px",
-  border: "1px solid var(--border, #e5e7eb)",
-  backgroundColor: "var(--muted, #f3f4f6)",
-  color: "var(--card-foreground, #111827)",
+  border: "1px solid var(--border)",
+  backgroundColor: "var(--muted)",
+  color: "var(--card-foreground)",
   fontSize: "12px",
 };
 
@@ -251,12 +377,22 @@ const pillStyle: CSSProperties = {
   gap: "6px",
   padding: "2px 6px 2px 8px",
   borderRadius: "9999px",
-  border: "1px solid var(--border, #e5e7eb)",
-  backgroundColor: "var(--card, #ffffff)",
-  color: "var(--card-foreground, #111827)",
+  border: "1px solid var(--border)",
+  backgroundColor: "var(--card)",
+  color: "var(--card-foreground)",
   fontSize: "12px",
   fontWeight: 500,
   lineHeight: 1.4,
+};
+
+const excludePillStyle: CSSProperties = {
+  ...pillStyle,
+  borderColor: "var(--destructive)",
+  color: "var(--destructive)",
+};
+
+const excludeTextStyle: CSSProperties = {
+  textDecoration: "line-through",
 };
 
 const removeButtonStyle: CSSProperties = {
@@ -268,21 +404,26 @@ const removeButtonStyle: CSSProperties = {
   padding: 0,
   borderRadius: "9999px",
   border: "none",
-  backgroundColor: "var(--secondary, #e5e7eb)",
-  color: "var(--secondary-foreground, #111827)",
+  backgroundColor: "var(--secondary)",
+  color: "var(--secondary-foreground)",
   fontSize: "12px",
   fontWeight: 600,
   cursor: "pointer",
   lineHeight: 1,
 };
 
+const excludeRemoveButtonStyle: CSSProperties = {
+  ...removeButtonStyle,
+  color: "var(--destructive)",
+};
+
 const clearAllButtonStyle: CSSProperties = {
   marginLeft: "auto",
   padding: "2px 8px",
   borderRadius: "6px",
-  border: "1px solid var(--border, #e5e7eb)",
-  backgroundColor: "var(--card, #ffffff)",
-  color: "var(--card-foreground, #111827)",
+  border: "1px solid var(--border)",
+  backgroundColor: "var(--card)",
+  color: "var(--card-foreground)",
   fontSize: "12px",
   fontWeight: 500,
   cursor: "pointer",
@@ -290,8 +431,8 @@ const clearAllButtonStyle: CSSProperties = {
 };
 
 /**
- * Displays active cross-filter pills with individual removal buttons and a "Clear all" control.
- * Automatically hides when `crossFilter` is disabled or no filters are active.
+ * Displays active include and exclude cross-filter pills with individual removal buttons
+ * and a "Clear all" control. Automatically hides when `crossFilter` is disabled or empty.
  */
 export function ActiveFilterBar({
   filters,
@@ -316,19 +457,37 @@ export function ActiveFilterBar({
       className={className}
       style={{ ...barStyle, ...style }}
     >
-      {activeFilters.map((filter) => (
-        <span key={filter.fieldId} style={pillStyle}>
-          <span>{`${filter.label}: ${formatFilterValue(filter)}`}</span>
-          <button
-            type="button"
-            aria-label={`Remove ${filter.label} filter`}
-            onClick={() => handleRemove(filter.fieldId)}
-            style={removeButtonStyle}
+      {activeFilters.map((filter) => {
+        const operator = getOperator(filter);
+        const isExclude = operator === "exclude";
+        const valueText = formatFilterValue(filter);
+        const pillKey = `${filter.fieldId}:${operator}:${String(filter.value)}`;
+        return (
+          <span
+            key={pillKey}
+            data-operator={operator}
+            style={isExclude ? excludePillStyle : pillStyle}
           >
-            <span aria-hidden="true">×</span>
-          </button>
-        </span>
-      ))}
+            {isExclude ? (
+              <span style={excludeTextStyle}>{`${filter.label}: not ${valueText}`}</span>
+            ) : (
+              <span>{`${filter.label}: ${valueText}`}</span>
+            )}
+            <button
+              type="button"
+              aria-label={
+                isExclude
+                  ? `Remove exclude ${filter.label} ${valueText} filter`
+                  : `Remove ${filter.label} filter`
+              }
+              onClick={() => handleRemove(filter.fieldId, filter.value, operator)}
+              style={isExclude ? excludeRemoveButtonStyle : removeButtonStyle}
+            >
+              <span aria-hidden="true">×</span>
+            </button>
+          </span>
+        );
+      })}
       <button type="button" onClick={handleClearAll} style={clearAllButtonStyle}>
         Clear all
       </button>

@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
+import { buildMarkContextMenuEvent } from "../compiler/model.js";
 import type { PlotProps } from "./common.js";
 
 /** Accessible 2D matrix heatmap for `ChartRenderer`. */
-export function HeatmapPlot({ model, onSelect }: PlotProps) {
+export function HeatmapPlot({ model, dataset, onSelect, onMarkContextMenu }: PlotProps) {
   const heatmap = model.heatmap;
   const [focusIndex, setFocusIndex] = React.useState(0);
   const [activeIndex, setActiveIndex] = React.useState<number | null>(null);
@@ -23,6 +24,41 @@ export function HeatmapPlot({ model, onSelect }: PlotProps) {
     setFocusIndex(clamped);
     setActiveIndex(clamped);
     buttonRefs.current[clamped]?.focus();
+  };
+
+  const emitContextMenu = (
+    idx: number,
+    anchor: { x: number; y: number },
+    trigger: "contextmenu" | "keyboard",
+    preventDefault: () => void,
+  ) => {
+    if (!onMarkContextMenu) return;
+    const datum = model.data[idx];
+    if (!datum) return;
+    const markEvent = dataset
+      ? buildMarkContextMenuEvent({
+          model,
+          dataset,
+          datum,
+          index: idx,
+          anchor,
+          trigger,
+        })
+      : null;
+    if (markEvent) {
+      preventDefault();
+      onMarkContextMenu(markEvent);
+      return;
+    }
+    const sel = model.toSelection(datum);
+    if (!sel) return;
+    preventDefault();
+    onMarkContextMenu({
+      selection: sel,
+      displayLabel: datum.category,
+      anchor,
+      trigger,
+    });
   };
 
   return (
@@ -127,6 +163,17 @@ export function HeatmapPlot({ model, onSelect }: PlotProps) {
                           const sel = datum ? model.toSelection(datum) : null;
                           if (sel) onSelect?.(sel);
                         }}
+                        onContextMenu={
+                          onMarkContextMenu
+                            ? (e) =>
+                                emitContextMenu(
+                                  idx,
+                                  { x: e.clientX, y: e.clientY },
+                                  "contextmenu",
+                                  () => e.preventDefault(),
+                                )
+                            : undefined
+                        }
                         onKeyDown={(e) => {
                           if (e.key === "ArrowRight" && xi < cols - 1) {
                             e.preventDefault();
@@ -140,6 +187,17 @@ export function HeatmapPlot({ model, onSelect }: PlotProps) {
                           } else if (e.key === "ArrowUp" && yi > 0) {
                             e.preventDefault();
                             moveFocus(idx - cols);
+                          } else if (
+                            onMarkContextMenu &&
+                            ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu")
+                          ) {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            emitContextMenu(
+                              idx,
+                              { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+                              "keyboard",
+                              () => e.preventDefault(),
+                            );
                           }
                         }}
                         style={{

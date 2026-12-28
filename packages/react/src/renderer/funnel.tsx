@@ -1,14 +1,52 @@
 "use client";
 
+import { buildMarkContextMenuEvent } from "../compiler/model.js";
 import type { PlotProps } from "./common.js";
 
 /** Tapered horizontal conversion funnel plot for `ChartRenderer`. */
-export function FunnelPlot({ model, onSelect }: PlotProps) {
+export function FunnelPlot({ model, dataset, onSelect, onMarkContextMenu }: PlotProps) {
   const funnel = model.funnel;
   const stages = funnel?.stages ?? [];
   const showConversion = funnel?.showConversion ?? true;
   const maxVal = stages.reduce((m, s) => Math.max(m, s.value), 0);
   const colorByKey = new Map(model.series.map((s) => [s.key, s.color]));
+
+  const emitContextMenu = (
+    index: number,
+    stageKey: string,
+    anchor: { x: number; y: number },
+    trigger: "contextmenu" | "keyboard",
+    preventDefault: () => void,
+  ) => {
+    if (!onMarkContextMenu) return;
+    const datum = model.data[index];
+    if (!datum) return;
+    const markEvent = dataset
+      ? buildMarkContextMenuEvent({
+          model,
+          dataset,
+          datum,
+          index,
+          seriesKey: stageKey,
+          anchor,
+          trigger,
+        })
+      : null;
+    if (markEvent) {
+      preventDefault();
+      onMarkContextMenu(markEvent);
+      return;
+    }
+    const sel = model.toSelection(datum, stageKey);
+    if (!sel) return;
+    preventDefault();
+    onMarkContextMenu({
+      selection: sel,
+      displayLabel: datum.category,
+      anchor,
+      trigger,
+    });
+  };
 
   return (
     <ol
@@ -44,6 +82,34 @@ export function FunnelPlot({ model, onSelect }: PlotProps) {
                 const sel = datum ? model.toSelection(datum, stage.key) : null;
                 if (sel) onSelect?.(sel);
               }}
+              onContextMenu={
+                onMarkContextMenu
+                  ? (e) =>
+                      emitContextMenu(
+                        i,
+                        stage.key,
+                        { x: e.clientX, y: e.clientY },
+                        "contextmenu",
+                        () => e.preventDefault(),
+                      )
+                  : undefined
+              }
+              onKeyDown={
+                onMarkContextMenu
+                  ? (e) => {
+                      if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        emitContextMenu(
+                          i,
+                          stage.key,
+                          { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+                          "keyboard",
+                          () => e.preventDefault(),
+                        );
+                      }
+                    }
+                  : undefined
+              }
               aria-label={`${stage.stage}: ${stage.text}, ${stage.pctOfFirst.toFixed(1)}% of start${stage.pctOfPrev !== null ? `, ${stage.pctOfPrev.toFixed(1)}% from previous` : ""}`}
               style={{
                 width: "100%",

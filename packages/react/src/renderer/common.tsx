@@ -1,8 +1,21 @@
-import type { ChartModel, ChartSelection, SeriesModel } from "../compiler/model.js";
+import type { ChartDataset } from "@chartpatch/core";
+import type {
+  ChartMarkContextMenuEvent,
+  ChartModel,
+  ChartReferenceLine,
+  ChartSelection,
+  MarkVisualState,
+  SeriesModel,
+} from "../compiler/model.js";
 
 export interface PlotProps {
   model: ChartModel;
+  dataset?: ChartDataset | undefined;
   onSelect?: ((selection: ChartSelection) => void) | undefined;
+  onMarkContextMenu?: ((event: ChartMarkContextMenuEvent) => void) | undefined;
+  getMarkState?: ((selection: ChartSelection) => MarkVisualState) | undefined;
+  referenceLines?: readonly ChartReferenceLine[] | undefined;
+  tooltipHint?: string | undefined;
 }
 
 export const axisTick = { fill: "var(--muted-foreground, currentColor)", fontSize: 12 } as const;
@@ -12,10 +25,12 @@ export function TooltipBody({
   model,
   label,
   items,
+  tooltipHint,
 }: {
   model: ChartModel;
   label?: string;
   items: { key: string; value: unknown }[];
+  tooltipHint?: string | undefined;
 }) {
   return (
     <div
@@ -47,6 +62,19 @@ export function TooltipBody({
           </div>
         );
       })}
+      {tooltipHint ? (
+        <div
+          style={{
+            marginTop: 6,
+            paddingTop: 4,
+            borderTop: "1px solid var(--border, GrayText)",
+            color: "var(--muted-foreground, currentColor)",
+            fontSize: 11,
+          }}
+        >
+          {tooltipHint}
+        </div>
+      ) : null}
     </div>
   );
 }

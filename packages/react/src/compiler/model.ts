@@ -7,6 +7,7 @@ import {
   type FormatOptions,
   formatValue,
   type Issue,
+  isAdditive,
   isTemporal,
   LIMITS,
   type Palette,
@@ -134,6 +135,193 @@ export interface ChartSelection {
   value: Scalar;
   seriesFieldId?: string;
   seriesValue?: Scalar;
+}
+
+export interface ChartContextMenuAnchor {
+  x: number;
+  y: number;
+}
+
+export type MarkVisualState = "default" | "selected" | "dimmed" | "excluded";
+
+export interface ChartMarkContextMenuEvent {
+  selection: ChartSelection;
+  displayLabel: string;
+  measureFieldId?: string;
+  measureValue?: number | null;
+  formattedValue?: string;
+  /** Optional share of total — ONLY populate when measure is additive AND completeness.status === "complete"! Never for averages/rates/partial data (Rule 9)! */
+  share?: string;
+  /** Optional period-over-period delta for ordered time-series points. */
+  change?: string;
+  anchor: ChartContextMenuAnchor;
+  trigger: "contextmenu" | "keyboard" | "button";
+}
+
+export interface ChartReferenceLine {
+  id?: string;
+  value: number;
+  label: string;
+  /** Optional visual mute state when scope differs (never auto-rescale a goal!). */
+  muted?: boolean;
+}
+
+export interface BuildMarkContextMenuEventInput {
+  model: ChartModel;
+  dataset: ChartDataset;
+  datum: ChartDatum;
+  index: number;
+  seriesKey?: string;
+  anchor: ChartContextMenuAnchor;
+  trigger: ChartMarkContextMenuEvent["trigger"];
+}
+
+const NON_ADDITIVE_WARNING_CODES: ReadonlySet<string> = new Set([
+  "unresolved-percent-scale",
+  "percent-scale-missing",
+  "conflicting-field-metadata",
+]);
+
+function isMeasureAdditiveInDataset(dataset: ChartDataset, field: Field): boolean {
+  if (!isAdditive(field)) return false;
+  return !dataset.warnings.some(
+    (w) => w.fieldId === field.id && NON_ADDITIVE_WARNING_CODES.has(w.code),
+  );
+}
+
+function computeHonestShare(
+  dataset: ChartDataset,
+  measureField: Field | undefined,
+  measureValue: number | null,
+): string | undefined {
+  if (
+    !measureField ||
+    dataset.completeness.status !== "complete" ||
+    !isMeasureAdditiveInDataset(dataset, measureField) ||
+    measureValue === null ||
+    !Number.isFinite(measureValue) ||
+    measureValue < 0
+  ) {
+    return undefined;
+  }
+  let total = 0;
+  for (const row of dataset.rows) {
+    const val = toPlotNumber(measureField, row[measureField.id]);
+    if (val === null) continue;
+    if (!Number.isFinite(val) || val < 0) return undefined;
+    total += val;
+  }
+  if (total <= 0) return undefined;
+  return `${((measureValue / total) * 100).toFixed(1)}%`;
+}
+
+function computePeriodChange(
+  model: ChartModel,
+  valueKey: string,
+  index: number,
+  currentValue: number | null,
+): string | undefined {
+  if (currentValue === null || !Number.isFinite(currentValue) || index <= 0) return undefined;
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const prevDatum = model.data[i];
+    if (!prevDatum) continue;
+    const prevVal = prevDatum[valueKey];
+    if (typeof prevVal === "number" && Number.isFinite(prevVal)) {
+      if (prevVal === 0) return undefined;
+      const pct = ((currentValue - prevVal) / Math.abs(prevVal)) * 100;
+      const isZero = Math.abs(pct) < 0.05;
+      const formattedPct = isZero ? "0.0%" : `${pct > 0 ? "+" : ""}${pct.toFixed(1)}%`;
+      return `${formattedPct} vs ${prevDatum.category}`;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Builds a normalized `ChartMarkContextMenuEvent` for a plotted datum, applying Rule 9:
+ * - `share` is only included for nonnegative additive measures on complete datasets.
+ * - `change` is computed against the previous visible numeric point for ordered time series.
+ */
+export function buildMarkContextMenuEvent(
+  input: BuildMarkContextMenuEventInput,
+): ChartMarkContextMenuEvent | null {
+  const { model, dataset, datum, index, seriesKey, anchor, trigger } = input;
+  const selection = model.toSelection(datum, seriesKey);
+  if (!selection) return null;
+
+  const datumSeriesKey =
+    seriesKey ??
+    (typeof datum.key === "string"
+      ? datum.key
+      : typeof datum.series === "string"
+        ? datum.series
+        : model.series[0]?.key);
+  const series = datumSeriesKey
+    ? model.series.find((s) => s.key === datumSeriesKey)
+    : model.series[0];
+
+  const displayLabel =
+    datum.category.length > 0
+      ? datum.category
+      : series?.label
+        ? series.label
+        : selection.value === null
+          ? "Null"
+          : String(selection.value);
+
+  const isDatumValueChart =
+    model.type === "donut" ||
+    model.type === "funnel" ||
+    model.type === "waterfall" ||
+    model.type === "heatmap";
+  const valueKey =
+    model.type === "scatter"
+      ? "y"
+      : isDatumValueChart
+        ? "value"
+        : (seriesKey ?? series?.key ?? "s0");
+  const formatKey =
+    model.type === "scatter"
+      ? "y"
+      : isDatumValueChart
+        ? (series?.key ?? "s0")
+        : (seriesKey ?? series?.key ?? "s0");
+
+  const rawValue = datum[valueKey];
+  const measureValue = typeof rawValue === "number" && Number.isFinite(rawValue) ? rawValue : null;
+  const measureFieldId = series?.fieldId;
+  const formattedValue =
+    measureValue !== null ? model.formatValue(formatKey, measureValue) : undefined;
+  const measureField = measureFieldId
+    ? dataset.fields.find((f) => f.id === measureFieldId)
+    : undefined;
+
+  const isComboLine =
+    model.type === "combo" && Boolean(series?.key && model.combo?.lineKeys.includes(series.key));
+  const isComboBar =
+    model.type === "combo" && Boolean(series?.key && model.combo?.barKeys.includes(series.key));
+
+  const allowShare =
+    model.type === "bar" || model.type === "donut" || model.type === "funnel" || isComboBar;
+  const share = allowShare ? computeHonestShare(dataset, measureField, measureValue) : undefined;
+
+  const allowChange =
+    model.temporal && (model.type === "line" || model.type === "area" || isComboLine);
+  const change = allowChange
+    ? computePeriodChange(model, valueKey, index, measureValue)
+    : undefined;
+
+  return {
+    selection,
+    displayLabel,
+    ...(measureFieldId !== undefined ? { measureFieldId } : {}),
+    ...(measureValue !== undefined ? { measureValue } : {}),
+    ...(formattedValue !== undefined ? { formattedValue } : {}),
+    ...(share !== undefined ? { share } : {}),
+    ...(change !== undefined ? { change } : {}),
+    anchor,
+    trigger,
+  };
 }
 
 export type ChartModelStatus = "ready" | "empty" | "invalid";
@@ -344,7 +532,33 @@ export function buildChartModel(
         formatValue: (k, v) => formatValue(k === "x" ? x : y, v as Scalar, options),
         formatAxis: (v) => formatValue(y, v as Scalar, { ...options, compact: true }),
         description: `Scatter plot of ${y.label} against ${x.label}, ${data.length} points${color ? ` in ${series.length} groups by ${color.label}` : ""}.`,
-        toSelection: (d) => (labelField ? { fieldId: labelField.id, value: d.raw } : null),
+        toSelection: (d, seriesKey) => {
+          const resolvedKey =
+            seriesKey !== undefined
+              ? seriesKey
+              : typeof d.series === "string"
+                ? d.series
+                : undefined;
+          const s = resolvedKey ? series.find((item) => item.key === resolvedKey) : undefined;
+          const seriesFieldId = s?.seriesFieldId;
+          const seriesValue = s?.seriesValue;
+          if (labelField) {
+            return {
+              fieldId: labelField.id,
+              value: d.raw,
+              ...(seriesFieldId !== undefined
+                ? { seriesFieldId, seriesValue: seriesValue ?? null }
+                : {}),
+            };
+          }
+          if (seriesFieldId !== undefined) {
+            return {
+              fieldId: seriesFieldId,
+              value: seriesValue ?? null,
+            };
+          }
+          return null;
+        },
       };
     }
     case "kpi": {

@@ -165,4 +165,108 @@ describe("CrossFilterProvider, applyCrossFilters, and ActiveFilterBar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     expect(screen.queryByRole("region", { name: "Active cross-filters" })).not.toBeInTheDocument();
   });
+
+  it("supports multiple exclude filters per field, include/exclude switching, applyCrossFilters, and accessible 'not ' chips", () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <CrossFilterProvider>{children}</CrossFilterProvider>
+    );
+    const { result } = renderHook(() => useCrossFilter(), { wrapper });
+
+    // Exclude two values on the same field ("West" and "Central")
+    act(() => {
+      result.current.excludeFilter({
+        fieldId: "region",
+        label: "Region",
+        value: "West",
+        sourceChartId: "chart-region",
+      });
+      result.current.excludeFilter({
+        fieldId: "region",
+        label: "Region",
+        value: "Central",
+        sourceChartId: "chart-region",
+      });
+      // Duplicate exclude is a no-op
+      result.current.excludeFilter({
+        fieldId: "region",
+        label: "Region",
+        value: "West",
+        sourceChartId: "chart-region",
+      });
+    });
+
+    expect(result.current.filters).toHaveLength(2);
+    expect(result.current.isExcluded("region", "West")).toBe(true);
+    expect(result.current.isExcluded("region", "Central")).toBe(true);
+    expect(result.current.isExcluded("region", "East")).toBe(false);
+    expect(result.current.isSelected("region", "West")).toBe(false);
+
+    // applyCrossFilters drops both West and Central, keeping only East rows
+    const excludedDataset = applyCrossFilters(MULTI_DIM_DATASET, result.current.filters);
+    expect(excludedDataset.rows).toHaveLength(2);
+    expect(excludedDataset.rows.every((r) => r.region === "East")).toBe(true);
+    expect(excludedDataset.completeness).toEqual({
+      status: "complete",
+      returnedRows: 2,
+      totalRows: 2,
+    });
+
+    // Removing a single exclude value keeps the other excluded value on the same field
+    act(() => {
+      result.current.removeFilter("region", "West", "exclude");
+    });
+    expect(result.current.filters).toHaveLength(1);
+    expect(result.current.isExcluded("region", "West")).toBe(false);
+    expect(result.current.isExcluded("region", "Central")).toBe(true);
+
+    // Setting an include filter on the same field replaces prior excludes on that field
+    act(() => {
+      result.current.setFilter({
+        fieldId: "region",
+        label: "Region",
+        value: "East",
+        sourceChartId: "chart-region",
+      });
+    });
+    expect(result.current.filters).toHaveLength(1);
+    expect(result.current.isSelected("region", "East")).toBe(true);
+    expect(result.current.isExcluded("region", "Central")).toBe(false);
+
+    // ActiveFilterBar renders exclude chips with explicit "not ", strikethrough, and destructive token styling
+    render(
+      <CrossFilterProvider
+        initialFilters={[
+          {
+            fieldId: "region",
+            label: "Region",
+            value: "West",
+            sourceChartId: "c1",
+            operator: "exclude",
+          },
+          {
+            fieldId: "region",
+            label: "Region",
+            value: "Central",
+            sourceChartId: "c1",
+            operator: "exclude",
+          },
+        ]}
+      >
+        <ActiveFilterBar />
+      </CrossFilterProvider>,
+    );
+
+    const westText = screen.getByText("Region: not West");
+    expect(westText).toBeInTheDocument();
+    expect(westText.style.textDecoration).toContain("line-through");
+    const westPill = westText.closest('[data-operator="exclude"]') as HTMLElement;
+    expect(westPill).not.toBeNull();
+    expect(westPill.style.color).toContain("var(--destructive)");
+    expect(westPill.style.color).not.toContain("--stamp");
+
+    // Removing just West leaves Central excluded
+    fireEvent.click(screen.getByRole("button", { name: "Remove exclude Region West filter" }));
+    expect(screen.queryByText("Region: not West")).not.toBeInTheDocument();
+    expect(screen.getByText("Region: not Central")).toBeInTheDocument();
+  });
 });

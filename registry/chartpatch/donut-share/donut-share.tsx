@@ -1,7 +1,16 @@
 "use client";
 
 import type { ChartDataset, DonutSpec } from "@chartpatch/core";
-import { type ChartSelection, useChartModel, useRevealOnce } from "@chartpatch/react";
+import {
+  buildMarkContextMenuEvent,
+  type ChartMarkContextMenuEvent,
+  type ChartSelection,
+  type MarkVisualState,
+  useChartModel,
+  usePrefersReducedMotion,
+  useRevealOnce,
+} from "@chartpatch/react";
+import type * as React from "react";
 import { Cell, Label, Pie, PieChart } from "recharts";
 import {
   ChartCard,
@@ -28,6 +37,9 @@ export interface DonutShareProps {
   stale?: boolean;
   onRetry?: () => void;
   onSelect?: (selection: ChartSelection) => void;
+  onMarkContextMenu?: (event: ChartMarkContextMenuEvent) => void;
+  getMarkState?: (selection: ChartSelection) => MarkVisualState;
+  tooltipHint?: string;
   actions?: React.ReactNode;
   locale?: string;
   className?: string;
@@ -40,13 +52,39 @@ export function DonutShare({
   size = "md",
   locale,
   onSelect,
+  onMarkContextMenu,
+  getMarkState,
+  tooltipHint,
   className,
   ...card
 }: DonutShareProps) {
   const model = useChartModel(dataset, spec, locale ? { locale } : {});
   const reveal = useRevealOnce(400);
+  const reducedMotion = usePrefersReducedMotion();
   const paint = useSeriesPaint(model.variant, model.series);
   const total = model.data.reduce((n, d) => n + (typeof d.value === "number" ? d.value : 0), 0);
+  const hint = tooltipHint?.trim() || undefined;
+
+  const formatTooltipRow = (
+    value: unknown,
+    _name: unknown,
+    item: { payload?: { key?: unknown } },
+  ) => {
+    const key = String(item.payload?.key);
+    return (
+      <div className="flex w-full items-center gap-2">
+        <span
+          aria-hidden="true"
+          className="size-2.5 shrink-0 rounded-full"
+          style={{ background: `var(--color-${key})` }}
+        />
+        <span className="text-muted-foreground">{model.config[key]?.label}</span>
+        <span className="ml-auto font-mono font-medium text-foreground tabular-nums">
+          {model.formatValue(key, value)}
+        </span>
+      </div>
+    );
+  };
 
   return (
     <ChartCard
@@ -64,25 +102,26 @@ export function DonutShare({
           {paint.defs}
           <ChartTooltip
             content={
-              <ChartTooltipContent
-                hideLabel
-                formatter={(value, _name, item) => {
-                  const key = String(item.payload?.key);
-                  return (
-                    <div className="flex w-full items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className="size-2.5 shrink-0 rounded-full"
-                        style={{ background: `var(--color-${key})` }}
+              hint ? (
+                (tooltipProps) =>
+                  tooltipProps.active && tooltipProps.payload?.length ? (
+                    <div className="grid min-w-[8rem] overflow-hidden rounded-lg border border-border/50 bg-background text-xs shadow-xl">
+                      <ChartTooltipContent
+                        active={tooltipProps.active}
+                        payload={tooltipProps.payload}
+                        label={tooltipProps.label}
+                        hideLabel
+                        className="border-0 bg-transparent shadow-none"
+                        formatter={formatTooltipRow}
                       />
-                      <span className="text-muted-foreground">{model.config[key]?.label}</span>
-                      <span className="ml-auto font-mono font-medium text-foreground tabular-nums">
-                        {model.formatValue(key, value)}
-                      </span>
+                      <p className="border-t border-border/50 px-2.5 py-1 text-[11px] text-muted-foreground">
+                        {hint}
+                      </p>
                     </div>
-                  );
-                }}
-              />
+                  ) : null
+              ) : (
+                <ChartTooltipContent hideLabel formatter={formatTooltipRow} />
+              )
             }
           />
           <Pie
@@ -99,11 +138,44 @@ export function DonutShare({
               const selection = datum ? model.toSelection(datum) : null;
               if (selection) onSelect?.(selection);
             }}
+            onContextMenu={
+              onMarkContextMenu
+                ? (_entry: unknown, index: number, event: React.MouseEvent) => {
+                    const datum = model.data[index];
+                    if (!datum) return;
+                    const markEvent = buildMarkContextMenuEvent({
+                      model,
+                      dataset,
+                      datum,
+                      index,
+                      ...(typeof datum.key === "string" ? { seriesKey: datum.key } : {}),
+                      anchor: { x: event.clientX, y: event.clientY },
+                      trigger: "contextmenu",
+                    });
+                    if (!markEvent) return;
+                    event.preventDefault();
+                    onMarkContextMenu(markEvent);
+                  }
+                : undefined
+            }
+            className={onSelect || onMarkContextMenu ? "cursor-pointer" : undefined}
             {...reveal}
           >
-            {model.data.map((d) => (
-              <Cell key={String(d.key)} fill={paint.fill(String(d.key))} />
-            ))}
+            {model.data.map((d) => {
+              const state = getMarkState
+                ? (() => {
+                    const selection = model.toSelection(d);
+                    return selection ? getMarkState(selection) : "default";
+                  })()
+                : undefined;
+              return (
+                <Cell
+                  key={String(d.key)}
+                  fill={paint.fill(String(d.key))}
+                  {...(state !== undefined ? sliceCellProps(state, reducedMotion) : {})}
+                />
+              );
+            })}
             <Label
               content={({ viewBox }) => {
                 if (!viewBox || !("cx" in viewBox)) return null;
@@ -135,4 +207,44 @@ export function DonutShare({
       </ChartContainer>
     </ChartCard>
   );
+}
+
+function sliceCellProps(
+  state: MarkVisualState,
+  reducedMotion: boolean,
+): React.SVGProps<SVGElement> {
+  const transition = reducedMotion
+    ? undefined
+    : { transition: "fill-opacity 160ms ease, stroke 160ms ease" };
+  switch (state) {
+    case "selected":
+      return {
+        fillOpacity: 1,
+        stroke: "var(--ring)",
+        strokeWidth: 2,
+        style: transition,
+      };
+    case "dimmed":
+      return {
+        fillOpacity: 0.35,
+        stroke: "none",
+        strokeWidth: 0,
+        style: transition,
+      };
+    case "excluded":
+      return {
+        fillOpacity: 0.08,
+        stroke: "var(--muted-foreground)",
+        strokeWidth: 1.5,
+        strokeDasharray: "4 3",
+        style: transition,
+      };
+    default:
+      return {
+        fillOpacity: 1,
+        stroke: "none",
+        strokeWidth: 0,
+        style: transition,
+      };
+  }
 }

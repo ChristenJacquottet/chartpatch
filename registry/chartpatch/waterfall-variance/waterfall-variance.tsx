@@ -1,7 +1,13 @@
 "use client";
 
 import type { ChartDataset, WaterfallSpec } from "@chartpatch/core";
-import { type ChartSelection, useChartModel, useRevealOnce } from "@chartpatch/react";
+import {
+  buildMarkContextMenuEvent,
+  type ChartMarkContextMenuEvent,
+  type ChartSelection,
+  useChartModel,
+  useRevealOnce,
+} from "@chartpatch/react";
 import type * as React from "react";
 import {
   Bar,
@@ -43,6 +49,8 @@ export interface WaterfallVarianceProps {
   stale?: boolean;
   onRetry?: () => void;
   onSelect?: (selection: ChartSelection) => void;
+  onMarkContextMenu?: (event: ChartMarkContextMenuEvent) => void;
+  tooltipHint?: string;
   actions?: React.ReactNode;
   locale?: string;
   className?: string;
@@ -58,6 +66,8 @@ export function WaterfallVariance({
   size = "md",
   locale,
   onSelect,
+  onMarkContextMenu,
+  tooltipHint,
   className,
   ...card
 }: WaterfallVarianceProps) {
@@ -66,6 +76,40 @@ export function WaterfallVariance({
   const paint = useSeriesPaint(model.variant, model.series, "vertical");
   const steps = model.waterfall?.steps ?? [];
   const dense = steps.length > 10 || size === "sm";
+  const hint = tooltipHint?.trim() || undefined;
+
+  const formatTooltipRow = (_value: unknown, _name: unknown, item: { payload?: unknown }) => {
+    const payload = item.payload as {
+      key?: string;
+      value?: number;
+      stepRole?: string;
+      end?: number;
+    };
+    const key = payload?.key ?? "s0";
+    const roleLabel =
+      payload?.stepRole === "start"
+        ? "Start"
+        : payload?.stepRole === "subtotal"
+          ? "Subtotal"
+          : payload?.stepRole === "total"
+            ? "Total"
+            : (payload?.value ?? 0) >= 0
+              ? "Increase"
+              : "Decrease";
+    return (
+      <div className="flex w-full items-center gap-2">
+        <span
+          aria-hidden="true"
+          className="size-2.5 shrink-0 rounded-[2px]"
+          style={{ background: `var(--color-${key})` }}
+        />
+        <span className="text-muted-foreground">{roleLabel}</span>
+        <span className="ml-auto font-mono font-medium text-foreground tabular-nums">
+          {model.formatValue(key, payload?.value)}
+        </span>
+      </div>
+    );
+  };
 
   return (
     <ChartCard
@@ -112,41 +156,26 @@ export function WaterfallVariance({
           <ChartTooltip
             cursor={{ fillOpacity: 0.35 }}
             content={
-              <ChartTooltipContent
-                indicator="dot"
-                formatter={(_value, _name, item) => {
-                  const payload = item.payload as {
-                    key?: string;
-                    value?: number;
-                    stepRole?: string;
-                    end?: number;
-                  };
-                  const key = payload?.key ?? "s0";
-                  const roleLabel =
-                    payload?.stepRole === "start"
-                      ? "Start"
-                      : payload?.stepRole === "subtotal"
-                        ? "Subtotal"
-                        : payload?.stepRole === "total"
-                          ? "Total"
-                          : (payload?.value ?? 0) >= 0
-                            ? "Increase"
-                            : "Decrease";
-                  return (
-                    <div className="flex w-full items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className="size-2.5 shrink-0 rounded-[2px]"
-                        style={{ background: `var(--color-${key})` }}
+              hint ? (
+                (tooltipProps) =>
+                  tooltipProps.active && tooltipProps.payload?.length ? (
+                    <div className="grid min-w-[8rem] overflow-hidden rounded-lg border border-border/50 bg-background text-xs shadow-xl">
+                      <ChartTooltipContent
+                        active={tooltipProps.active}
+                        payload={tooltipProps.payload}
+                        label={tooltipProps.label}
+                        indicator="dot"
+                        className="border-0 bg-transparent shadow-none"
+                        formatter={formatTooltipRow}
                       />
-                      <span className="text-muted-foreground">{roleLabel}</span>
-                      <span className="ml-auto font-mono font-medium text-foreground tabular-nums">
-                        {model.formatValue(key, payload?.value)}
-                      </span>
+                      <p className="border-t border-border/50 px-2.5 py-1 text-[11px] text-muted-foreground">
+                        {hint}
+                      </p>
                     </div>
-                  );
-                }}
-              />
+                  ) : null
+              ) : (
+                <ChartTooltipContent indicator="dot" formatter={formatTooltipRow} />
+              )
             }
           />
           {model.legend === "show" ? (
@@ -162,7 +191,27 @@ export function WaterfallVariance({
               const selection = datum ? model.toSelection(datum) : null;
               if (selection) onSelect?.(selection);
             }}
-            className={onSelect ? "cursor-pointer" : undefined}
+            onContextMenu={
+              onMarkContextMenu
+                ? (_entry: unknown, index: number, event: React.MouseEvent) => {
+                    const datum = model.data[index];
+                    if (!datum) return;
+                    const markEvent = buildMarkContextMenuEvent({
+                      model,
+                      dataset,
+                      datum,
+                      index,
+                      ...(typeof datum.key === "string" ? { seriesKey: datum.key } : {}),
+                      anchor: { x: event.clientX, y: event.clientY },
+                      trigger: "contextmenu",
+                    });
+                    if (!markEvent) return;
+                    event.preventDefault();
+                    onMarkContextMenu(markEvent);
+                  }
+                : undefined
+            }
+            className={onSelect || onMarkContextMenu ? "cursor-pointer" : undefined}
             {...reveal}
           >
             {steps.map((step, i) => (

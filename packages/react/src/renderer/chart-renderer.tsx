@@ -3,7 +3,12 @@
 import type { ChartDataset, Issue } from "@chartpatch/core";
 import * as React from "react";
 import { ResponsiveContainer } from "recharts";
-import type { ChartSelection } from "../compiler/model.js";
+import type {
+  ChartMarkContextMenuEvent,
+  ChartReferenceLine,
+  ChartSelection,
+  MarkVisualState,
+} from "../compiler/model.js";
 import { buildChartModel, type ChartModelOptions } from "../compiler/model.js";
 import { BarPlot } from "./bar.js";
 import { ComboPlot } from "./combo.js";
@@ -25,6 +30,10 @@ export interface ChartRendererProps extends ChartModelOptions {
   "aria-description"?: string;
   height?: number;
   onSelect?: (selection: ChartSelection) => void;
+  onMarkContextMenu?: (event: ChartMarkContextMenuEvent) => void;
+  getMarkState?: (selection: ChartSelection) => MarkVisualState;
+  referenceLines?: readonly ChartReferenceLine[];
+  tooltipHint?: string;
   /** Called when the spec does not validate; the exact-value table is shown instead. */
   onError?: (issues: Issue[]) => void;
 }
@@ -40,6 +49,10 @@ export function ChartRenderer({
   className,
   height = 320,
   onSelect,
+  onMarkContextMenu,
+  getMarkState,
+  referenceLines,
+  tooltipHint,
   onError,
   locale,
   timeZone,
@@ -64,6 +77,15 @@ export function ChartRenderer({
   const label = aria["aria-label"] ?? model.title;
   const description = aria["aria-description"] ?? model.description;
   const descId = React.useId();
+
+  const plotInteractions = {
+    dataset,
+    onSelect,
+    onMarkContextMenu,
+    getMarkState,
+    referenceLines,
+    tooltipHint,
+  };
 
   let body: React.ReactNode;
   if (model.status === "empty") {
@@ -90,13 +112,13 @@ export function ChartRenderer({
   } else if (model.type === "funnel") {
     body = (
       <div style={{ height: plotHeight, width: "100%" }}>
-        <FunnelPlot model={model} onSelect={onSelect} />
+        <FunnelPlot model={model} {...plotInteractions} />
       </div>
     );
   } else if (model.type === "heatmap") {
     body = (
       <div style={{ height: plotHeight, width: "100%" }}>
-        <HeatmapPlot model={model} onSelect={onSelect} />
+        <HeatmapPlot model={model} {...plotInteractions} />
       </div>
     );
   } else {
@@ -119,7 +141,7 @@ export function ChartRenderer({
           height="100%"
           initialDimension={{ width: 320, height: plotHeight }}
         >
-          <Plot model={model} onSelect={onSelect} />
+          <Plot model={model} {...plotInteractions} />
         </ResponsiveContainer>
       </div>
     );
