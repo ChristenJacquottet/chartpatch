@@ -58,6 +58,7 @@ export const MODEL_SAFE_WARNING_CODES: ReadonlySet<string> = new Set([
   "donut-zero-slices",
   // Core design lints
   "lint/line-unordered-x",
+  "lint/line-single-point",
   "lint/dual-unit",
   "lint/many-series",
   LINT_CODES.donutManySlices,
