@@ -106,6 +106,42 @@ const result = fromRows(rows, {
 });
 ```
 
+### Prisma `groupBy`
+
+Aggregate first, then flatten Prisma's nested `_sum` and `_count` objects into scalar fields. Here `Sample` has a `region: String`, `quantity: BigInt`, and `weight: Decimal` field. The generated client exposes these through `prisma.sample`; weights are measured in kilograms and quantities count items. Preserve the returned Decimal and BigInt values rather than converting them with `Number()`. The grouping key uniquely identifies each aggregate row.
+
+```ts
+import { fromRows } from "@chartpatch/core";
+import { prisma } from "./prisma";
+
+const grouped = await prisma.sample.groupBy({
+  by: ["region"],
+  _sum: { quantity: true, weight: true },
+  _count: { _all: true },
+  orderBy: { region: "asc" },
+});
+const rows = grouped.map(({ region, _sum, _count }) => ({
+  region,
+  quantity: _sum.quantity,
+  weight: _sum.weight,
+  records: _count._all,
+}));
+
+const result = fromRows(rows, {
+  id: "prisma-samples-by-region",
+  grain: "aggregated",
+  primaryKey: ["region"],
+  fields: {
+    quantity: { unit: "count", aggregation: "sum" },
+    weight: { unit: "number", label: "Weight (kg)", aggregation: "sum" },
+    records: { unit: "count", aggregation: "count" },
+  },
+});
+if (!result.ok) throw new Error(result.issues[0]?.message);
+```
+
+A missing aggregate stays null rather than becoming zero. The example uses the application's generated Prisma client, not an additional core dependency.
+
 ## DuckDB and columnar buffers
 
 Use `fromColumnar` for Apache Arrow tables, DuckDB columnar chunks, ClickHouse JSONColumns, or TypedArrays. Column lengths must match; ragged arrays return `ragged-columns`.
@@ -128,6 +164,51 @@ const result = fromColumnar(
   },
 );
 ```
+
+### Query DuckDB directly
+
+The following query uses synthetic in-memory data and `@duckdb/node-api` (installed by the consuming application, not Chartpatch). It returns one row per region. Both result shapes use the same explicit metadata; the raw DuckDB BIGINT/HUGEINT aggregate values stay exact. `fromColumnar` can take the query's columns directly without materializing row objects first.
+
+```ts
+import { DuckDBInstance } from "@duckdb/node-api";
+import { fromRows, fromColumnar, type AdapterOptions } from "@chartpatch/core";
+
+const instance = await DuckDBInstance.create(":memory:");
+const connection = await instance.connect();
+try {
+  const reader = await connection.runAndReadAll(`
+    SELECT region, SUM(quantity::BIGINT) AS quantity, COUNT(*) AS records
+    FROM (VALUES ('East', 5), ('East', 7), ('West', 3)) AS samples(region, quantity)
+    GROUP BY region ORDER BY region
+  `);
+  const options = {
+    id: "duckdb-samples-by-region",
+    grain: "aggregated",
+    primaryKey: ["region"],
+    fields: {
+      quantity: { type: "decimal", unit: "count", aggregation: "sum" },
+      records: { type: "decimal", unit: "count", aggregation: "count" },
+    },
+  } satisfies AdapterOptions;
+
+  const rows = fromRows(reader.getRowObjects(), options);
+  const columns = reader.getColumns();
+  const columnar = fromColumnar(
+    [
+      { name: "region", type: "varchar", values: columns[0]! },
+      { name: "quantity", type: "decimal", values: columns[1]! },
+      { name: "records", type: "decimal", values: columns[2]! },
+    ],
+    options,
+  );
+  if (!rows.ok) throw new Error(rows.issues[0]?.message);
+  if (!columnar.ok) throw new Error(columnar.issues[0]?.message);
+} finally {
+  connection.closeSync();
+}
+```
+
+Both successful datasets have the same rows: East with quantity `"12"` and records `"2"`, West with quantity `"3"` and records `"1"`. Counts are explicit decimal strings, not floating-point conversions or guessed currency values.
 
 ## Cube
 

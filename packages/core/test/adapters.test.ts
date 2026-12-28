@@ -16,6 +16,65 @@ const issueCodes = (r: { ok: boolean; issues?: { code: string }[] }) =>
 const FIXED_TIME = "2026-10-31T12:00:00Z";
 
 describe("fromRows", () => {
+  it("flattens synthetic Prisma groupBy sums and counts with explicit aggregate metadata", () => {
+    const groups = [
+      {
+        region: "East",
+        _sum: { quantity: 9007199254740993n, weight: { toFixed: () => "12.5" } },
+        _count: { _all: 2 },
+      },
+      {
+        region: "West",
+        _sum: { quantity: 3n, weight: null },
+        _count: { _all: 1 },
+      },
+    ];
+    const rows = groups.map(({ region, _sum, _count }) => ({
+      region,
+      quantity: _sum.quantity,
+      weight: _sum.weight,
+      records: _count._all,
+    }));
+    const result = fromRows(rows, {
+      id: "prisma-samples-by-region",
+      grain: "aggregated",
+      primaryKey: ["region"],
+      retrievedAt: FIXED_TIME,
+      fields: {
+        quantity: { unit: "count", aggregation: "sum" },
+        weight: { unit: "number", label: "Weight (kg)", aggregation: "sum" },
+        records: { unit: "count", aggregation: "count" },
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.grain).toBe("aggregated");
+    expect(result.value.primaryKey).toEqual(["region"]);
+    expect(result.value.rows).toEqual([
+      { region: "East", quantity: "9007199254740993", weight: "12.5", records: 2 },
+      { region: "West", quantity: "3", weight: null, records: 1 },
+    ]);
+    expect(result.value.fields).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "region", role: "dimension" }),
+        expect.objectContaining({
+          id: "quantity",
+          type: "decimal",
+          unit: "count",
+          aggregation: "sum",
+        }),
+        expect.objectContaining({ id: "weight", type: "decimal", unit: "number", nullable: true }),
+        expect.objectContaining({
+          id: "records",
+          type: "number",
+          unit: "count",
+          aggregation: "count",
+        }),
+      ]),
+    );
+  });
+
   it("infers types and roles conservatively from plain SQL/ORM/JSON rows", () => {
     const result = fromRows(
       [
@@ -1309,6 +1368,62 @@ describe("fromMetabaseDataset", () => {
 });
 
 describe("fromColumnar", () => {
+  it("matches DuckDB-style aggregate rows and column buffers without losing bigint counts", () => {
+    const options = {
+      id: "duckdb-samples-by-region",
+      grain: "aggregated",
+      primaryKey: ["region"],
+      retrievedAt: FIXED_TIME,
+      fields: {
+        quantity: { type: "decimal", unit: "count", aggregation: "sum" },
+        records: { type: "decimal", unit: "count", aggregation: "count" },
+      },
+    } as const;
+    const rowResult = fromRows(
+      [
+        { region: "East", quantity: 12n, records: 2n },
+        { region: "West", quantity: 3n, records: 1n },
+      ],
+      { ...options, primaryKey: [...options.primaryKey] },
+    );
+    const columnResult = fromColumnar(
+      [
+        { name: "region", type: "varchar", values: ["East", "West"] },
+        { name: "quantity", type: "decimal", values: new BigInt64Array([12n, 3n]) },
+        { name: "records", type: "decimal", values: new BigInt64Array([2n, 1n]) },
+      ],
+      { ...options, primaryKey: [...options.primaryKey] },
+    );
+
+    expect(rowResult.ok).toBe(true);
+    expect(columnResult.ok).toBe(true);
+    if (!rowResult.ok || !columnResult.ok) return;
+    expect(columnResult.value.rows).toEqual([
+      { region: "East", quantity: "12", records: "2" },
+      { region: "West", quantity: "3", records: "1" },
+    ]);
+    expect(columnResult.value.rows).toEqual(rowResult.value.rows);
+    expect(columnResult.value.grain).toBe("aggregated");
+    expect(columnResult.value.primaryKey).toEqual(["region"]);
+    expect(columnResult.value.fields).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "region", role: "dimension" }),
+        expect.objectContaining({
+          id: "quantity",
+          type: "decimal",
+          unit: "count",
+          aggregation: "sum",
+        }),
+        expect.objectContaining({
+          id: "records",
+          type: "decimal",
+          unit: "count",
+          aggregation: "count",
+        }),
+      ]),
+    );
+  });
+
   it("normalizes Arrow/DuckDB/ClickHouse/Snowflake types and TypedArrays with exact bigint/decimals", () => {
     const result = fromColumnar(
       [
