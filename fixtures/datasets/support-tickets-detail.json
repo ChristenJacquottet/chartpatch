@@ -1,0 +1,160 @@
+{
+  "schemaVersion": "1",
+  "id": "support-tickets-detail",
+  "fields": [
+    {
+      "id": "week",
+      "label": "Week",
+      "type": "date",
+      "role": "dimension",
+      "nullable": false,
+      "timeGrain": "week"
+    },
+    {
+      "id": "region",
+      "label": "Region",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "queue",
+      "label": "Queue",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "open_tickets",
+      "label": "Open tickets",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "count",
+      "aggregation": "sum"
+    },
+    {
+      "id": "resolved_tickets",
+      "label": "Resolved tickets",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "count",
+      "aggregation": "sum"
+    },
+    {
+      "id": "first_response_sec",
+      "label": "Median first response",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "duration",
+      "aggregation": "avg"
+    },
+    {
+      "id": "csat_score",
+      "label": "CSAT score",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "percent",
+      "percentScale": "fraction",
+      "aggregation": "avg"
+    }
+  ],
+  "rows": [
+    { "week": "2026-09-07", "region": "East", "queue": "Billing", "open_tickets": 56, "resolved_tickets": 98, "first_response_sec": 900, "csat_score": 0.941 },
+    { "week": "2026-09-07", "region": "East", "queue": "API & SDK", "open_tickets": 62, "resolved_tickets": 86, "first_response_sec": 1020, "csat_score": 0.928 },
+    { "week": "2026-09-07", "region": "East", "queue": "Account Access", "open_tickets": 42, "resolved_tickets": 78, "first_response_sec": 840, "csat_score": 0.952 },
+    { "week": "2026-09-07", "region": "West", "queue": "Billing", "open_tickets": 49, "resolved_tickets": 82, "first_response_sec": 1200, "csat_score": 0.919 },
+    { "week": "2026-09-07", "region": "West", "queue": "API & SDK", "open_tickets": 58, "resolved_tickets": 84, "first_response_sec": 1380, "csat_score": 0.902 },
+    { "week": "2026-09-07", "region": "West", "queue": "Account Access", "open_tickets": 35, "resolved_tickets": 68, "first_response_sec": 1140, "csat_score": 0.926 },
+    { "week": "2026-09-07", "region": "Central", "queue": "Billing", "open_tickets": 34, "resolved_tickets": 62, "first_response_sec": 1320, "csat_score": 0.908 },
+    { "week": "2026-09-07", "region": "Central", "queue": "API & SDK", "open_tickets": 40, "resolved_tickets": 66, "first_response_sec": 1500, "csat_score": 0.892 },
+    { "week": "2026-09-07", "region": "Central", "queue": "Account Access", "open_tickets": 26, "resolved_tickets": 52, "first_response_sec": 1260, "csat_score": 0.918 },
+
+    { "week": "2026-09-14", "region": "East", "queue": "Billing", "open_tickets": 54, "resolved_tickets": 102, "first_response_sec": 870, "csat_score": 0.944 },
+    { "week": "2026-09-14", "region": "East", "queue": "API & SDK", "open_tickets": 60, "resolved_tickets": 89, "first_response_sec": 990, "csat_score": 0.931 },
+    { "week": "2026-09-14", "region": "East", "queue": "Account Access", "open_tickets": 40, "resolved_tickets": 80, "first_response_sec": 810, "csat_score": 0.954 },
+    { "week": "2026-09-14", "region": "West", "queue": "Billing", "open_tickets": 48, "resolved_tickets": 84, "first_response_sec": 1170, "csat_score": 0.922 },
+    { "week": "2026-09-14", "region": "West", "queue": "API & SDK", "open_tickets": 57, "resolved_tickets": 86, "first_response_sec": 1350, "csat_score": 0.905 },
+    { "week": "2026-09-14", "region": "West", "queue": "Account Access", "open_tickets": 34, "resolved_tickets": 70, "first_response_sec": 1110, "csat_score": 0.929 },
+    { "week": "2026-09-14", "region": "Central", "queue": "Billing", "open_tickets": 33, "resolved_tickets": 64, "first_response_sec": 1290, "csat_score": 0.911 },
+    { "week": "2026-09-14", "region": "Central", "queue": "API & SDK", "open_tickets": 39, "resolved_tickets": 68, "first_response_sec": 1470, "csat_score": 0.896 },
+    { "week": "2026-09-14", "region": "Central", "queue": "Account Access", "open_tickets": 25, "resolved_tickets": 54, "first_response_sec": 1230, "csat_score": 0.921 },
+
+    { "week": "2026-09-21", "region": "East", "queue": "Billing", "open_tickets": 52, "resolved_tickets": 105, "first_response_sec": 850, "csat_score": 0.946 },
+    { "week": "2026-09-21", "region": "East", "queue": "API & SDK", "open_tickets": 59, "resolved_tickets": 91, "first_response_sec": 960, "csat_score": 0.935 },
+    { "week": "2026-09-21", "region": "East", "queue": "Account Access", "open_tickets": 39, "resolved_tickets": 82, "first_response_sec": 790, "csat_score": 0.956 },
+    { "week": "2026-09-21", "region": "West", "queue": "Billing", "open_tickets": 46, "resolved_tickets": 85, "first_response_sec": 1140, "csat_score": 0.925 },
+    { "week": "2026-09-21", "region": "West", "queue": "API & SDK", "open_tickets": 56, "resolved_tickets": 88, "first_response_sec": 1320, "csat_score": 0.909 },
+    { "week": "2026-09-21", "region": "West", "queue": "Account Access", "open_tickets": 33, "resolved_tickets": 71, "first_response_sec": 1080, "csat_score": 0.931 },
+    { "week": "2026-09-21", "region": "Central", "queue": "Billing", "open_tickets": 32, "resolved_tickets": 65, "first_response_sec": 1260, "csat_score": 0.913 },
+    { "week": "2026-09-21", "region": "Central", "queue": "API & SDK", "open_tickets": 38, "resolved_tickets": 70, "first_response_sec": 1440, "csat_score": 0.899 },
+    { "week": "2026-09-21", "region": "Central", "queue": "Account Access", "open_tickets": 24, "resolved_tickets": 55, "first_response_sec": 1200, "csat_score": 0.923 },
+
+    { "week": "2026-09-28", "region": "East", "queue": "Billing", "open_tickets": 55, "resolved_tickets": 104, "first_response_sec": 860, "csat_score": 0.945 },
+    { "week": "2026-09-28", "region": "East", "queue": "API & SDK", "open_tickets": 61, "resolved_tickets": 90, "first_response_sec": 980, "csat_score": 0.933 },
+    { "week": "2026-09-28", "region": "East", "queue": "Account Access", "open_tickets": 41, "resolved_tickets": 81, "first_response_sec": 800, "csat_score": 0.955 },
+    { "week": "2026-09-28", "region": "West", "queue": "Billing", "open_tickets": 47, "resolved_tickets": 84, "first_response_sec": 1160, "csat_score": 0.923 },
+    { "week": "2026-09-28", "region": "West", "queue": "API & SDK", "open_tickets": 59, "resolved_tickets": 87, "first_response_sec": 1340, "csat_score": 0.907 },
+    { "week": "2026-09-28", "region": "West", "queue": "Account Access", "open_tickets": 34, "resolved_tickets": 69, "first_response_sec": 1100, "csat_score": 0.93 },
+    { "week": "2026-09-28", "region": "Central", "queue": "Billing", "open_tickets": 33, "resolved_tickets": 64, "first_response_sec": 1280, "csat_score": 0.912 },
+    { "week": "2026-09-28", "region": "Central", "queue": "API & SDK", "open_tickets": 39, "resolved_tickets": 69, "first_response_sec": 1460, "csat_score": 0.897 },
+    { "week": "2026-09-28", "region": "Central", "queue": "Account Access", "open_tickets": 24, "resolved_tickets": 54, "first_response_sec": 1220, "csat_score": 0.922 },
+
+    { "week": "2026-10-05", "region": "East", "queue": "Billing", "open_tickets": 52, "resolved_tickets": 107, "first_response_sec": 830, "csat_score": 0.949 },
+    { "week": "2026-10-05", "region": "East", "queue": "API & SDK", "open_tickets": 58, "resolved_tickets": 93, "first_response_sec": 950, "csat_score": 0.938 },
+    { "week": "2026-10-05", "region": "East", "queue": "Account Access", "open_tickets": 39, "resolved_tickets": 83, "first_response_sec": 770, "csat_score": 0.958 },
+    { "week": "2026-10-05", "region": "West", "queue": "Billing", "open_tickets": 45, "resolved_tickets": 86, "first_response_sec": 1120, "csat_score": 0.927 },
+    { "week": "2026-10-05", "region": "West", "queue": "API & SDK", "open_tickets": 56, "resolved_tickets": 90, "first_response_sec": 1300, "csat_score": 0.911 },
+    { "week": "2026-10-05", "region": "West", "queue": "Account Access", "open_tickets": 32, "resolved_tickets": 71, "first_response_sec": 1060, "csat_score": 0.934 },
+    { "week": "2026-10-05", "region": "Central", "queue": "Billing", "open_tickets": 31, "resolved_tickets": 66, "first_response_sec": 1240, "csat_score": 0.915 },
+    { "week": "2026-10-05", "region": "Central", "queue": "API & SDK", "open_tickets": 37, "resolved_tickets": 71, "first_response_sec": 1420, "csat_score": 0.901 },
+    { "week": "2026-10-05", "region": "Central", "queue": "Account Access", "open_tickets": 23, "resolved_tickets": 55, "first_response_sec": 1180, "csat_score": 0.925 },
+
+    { "week": "2026-10-12", "region": "East", "queue": "Billing", "open_tickets": 50, "resolved_tickets": 109, "first_response_sec": 810, "csat_score": 0.952 },
+    { "week": "2026-10-12", "region": "East", "queue": "API & SDK", "open_tickets": 56, "resolved_tickets": 95, "first_response_sec": 930, "csat_score": 0.941 },
+    { "week": "2026-10-12", "region": "East", "queue": "Account Access", "open_tickets": 38, "resolved_tickets": 84, "first_response_sec": 750, "csat_score": 0.96 },
+    { "week": "2026-10-12", "region": "West", "queue": "Billing", "open_tickets": 43, "resolved_tickets": 87, "first_response_sec": 1100, "csat_score": 0.93 },
+    { "week": "2026-10-12", "region": "West", "queue": "API & SDK", "open_tickets": 54, "resolved_tickets": 92, "first_response_sec": 1280, "csat_score": 0.914 },
+    { "week": "2026-10-12", "region": "West", "queue": "Account Access", "open_tickets": 31, "resolved_tickets": 72, "first_response_sec": 1040, "csat_score": 0.937 },
+    { "week": "2026-10-12", "region": "Central", "queue": "Billing", "open_tickets": 30, "resolved_tickets": 67, "first_response_sec": 1220, "csat_score": 0.918 },
+    { "week": "2026-10-12", "region": "Central", "queue": "API & SDK", "open_tickets": 36, "resolved_tickets": 72, "first_response_sec": 1400, "csat_score": 0.904 },
+    { "week": "2026-10-12", "region": "Central", "queue": "Account Access", "open_tickets": 22, "resolved_tickets": 55, "first_response_sec": 1160, "csat_score": 0.928 },
+
+    { "week": "2026-10-19", "region": "East", "queue": "Billing", "open_tickets": 49, "resolved_tickets": 111, "first_response_sec": 790, "csat_score": 0.955 },
+    { "week": "2026-10-19", "region": "East", "queue": "API & SDK", "open_tickets": 55, "resolved_tickets": 97, "first_response_sec": 910, "csat_score": 0.944 },
+    { "week": "2026-10-19", "region": "East", "queue": "Account Access", "open_tickets": 37, "resolved_tickets": 85, "first_response_sec": 730, "csat_score": 0.962 },
+    { "week": "2026-10-19", "region": "West", "queue": "Billing", "open_tickets": 42, "resolved_tickets": 88, "first_response_sec": 1090, "csat_score": 0.932 },
+    { "week": "2026-10-19", "region": "West", "queue": "API & SDK", "open_tickets": 53, "resolved_tickets": 93, "first_response_sec": 1270, "csat_score": 0.916 },
+    { "week": "2026-10-19", "region": "West", "queue": "Account Access", "open_tickets": 30, "resolved_tickets": 72, "first_response_sec": 1030, "csat_score": 0.939 },
+    { "week": "2026-10-19", "region": "Central", "queue": "Billing", "open_tickets": 29, "resolved_tickets": 68, "first_response_sec": 1210, "csat_score": 0.92 },
+    { "week": "2026-10-19", "region": "Central", "queue": "API & SDK", "open_tickets": 35, "resolved_tickets": 73, "first_response_sec": 1390, "csat_score": 0.906 },
+    { "week": "2026-10-19", "region": "Central", "queue": "Account Access", "open_tickets": 21, "resolved_tickets": 56, "first_response_sec": 1150, "csat_score": 0.929 },
+
+    { "week": "2026-10-26", "region": "East", "queue": "Billing", "open_tickets": 48, "resolved_tickets": 112, "first_response_sec": 780, "csat_score": 0.958 },
+    { "week": "2026-10-26", "region": "East", "queue": "API & SDK", "open_tickets": 54, "resolved_tickets": 98, "first_response_sec": 900, "csat_score": 0.946 },
+    { "week": "2026-10-26", "region": "East", "queue": "Account Access", "open_tickets": 36, "resolved_tickets": 86, "first_response_sec": 720, "csat_score": 0.964 },
+    { "week": "2026-10-26", "region": "West", "queue": "Billing", "open_tickets": 41, "resolved_tickets": 88, "first_response_sec": 1080, "csat_score": 0.934 },
+    { "week": "2026-10-26", "region": "West", "queue": "API & SDK", "open_tickets": 52, "resolved_tickets": 94, "first_response_sec": 1260, "csat_score": 0.918 },
+    { "week": "2026-10-26", "region": "West", "queue": "Account Access", "open_tickets": 29, "resolved_tickets": 72, "first_response_sec": 1020, "csat_score": 0.941 },
+    { "week": "2026-10-26", "region": "Central", "queue": "Billing", "open_tickets": 28, "resolved_tickets": 68, "first_response_sec": 1200, "csat_score": 0.922 },
+    { "week": "2026-10-26", "region": "Central", "queue": "API & SDK", "open_tickets": 34, "resolved_tickets": 74, "first_response_sec": 1380, "csat_score": 0.908 },
+    { "week": "2026-10-26", "region": "Central", "queue": "Account Access", "open_tickets": 20, "resolved_tickets": 56, "first_response_sec": 1140, "csat_score": 0.931 }
+  ],
+  "grain": "aggregated",
+  "primaryKey": ["week", "region", "queue"],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 72,
+    "totalRows": 72
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample support ticket operations (synthetic)",
+    "resourceRef": "support-tickets-detail",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

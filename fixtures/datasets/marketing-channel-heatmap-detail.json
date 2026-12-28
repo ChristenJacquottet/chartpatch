@@ -1,0 +1,112 @@
+{
+  "schemaVersion": "1",
+  "id": "marketing-channel-heatmap-detail",
+  "fields": [
+    {
+      "id": "region",
+      "label": "Region",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "quarter",
+      "label": "Quarter",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "channel",
+      "label": "Channel",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "leads",
+      "label": "Qualified leads",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "count",
+      "aggregation": "sum"
+    },
+    {
+      "id": "growth_rate",
+      "label": "QoQ pipeline growth",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "percent",
+      "percentScale": "fraction",
+      "aggregation": "avg"
+    }
+  ],
+  "rows": [
+    { "region": "East", "quarter": "2026 Q1", "channel": "Organic", "leads": 420, "growth_rate": 0.164 },
+    { "region": "East", "quarter": "2026 Q2", "channel": "Organic", "leads": 460, "growth_rate": 0.192 },
+    { "region": "East", "quarter": "2026 Q3", "channel": "Organic", "leads": 490, "growth_rate": 0.148 },
+    { "region": "East", "quarter": "2026 Q4", "channel": "Organic", "leads": 540, "growth_rate": 0.224 },
+    { "region": "East", "quarter": "2026 Q1", "channel": "Paid search", "leads": 380, "growth_rate": 0.082 },
+    { "region": "East", "quarter": "2026 Q2", "channel": "Paid search", "leads": 360, "growth_rate": -0.036 },
+    { "region": "East", "quarter": "2026 Q3", "channel": "Paid search", "leads": 395, "growth_rate": 0.054 },
+    { "region": "East", "quarter": "2026 Q4", "channel": "Paid search", "leads": 430, "growth_rate": 0.118 },
+    { "region": "East", "quarter": "2026 Q1", "channel": "Partner", "leads": 210, "growth_rate": 0.125 },
+    { "region": "East", "quarter": "2026 Q2", "channel": "Partner", "leads": 240, "growth_rate": 0.156 },
+    { "region": "East", "quarter": "2026 Q3", "channel": "Partner", "leads": 265, "growth_rate": 0.184 },
+    { "region": "East", "quarter": "2026 Q4", "channel": "Partner", "leads": 295, "growth_rate": 0.212 },
+    { "region": "East", "quarter": "2026 Q1", "channel": "Events", "leads": 180, "growth_rate": -0.048 },
+    { "region": "East", "quarter": "2026 Q2", "channel": "Events", "leads": 225, "growth_rate": 0.094 },
+    { "region": "East", "quarter": "2026 Q3", "channel": "Events", "leads": 195, "growth_rate": -0.072 },
+    { "region": "East", "quarter": "2026 Q4", "channel": "Events", "leads": 260, "growth_rate": 0.146 },
+
+    { "region": "West", "quarter": "2026 Q1", "channel": "Organic", "leads": 350, "growth_rate": 0.132 },
+    { "region": "West", "quarter": "2026 Q2", "channel": "Organic", "leads": 385, "growth_rate": 0.154 },
+    { "region": "West", "quarter": "2026 Q3", "channel": "Organic", "leads": 410, "growth_rate": 0.118 },
+    { "region": "West", "quarter": "2026 Q4", "channel": "Organic", "leads": 455, "growth_rate": 0.188 },
+    { "region": "West", "quarter": "2026 Q1", "channel": "Paid search", "leads": 340, "growth_rate": -0.024 },
+    { "region": "West", "quarter": "2026 Q2", "channel": "Paid search", "leads": 310, "growth_rate": -0.068 },
+    { "region": "West", "quarter": "2026 Q3", "channel": "Paid search", "leads": 345, "growth_rate": 0.028 },
+    { "region": "West", "quarter": "2026 Q4", "channel": "Paid search", "leads": 375, "growth_rate": 0.092 },
+    { "region": "West", "quarter": "2026 Q1", "channel": "Partner", "leads": 175, "growth_rate": 0.098 },
+    { "region": "West", "quarter": "2026 Q2", "channel": "Partner", "leads": 198, "growth_rate": 0.124 },
+    { "region": "West", "quarter": "2026 Q3", "channel": "Partner", "leads": 215, "growth_rate": 0.142 },
+    { "region": "West", "quarter": "2026 Q4", "channel": "Partner", "leads": 240, "growth_rate": 0.175 },
+    { "region": "West", "quarter": "2026 Q1", "channel": "Events", "leads": 150, "growth_rate": -0.084 },
+    { "region": "West", "quarter": "2026 Q2", "channel": "Events", "leads": 185, "growth_rate": 0.064 },
+    { "region": "West", "quarter": "2026 Q3", "channel": "Events", "leads": 160, "growth_rate": -0.092 },
+    { "region": "West", "quarter": "2026 Q4", "channel": "Events", "leads": 215, "growth_rate": 0.112 },
+
+    { "region": "Central", "quarter": "2026 Q1", "channel": "Organic", "leads": 260, "growth_rate": 0.094 },
+    { "region": "Central", "quarter": "2026 Q2", "channel": "Organic", "leads": 285, "growth_rate": 0.116 },
+    { "region": "Central", "quarter": "2026 Q3", "channel": "Organic", "leads": 300, "growth_rate": 0.088 },
+    { "region": "Central", "quarter": "2026 Q4", "channel": "Organic", "leads": 335, "growth_rate": 0.144 },
+    { "region": "Central", "quarter": "2026 Q1", "channel": "Paid search", "leads": 240, "growth_rate": -0.052 },
+    { "region": "Central", "quarter": "2026 Q2", "channel": "Paid search", "leads": 220, "growth_rate": -0.095 },
+    { "region": "Central", "quarter": "2026 Q3", "channel": "Paid search", "leads": 245, "growth_rate": -0.018 },
+    { "region": "Central", "quarter": "2026 Q4", "channel": "Paid search", "leads": 270, "growth_rate": 0.046 },
+    { "region": "Central", "quarter": "2026 Q1", "channel": "Partner", "leads": 130, "growth_rate": 0.068 },
+    { "region": "Central", "quarter": "2026 Q2", "channel": "Partner", "leads": 145, "growth_rate": 0.092 },
+    { "region": "Central", "quarter": "2026 Q3", "channel": "Partner", "leads": 160, "growth_rate": 0.114 },
+    { "region": "Central", "quarter": "2026 Q4", "channel": "Partner", "leads": 180, "growth_rate": 0.136 },
+    { "region": "Central", "quarter": "2026 Q1", "channel": "Events", "leads": 115, "growth_rate": -0.104 },
+    { "region": "Central", "quarter": "2026 Q2", "channel": "Events", "leads": 140, "growth_rate": 0.038 },
+    { "region": "Central", "quarter": "2026 Q3", "channel": "Events", "leads": 125, "growth_rate": -0.118 },
+    { "region": "Central", "quarter": "2026 Q4", "channel": "Events", "leads": 165, "growth_rate": 0.084 }
+  ],
+  "grain": "aggregated",
+  "primaryKey": ["region", "quarter", "channel"],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 48,
+    "totalRows": 48
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample channel pipeline growth matrix (synthetic)",
+    "resourceRef": "marketing-channel-heatmap-detail",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

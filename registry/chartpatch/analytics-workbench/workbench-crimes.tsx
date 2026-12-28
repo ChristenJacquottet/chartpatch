@@ -376,6 +376,10 @@ export const CHART_CRIMES: readonly ChartCrime[] = [
 ];
 
 export interface ChartCrimesSandboxProps {
+  /** "card" wraps in a standalone Card; "embedded" renders flat inside a parent rail or tab. */
+  variant?: "card" | "embedded";
+  /** Optional footer slot (for example, a link to a wire inspector). */
+  footer?: React.ReactNode;
   className?: string;
 }
 
@@ -383,7 +387,11 @@ export interface ChartCrimesSandboxProps {
  * Interactive "Try 5 Chart Crimes" validator sandbox. Every click executes the real
  * `validateChart()` from `@chartpatch/core` and lets visitors apply the validated safe repair.
  */
-export function ChartCrimesSandbox({ className }: ChartCrimesSandboxProps) {
+export function ChartCrimesSandbox({
+  variant = "card",
+  footer,
+  className,
+}: ChartCrimesSandboxProps) {
   const [selectedId, setSelectedId] = React.useState<string>(CHART_CRIMES[0]!.id);
   const [repaired, setRepaired] = React.useState(false);
 
@@ -399,6 +407,164 @@ export function ChartCrimesSandbox({ className }: ChartCrimesSandboxProps) {
 
   const activeResult = repaired ? safeResult : badResult;
   const firstIssue = activeResult.ok ? undefined : activeResult.issues[0];
+  const embedded = variant === "embedded";
+
+  const body = (
+    <>
+      <fieldset aria-label="Chart crimes" className="m-0 flex flex-wrap gap-1.5 border-0 p-0">
+        {CHART_CRIMES.map((item, idx) => {
+          const active = item.id === crime.id;
+          return (
+            <Button
+              key={item.id}
+              type="button"
+              size={embedded ? "xs" : "sm"}
+              variant={active ? "default" : "outline"}
+              aria-pressed={active}
+              className={embedded ? "h-auto whitespace-normal py-1 text-left" : undefined}
+              onClick={() => {
+                setSelectedId(item.id);
+                setRepaired(false);
+              }}
+            >
+              <span className="font-mono text-xs opacity-75">{idx + 1}.</span>
+              {item.label}
+            </Button>
+          );
+        })}
+      </fieldset>
+
+      <div
+        className={cn("grid grid-cols-1 gap-3", !embedded && "lg:grid-cols-2 lg:gap-4")}
+        aria-live="polite"
+      >
+        <div
+          data-testid="crime-verdict"
+          className={cn(
+            "flex min-w-0 flex-col justify-between gap-3 rounded-lg border p-3.5",
+            activeResult.ok ? "border-border bg-muted/40" : "border-destructive/50 bg-background",
+          )}
+        >
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {activeResult.ok ? (
+                <Badge variant="secondary" className="font-mono text-xs">
+                  <CheckCircle2 aria-hidden="true" className="size-3" />
+                  CHART_VALID
+                </Badge>
+              ) : (
+                <Badge
+                  variant="outline"
+                  className="border-destructive/60 font-mono text-xs text-destructive"
+                >
+                  CHART_INVALID
+                </Badge>
+              )}
+              {firstIssue ? (
+                <code
+                  data-testid="crime-issue-code"
+                  className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground"
+                >
+                  {firstIssue.code}
+                </code>
+              ) : null}
+            </div>
+
+            <h3 className="text-sm font-semibold text-foreground">{crime.title}</h3>
+            <p className="text-xs text-muted-foreground">{crime.charge}</p>
+
+            {firstIssue ? (
+              <p
+                role="alert"
+                data-testid="crime-issue-message"
+                className="rounded-md border border-destructive/40 bg-card px-3 py-2 text-xs leading-5 text-destructive"
+              >
+                {firstIssue.message}
+              </p>
+            ) : (
+              <p
+                data-testid="crime-repair-note"
+                className="rounded-md border bg-card px-3 py-2 text-xs leading-5 text-foreground"
+              >
+                {repaired
+                  ? crime.fixSummary
+                  : "validateChart() passed this spec in the current package build."}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            {!repaired ? (
+              <Button type="button" size="sm" variant="secondary" onClick={() => setRepaired(true)}>
+                <Wrench aria-hidden="true" />
+                Apply safe fix
+              </Button>
+            ) : (
+              <Button type="button" size="sm" variant="outline" onClick={() => setRepaired(false)}>
+                <RotateCcw aria-hidden="true" />
+                Re-test chart crime
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <div className="min-w-0">
+          {repaired ? (
+            <ChartView
+              key={`${crime.id}-repaired`}
+              dataset={crime.dataset}
+              spec={crime.safeSpec}
+              size="sm"
+              className="[&_[data-slot=card-footer]_[data-slot=badge][data-variant=secondary]]:hidden"
+            />
+          ) : (
+            <div className="flex h-full flex-col justify-between gap-2.5 rounded-lg border bg-muted/30 p-3.5">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Rejected ChartSpec input (never rendered)
+                </span>
+                <pre
+                  // biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable regions must be keyboard reachable
+                  tabIndex={0}
+                  className="max-h-44 overflow-auto rounded-md border bg-card p-2.5 font-mono text-[11px] leading-5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <code>{JSON.stringify(crime.badSpec, null, 2)}</code>
+                </pre>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                The board stays untouched. Choose{" "}
+                <span className="font-medium text-foreground">Apply safe fix</span> to validate and
+                preview the repaired chart.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {footer ? <div className="border-t pt-2.5">{footer}</div> : null}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div
+        className={cn("flex min-w-0 flex-col gap-3", className)}
+        data-testid="chart-crimes-sandbox"
+      >
+        <div className="flex flex-col gap-1">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <ShieldAlert aria-hidden="true" className="size-3.5 text-destructive" />
+            Live validator · 0 network calls
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Each case runs real <code className="font-mono text-[11px]">validateChart()</code>{" "}
+            against synthetic data before a single pixel renders.
+          </p>
+        </div>
+        {body}
+      </div>
+    );
+  }
 
   return (
     <Card className={cn("min-w-0 gap-4 py-5", className)} data-testid="chart-crimes-sandbox">
@@ -411,7 +577,7 @@ export function ChartCrimesSandbox({ className }: ChartCrimesSandboxProps) {
             </CardTitle>
             <CardDescription>
               Each button runs real <code className="font-mono text-xs">validateChart()</code>{" "}
-              against a synthetic dataset. Refusals happen before Recharts renders a pixel.
+              against a synthetic dataset. Refusals happen before a chart renders.
             </CardDescription>
           </div>
           <Badge variant="outline" className="font-mono text-xs">
@@ -420,142 +586,7 @@ export function ChartCrimesSandbox({ className }: ChartCrimesSandboxProps) {
         </div>
       </CardHeader>
 
-      <CardContent className="flex flex-col gap-4 px-5">
-        <fieldset aria-label="Chart crimes" className="m-0 flex flex-wrap gap-2 border-0 p-0">
-          {CHART_CRIMES.map((item, idx) => {
-            const active = item.id === crime.id;
-            return (
-              <Button
-                key={item.id}
-                type="button"
-                size="sm"
-                variant={active ? "default" : "outline"}
-                aria-pressed={active}
-                onClick={() => {
-                  setSelectedId(item.id);
-                  setRepaired(false);
-                }}
-              >
-                <span className="font-mono text-xs opacity-75">{idx + 1}.</span>
-                {item.label}
-              </Button>
-            );
-          })}
-        </fieldset>
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" aria-live="polite">
-          <div
-            data-testid="crime-verdict"
-            className={cn(
-              "flex min-w-0 flex-col justify-between gap-3 rounded-lg border p-4",
-              activeResult.ok ? "border-border bg-muted/40" : "border-destructive/50 bg-background",
-            )}
-          >
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                {activeResult.ok ? (
-                  <Badge variant="secondary" className="font-mono text-xs">
-                    <CheckCircle2 aria-hidden="true" className="size-3" />
-                    CHART_VALID
-                  </Badge>
-                ) : (
-                  <Badge
-                    variant="outline"
-                    className="border-destructive/60 font-mono text-xs text-destructive"
-                  >
-                    CHART_INVALID
-                  </Badge>
-                )}
-                {firstIssue ? (
-                  <code
-                    data-testid="crime-issue-code"
-                    className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground"
-                  >
-                    {firstIssue.code}
-                  </code>
-                ) : null}
-              </div>
-
-              <h3 className="text-sm font-semibold text-foreground">{crime.title}</h3>
-              <p className="text-xs text-muted-foreground">{crime.charge}</p>
-
-              {firstIssue ? (
-                <p
-                  role="alert"
-                  data-testid="crime-issue-message"
-                  className="rounded-md border border-destructive/40 bg-card px-3 py-2 text-sm text-destructive"
-                >
-                  {firstIssue.message}
-                </p>
-              ) : (
-                <p
-                  data-testid="crime-repair-note"
-                  className="rounded-md border bg-card px-3 py-2 text-sm text-foreground"
-                >
-                  {repaired
-                    ? crime.fixSummary
-                    : "validateChart() passed this spec in the current package build."}
-                </p>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              {!repaired ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setRepaired(true)}
-                >
-                  <Wrench aria-hidden="true" />
-                  Apply safe fix
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setRepaired(false)}
-                >
-                  <RotateCcw aria-hidden="true" />
-                  Re-test chart crime
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <div className="min-w-0">
-            {repaired ? (
-              <ChartView
-                key={`${crime.id}-repaired`}
-                dataset={crime.dataset}
-                spec={crime.safeSpec}
-                size="sm"
-              />
-            ) : (
-              <div className="flex h-full min-h-56 flex-col justify-between gap-3 rounded-lg border bg-muted/30 p-4">
-                <div className="flex flex-col gap-1">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    Rejected ChartSpec input (never rendered)
-                  </span>
-                  <pre
-                    // biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable regions must be keyboard reachable
-                    tabIndex={0}
-                    className="max-h-48 overflow-auto rounded-md border bg-card p-3 font-mono text-xs leading-5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <code>{JSON.stringify(crime.badSpec, null, 2)}</code>
-                  </pre>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  The executive dashboard above stays untouched. Click{" "}
-                  <span className="font-medium text-foreground">Apply safe fix</span> to validate
-                  and preview the corrected spec.
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-      </CardContent>
+      <CardContent className="flex flex-col gap-4 px-5">{body}</CardContent>
     </Card>
   );
 }

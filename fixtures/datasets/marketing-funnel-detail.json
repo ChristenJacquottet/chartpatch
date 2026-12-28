@@ -1,0 +1,60 @@
+{
+  "schemaVersion": "1",
+  "id": "marketing-funnel-detail",
+  "fields": [
+    {
+      "id": "region",
+      "label": "Region",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "stage",
+      "label": "Stage",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "prospects",
+      "label": "Accounts",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "count",
+      "aggregation": "sum"
+    }
+  ],
+  "rows": [
+    { "region": "East", "stage": "Site visits", "prospects": 18400 },
+    { "region": "East", "stage": "Signups", "prospects": 5520 },
+    { "region": "East", "stage": "Activated teams", "prospects": 2484 },
+    { "region": "East", "stage": "Qualified demos", "prospects": 994 },
+    { "region": "East", "stage": "Closed won", "prospects": 348 },
+    { "region": "West", "stage": "Site visits", "prospects": 15200 },
+    { "region": "West", "stage": "Signups", "prospects": 4256 },
+    { "region": "West", "stage": "Activated teams", "prospects": 1830 },
+    { "region": "West", "stage": "Qualified demos", "prospects": 732 },
+    { "region": "West", "stage": "Closed won", "prospects": 242 },
+    { "region": "Central", "stage": "Site visits", "prospects": 11600 },
+    { "region": "Central", "stage": "Signups", "prospects": 3016 },
+    { "region": "Central", "stage": "Activated teams", "prospects": 1267 },
+    { "region": "Central", "stage": "Qualified demos", "prospects": 481 },
+    { "region": "Central", "stage": "Closed won", "prospects": 154 }
+  ],
+  "grain": "aggregated",
+  "primaryKey": ["region", "stage"],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 15,
+    "totalRows": 15
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample B2B acquisition funnel (synthetic)",
+    "resourceRef": "marketing-funnel-detail",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}
