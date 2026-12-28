@@ -17,6 +17,11 @@ export interface KpiSingleProps {
   /** A plain KPI spec. The dataset must hold exactly one row: Chartpatch never sums implicitly. */
   spec: KpiSpec;
   size?: ChartCardSize;
+  /**
+   * `"compact"` takes less height, for strips of several KPIs. It sets the padding, the plot height,
+   * and the numerals itself, so `size` has no effect then. Default `"default"`.
+   */
+  density?: "default" | "compact";
   status?: ChartCardProps["status"];
   error?: ChartCardProps["error"];
   stale?: boolean;
@@ -31,22 +36,24 @@ export function KpiSingle({
   dataset,
   spec,
   size = "md",
+  density = "default",
   locale,
   className,
   ...card
 }: KpiSingleProps) {
   const model = useChartModel(dataset, spec, locale ? { locale } : {});
   const gradient = model.variant === "gradient";
+  const compact = density === "compact";
   return (
     <ChartCard
       model={model}
       dataset={dataset}
-      size={size}
-      plotHeight={size === "sm" ? 72 : 96}
+      size={compact ? "sm" : size}
+      plotHeight={compact ? 52 : size === "sm" ? 72 : 96}
       skeleton="kpi"
       description={model.spec?.description}
       locale={locale}
-      className={className}
+      className={compact ? cn("gap-2 py-3", className) : className}
       {...card}
     >
       <div
@@ -59,12 +66,17 @@ export function KpiSingle({
         <p
           className={cn(
             "font-semibold tracking-tight tabular-nums",
-            size === "sm" ? "text-3xl" : "text-4xl",
+            compact ? "text-2xl" : size === "sm" ? "text-3xl" : "text-4xl",
           )}
         >
           {model.kpi?.text}
         </p>
-        <p className="text-sm text-muted-foreground">{model.kpi?.label}</p>
+        <p
+          className={cn("text-sm text-muted-foreground", compact && "truncate")}
+          title={compact ? model.kpi?.label : undefined}
+        >
+          {model.kpi?.label}
+        </p>
       </div>
     </ChartCard>
   );
