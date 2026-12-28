@@ -7,6 +7,7 @@ export default defineConfig({
       // `server-only` throws outside a React Server environment; tests run server modules directly.
       "server-only": path.resolve(import.meta.dirname, "test/server-only-stub.ts"),
       "@/fixtures": path.resolve(import.meta.dirname, "../../fixtures"),
+      "@/components/chartpatch": path.resolve(import.meta.dirname, "../../registry/chartpatch"),
       "@": import.meta.dirname,
     },
   },
