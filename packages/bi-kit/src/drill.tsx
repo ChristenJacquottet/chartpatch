@@ -5,6 +5,7 @@ import {
   type CSSProperties,
   type ReactElement,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -37,6 +38,8 @@ export interface DrillState {
 export interface UseDrillDownOptions {
   levels: readonly DrillLevel[];
   initialPath?: readonly DrillStep[];
+  /** Let an unhandled Escape step back one level. Off by default. */
+  escapeToStepBack?: boolean;
   enabled?: boolean;
   onDrillChange?: (state: DrillState) => void;
 }
@@ -57,6 +60,25 @@ export interface DrillBreadcrumbProps {
   enabled?: boolean;
   className?: string;
   style?: CSSProperties;
+}
+
+function ownsEscape(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !==
+      null
+  );
+}
+
+function hasOpenDialog(): boolean {
+  for (const dialog of document.querySelectorAll(
+    'dialog[open], [role="dialog"], [role="alertdialog"]',
+  )) {
+    if (dialog.closest('[hidden], [inert], [aria-hidden="true"], dialog:not([open])')) continue;
+    const style = window.getComputedStyle(dialog);
+    if (style.display !== "none" && style.visibility !== "hidden") return true;
+  }
+  return false;
 }
 
 function clampPath(path: readonly DrillStep[], levelCount: number): readonly DrillStep[] {
@@ -101,7 +123,7 @@ function computeDrillState(
  * on every transition so callers can execute server-side queries safely.
  */
 export function useDrillDown(options: UseDrillDownOptions): UseDrillDownReturn {
-  const { levels, initialPath, enabled, onDrillChange } = options;
+  const { levels, initialPath, enabled, escapeToStepBack, onDrillChange } = options;
   if (levels.length === 0) {
     throw new RangeError("useDrillDown requires at least one DrillLevel.");
   }
@@ -172,6 +194,35 @@ export function useDrillDown(options: UseDrillDownOptions): UseDrillDownReturn {
     if (prevPath.length === 0) return;
     jumpTo(prevPath.length - 1);
   }, [jumpTo]);
+
+  useEffect(() => {
+    if (
+      !escapeToStepBack ||
+      !isEnabled ||
+      state.currentDepth === 0 ||
+      typeof window === "undefined"
+    ) {
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        ownsEscape(event.target) ||
+        ownsEscape(document.activeElement) ||
+        hasOpenDialog()
+      ) {
+        return;
+      }
+      event.preventDefault();
+      stepBack();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [escapeToStepBack, isEnabled, state.currentDepth, stepBack]);
 
   const reset = useCallback((): void => {
     jumpTo(0);

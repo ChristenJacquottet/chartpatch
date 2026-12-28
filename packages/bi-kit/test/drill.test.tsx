@@ -5,6 +5,7 @@ import {
   BiFeaturesProvider,
   DrillBreadcrumb,
   type DrillLevel,
+  type UseDrillDownOptions,
   useDrillDown,
 } from "../src/index.js";
 
@@ -91,6 +92,82 @@ describe("useDrillDown and DrillBreadcrumb", () => {
     expect(result.current.currentDepth).toBe(0);
     expect(result.current.path).toHaveLength(0);
     expect(result.current.activeFilters).toEqual({});
+  });
+
+  it("opts into one step per Escape, keeping only the parent filters", () => {
+    const onDrillChange = vi.fn();
+    const initialProps: Pick<UseDrillDownOptions, "enabled" | "escapeToStepBack"> = {
+      enabled: true,
+    };
+    const { result, rerender, unmount } = renderHook(
+      (options) => useDrillDown({ levels: LEVELS, onDrillChange, ...options }),
+      { initialProps },
+    );
+    const pressEscape = () => fireEvent.keyDown(window, { key: "Escape" });
+    act(() => {
+      result.current.drillInto("East");
+      result.current.drillInto("Direct");
+    });
+    onDrillChange.mockClear();
+    pressEscape();
+    rerender({ enabled: false, escapeToStepBack: true });
+    pressEscape();
+    rerender({ enabled: true, escapeToStepBack: true });
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(window, { key: "Escape", repeat: true });
+    fireEvent.keyDown(window, { key: "Escape", isComposing: true });
+    expect(onDrillChange).not.toHaveBeenCalled();
+
+    pressEscape();
+    expect(result.current.currentDepth).toBe(1);
+    expect(result.current.activeFilters).toEqual({ region: "East" });
+    pressEscape();
+    expect(result.current.currentDepth).toBe(0);
+    expect(result.current.activeFilters).toEqual({});
+    pressEscape();
+    expect(onDrillChange).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      result.current.drillInto("West");
+    });
+    unmount();
+    pressEscape();
+    expect(onDrillChange).toHaveBeenCalledTimes(3);
+  });
+
+  it("leaves Escape to editors, open dialogs and controls that already handled it", () => {
+    const { result } = renderHook(() => useDrillDown({ levels: LEVELS, escapeToStepBack: true }));
+    act(() => {
+      result.current.drillInto("East");
+    });
+    const { container } = render(
+      <>
+        <input />
+        <textarea />
+        <select />
+        <div contentEditable="plaintext-only" suppressContentEditableWarning>
+          <span />
+        </div>
+        <button type="button" onKeyDown={(event) => event.preventDefault()}>
+          Dismiss
+        </button>
+      </>,
+    );
+    for (const control of container.querySelectorAll("input, textarea, select, span, button")) {
+      fireEvent.keyDown(control, { key: "Escape" });
+    }
+    const select = screen.getByRole("combobox");
+    select.focus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    select.blur();
+    expect(result.current.currentDepth).toBe(1);
+
+    const modal = render(<div role="dialog" aria-label="Details" />);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(result.current.activeFilters).toEqual({ region: "East" });
+    modal.rerender(<div role="dialog" aria-label="Details" hidden />);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(result.current.currentDepth).toBe(0);
   });
 
   it("refuses drilling when disabled directly or via BiFeaturesProvider", () => {

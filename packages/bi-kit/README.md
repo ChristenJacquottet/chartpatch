@@ -5,7 +5,7 @@ Toggleable BI and Liveboard primitives for Chartpatch dashboards and AI chart in
 ## Primitives
 
 - **Feature flags (`BiFeaturesProvider`, `useBiFeatures`)** — toggle drill-down, pin-to-board, cross-filtering, underlying data inspection, exports, reference lines, and cache status badges globally, in nested scopes, or per chart.
-- **Drill-down (`useDrillDown`, `DrillBreadcrumb`)** — multi-level dimension drill stack with governed `activeFilters` callbacks and accessible breadcrumb navigation.
+- **Drill-down (`useDrillDown`, `DrillBreadcrumb`)** — multi-level dimension drill stack with governed `activeFilters` callbacks and accessible breadcrumb navigation. Set `escapeToStepBack: true` on `useDrillDown` to let Escape go up one level. Liveboard enables this shortcut. Editors, form fields and open dialogs keep priority.
 - **Pin to Liveboard (`useLiveboard`, `PinButton`, storage adapters)** — pin, unpin, reorder, rename, and resize charts with strict `@chartpatch/core` validation when restoring persisted state.
 - **Cross-filtering (`CrossFilterProvider`, `useCrossFilter`, `applyCrossFilters`, `ActiveFilterBar`)** — interactive sibling-chart filtering without client-side re-aggregation of non-additive measures.
 - **Formula-safe exports (`exportDatasetCsv`, `exportDatasetJson`, `exportMarkdownTable`, `neutralizeCsvFormula`)** — exact unrounded numbers and decimal strings, OWASP CSV formula neutralization, RFC-4180 quoting, and escaped Markdown tables.
