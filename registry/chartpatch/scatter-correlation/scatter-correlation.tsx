@@ -9,7 +9,7 @@ import {
   useRevealOnce,
 } from "@chartpatch/react";
 import type * as React from "react";
-import { CartesianGrid, Scatter, ScatterChart, XAxis, YAxis, ZAxis } from "recharts";
+import { CartesianGrid, ReferenceLine, Scatter, ScatterChart, XAxis, YAxis, ZAxis } from "recharts";
 import {
   ChartCard,
   type ChartCardProps,
@@ -29,6 +29,9 @@ import {
 
 export const SCATTER_CORRELATION_VARIANTS = ["default", "glow"] as const;
 
+/** A target or benchmark on one axis, with an optional plain-text label. */
+export type ScatterReference = number | { value: number; label?: string };
+
 export interface ScatterCorrelationProps {
   dataset: ChartDataset;
   /** A scatter ChartSpec with two numeric measures, optional color group and point label. */
@@ -41,6 +44,10 @@ export interface ScatterCorrelationProps {
   onSelect?: (selection: ChartSelection) => void;
   onMarkContextMenu?: (event: ChartMarkContextMenuEvent) => void;
   tooltipHint?: string;
+  /** Dashed vertical line at this x value, for example a spend target. */
+  xRef?: ScatterReference;
+  /** Dashed horizontal line at this y value. Together with `xRef` it splits the plot into quadrants. */
+  yRef?: ScatterReference;
   actions?: React.ReactNode;
   locale?: string;
   className?: string;
@@ -55,6 +62,8 @@ export function ScatterCorrelation({
   onSelect,
   onMarkContextMenu,
   tooltipHint,
+  xRef,
+  yRef,
   className,
   ...card
 }: ScatterCorrelationProps) {
@@ -66,6 +75,8 @@ export function ScatterCorrelation({
   const xLabel = dataset.fields.find((f) => f.id === scatter?.x)?.label;
   const yLabel = dataset.fields.find((f) => f.id === scatter?.y)?.label;
   const hint = tooltipHint?.trim() || undefined;
+  const xLine = referenceLineProps(xRef);
+  const yLine = referenceLineProps(yRef);
 
   const formatTooltipRow = (value: unknown, _name: unknown, item: { dataKey?: unknown }) => (
     <div className="flex w-full items-center gap-2">
@@ -113,6 +124,8 @@ export function ScatterCorrelation({
             tickFormatter={(v: number) => model.formatAxis(v)}
           />
           <ZAxis range={[48, 48]} />
+          {xLine ? <ReferenceLine x={xLine.value} {...xLine.props} /> : null}
+          {yLine ? <ReferenceLine y={yLine.value} {...yLine.props} /> : null}
           <ChartTooltip
             cursor={{ strokeDasharray: "3 3" }}
             content={
@@ -188,4 +201,31 @@ export function ScatterCorrelation({
       </ChartContainer>
     </ChartCard>
   );
+}
+
+/** Shared look of both reference lines; null when there is no finite value to draw. */
+function referenceLineProps(ref: ScatterReference | undefined) {
+  const { value, label } = typeof ref === "object" ? ref : { value: ref, label: undefined };
+  if (value === undefined || !Number.isFinite(value)) return null;
+  const text = label?.trim();
+  return {
+    value,
+    props: {
+      // A target outside the data still belongs on the chart.
+      ifOverflow: "extendDomain" as const,
+      stroke: "var(--muted-foreground)",
+      strokeOpacity: 0.7,
+      strokeDasharray: "4 4",
+      ...(text
+        ? {
+            label: {
+              value: text,
+              position: "insideTopRight" as const,
+              fill: "var(--muted-foreground)",
+              fontSize: 11,
+            },
+          }
+        : {}),
+    },
+  };
 }
