@@ -1,9 +1,17 @@
 import { convertToModelMessages } from "ai";
 import { describe, expect, it } from "vitest";
-import { leakedCells, scriptedModel } from "../examples/model.ts";
-import { lookup, runTurn, starterTools, type Thread } from "../examples/starter.ts";
+import { leakedCells, question, RowExposure, scriptedModel } from "../examples/model.ts";
+import {
+  checkRequests,
+  lookup,
+  runTurn,
+  type Step,
+  starterTools,
+  type Thread,
+} from "../examples/starter.ts";
 
 const create = (): Thread => ({ owner: "Alice", messages: [] });
+const outline = (steps: Step[]) => steps.map((s) => [s.kind, s.chartType, s.requestIndex]);
 describe("AI SDK starter", () => {
   it("queries once, passes declared metadata, refuses averages as shares and repairs to bars", async () => {
     const t = create();
@@ -103,5 +111,97 @@ describe("AI SDK starter", () => {
     const refused = await runTurn(t, t.owner, "bars", wrongId);
     expect(refused.fallback).toBeUndefined();
     expect(refused.trace).toHaveLength(1);
+  });
+
+  it("records each step with its chart type, the validator's words, and the request it belongs to", async () => {
+    const donut = await runTurn(create(), "Alice", "donut");
+    // The refusal points at request 3, where the model read it before it repaired the chart.
+    expect(outline(donut.steps)).toEqual([
+      ["query", undefined, 0],
+      ["proposed", "donut", 1],
+      ["refused", "donut", 2],
+      ["repaired", "bar", 2],
+    ]);
+    const refused = donut.steps[2]!;
+    expect(refused.issueCode).toBe("donut-not-additive");
+    expect(refused.issueText).toBe(donut.refusals[0]);
+    expect(JSON.stringify(donut.trace[refused.requestIndex])).toContain("donut-not-additive");
+    expect(JSON.stringify(donut.trace[1])).not.toContain("donut-not-additive");
+    expect(new Set(donut.steps.map((s) => s.id)).size).toBe(4);
+    for (const step of donut.steps) expect(step.durationMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("runs bars and two refusals in a new thread, with no earlier turn", async () => {
+    const bars = await runTurn(create(), "Alice", "bars");
+    expect(outline(bars.steps)).toEqual([
+      ["query", undefined, 0],
+      ["proposed", "bar", 1],
+      ["accepted", "bar", 1],
+    ]);
+    const repeat = await runTurn(create(), "Alice", "repeat");
+    // Nothing follows the second refusal, so it stays with the request that proposed the chart.
+    expect(outline(repeat.steps)).toEqual([
+      ["query", undefined, 0],
+      ["proposed", "donut", 1],
+      ["refused", "donut", 2],
+      ["proposed", "donut", 2],
+      ["refused", "donut", 2],
+      ["fallback", undefined, 2],
+    ]);
+  });
+
+  it("checks every request of a turn, the query included, against the final dataset", async () => {
+    const t = create();
+    for (const intent of ["donut", "bars", "repeat"] as const) {
+      const { privacy, trace } = await runTurn(t, t.owner, intent);
+      expect(privacy).toMatchObject({
+        checked: true,
+        cellsFound: 0,
+        checkedRequests: trace.length,
+        totalRequests: trace.length,
+      });
+      expect(privacy.requests).toEqual(
+        trace.map(({ tool }, requestIndex) => ({
+          requestIndex,
+          tool,
+          checked: true,
+          cellsFound: 0,
+        })),
+      );
+    }
+  });
+
+  it("counts a row value planted in any request, and claims nothing without a dataset", async () => {
+    const t = create();
+    const { trace } = await runTurn(t, t.owner, "donut");
+    for (const [i, request] of trace.entries()) {
+      const planted = [...trace];
+      planted[i] = { ...request, prompt: [request.prompt, "Kestrel Studio"] };
+      const check = checkRequests(planted, t.dataset);
+      expect(check).toMatchObject({ checked: true, cellsFound: 1 });
+      expect(check.requests.map((r) => r.cellsFound)).toEqual(trace.map((_, j) => +(i === j)));
+    }
+    expect(checkRequests(trace)).toMatchObject({ checked: false, checkedRequests: 0 });
+    expect(checkRequests([], t.dataset).checked).toBe(false);
+  });
+
+  it("stops the turn when earlier history holds a row value", async () => {
+    const t = create();
+    t.messages.push(question("Compare Kestrel Studio with the others"));
+    await expect(runTurn(t, t.owner, "donut")).rejects.toThrow(RowExposure);
+  });
+
+  it("takes a free question only with a live model", async () => {
+    const t = create();
+    await expect(runTurn(t, t.owner, { question: "Which one?" })).rejects.toThrow("live model");
+    expect(t.messages).toEqual([]);
+    await runTurn(t, t.owner, "bars");
+    const model = scriptedModel(() => ({ name: "chart", input: { datasetId: "someone-else" } }));
+    const turn = await runTurn(t, t.owner, { question: "Average by account?" }, model);
+    expect(turn.question).toBe("Average by account?");
+    expect(turn.steps.map((s) => [s.kind, s.issueCode])).toEqual([
+      ["proposed", undefined],
+      ["refused", "RESOURCE_NOT_FOUND"],
+    ]);
   });
 });
