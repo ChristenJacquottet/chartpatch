@@ -9,6 +9,7 @@ import {
   type ChartSpec,
   fromRows,
   suggestCharts,
+  validateChart,
 } from "@chartpatch/core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CLI_VERSION, createDemoDatasets, runCli } from "../src/cli.js";
@@ -832,6 +833,40 @@ describe("MCP tools: chart_propose, chart_suggest, chart_edit, chart_insights", 
     const summary = toModelSafeSuggestion(donut, dataset);
     expect(summary.warningCodes).toContain("lint/donut-many-slices");
     expect(summary.warnings).toContainEqual(expect.stringMatching(/bar chart/i));
+  });
+
+  it("keeps the single-point line warning, without cell values or labels", () => {
+    const dataset = makeRegionalDataset({
+      fields: [
+        { id: "day", label: "Private day label", type: "date", role: "dimension", nullable: false },
+        {
+          id: "revenue",
+          label: "Private revenue label",
+          type: "number",
+          role: "measure",
+          nullable: false,
+        },
+      ],
+      rows: [{ day: "2026-01-01", revenue: 7310041 }],
+      completeness: { status: "complete", returnedRows: 1, totalRows: 1 },
+    });
+    const checked = validateChart(dataset, {
+      schemaVersion: "1",
+      id: "trend",
+      datasetId: dataset.id,
+      title: "Trend",
+      type: "line",
+      x: "day",
+      measures: ["revenue"],
+    });
+    const issues = toModelSafeIssues(checked.warnings, "warning", new Set(["day", "revenue"]));
+    expect(issues).toContainEqual(
+      expect.objectContaining({
+        code: "lint/line-single-point",
+        message: expect.stringMatching(/KPI card or a bar chart/),
+      }),
+    );
+    expect(JSON.stringify(issues)).not.toMatch(/Private|7310041|2026-01-01/);
   });
 
   it("proposes, edits with reauthorization, undoes, and serves insights and ui:// resources", async () => {

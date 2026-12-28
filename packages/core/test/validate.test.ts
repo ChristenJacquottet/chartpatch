@@ -381,6 +381,51 @@ describe("validateChart", () => {
     expect(codes(check(9))).toContain("donut-too-many-slices");
   });
 
+  it.each(["line", "area"] as const)("warns when a %s chart has one plotted point", (type) => {
+    const d = revenueDataset();
+    const fields: Field[] = [
+      { id: "day", label: "Day", type: "date", role: "dimension", nullable: true },
+      d.fields.find((f) => f.id === "revenue")!,
+      { ...d.fields.find((f) => f.id === "revenue")!, id: "cost", label: "Cost" },
+    ];
+    const warnings = (rows: ChartDataset["rows"], measures = ["revenue"]) => {
+      const ds = dataset({ fields, rows });
+      const r = validateChart(ds, {
+        schemaVersion: "1",
+        id: "trend",
+        datasetId: ds.id,
+        title: "Revenue by day",
+        type,
+        x: "day",
+        measures,
+      });
+      expect(r.ok).toBe(true);
+      return r.warnings.filter((w) => w.code === LINT_CODES.lineSinglePoint);
+    };
+    const row = (day: string | null, revenue: number | null, cost: number | null = null) => ({
+      day,
+      revenue,
+      cost,
+    });
+
+    expect(LINT_CODES.lineSinglePoint).toBe("lint/line-single-point");
+    const one = warnings([row("2026-01-01", 5)]);
+    expect(one).toHaveLength(1);
+    expect(one[0]!.severity).toBe("warning");
+    // A zero is a point. A row without an x value or a plotted measure is not.
+    expect(warnings([row("2026-01-01", 0), row(null, 7), row("2026-01-02", null, 9)])).toHaveLength(
+      1,
+    );
+
+    expect(warnings([])).toHaveLength(0);
+    expect(warnings([row("2026-01-01", null)])).toHaveLength(0);
+    expect(warnings([row("2026-01-01", 5), row("2026-01-02", 6)])).toHaveLength(0);
+    // Two measures can have their only values in different rows.
+    expect(
+      warnings([row("2026-01-01", 5), row("2026-01-02", null, 6)], ["revenue", "cost"]),
+    ).toHaveLength(0);
+  });
+
   it("refuses donuts over partial results", () => {
     const d = revenueDataset();
     d.completeness = { status: "partial", returnedRows: 3, totalRows: 10, reason: "limit" };

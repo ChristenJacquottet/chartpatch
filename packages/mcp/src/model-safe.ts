@@ -207,6 +207,8 @@ const FIXED_ISSUE_MESSAGES: Readonly<Record<string, string>> = {
     "Overlapping areas of non-additive measures may mislead; consider a line chart.",
   "donut-zero-slices": "Zero-valued categories are omitted from the donut chart.",
   "lint/line-unordered-x": "The x field is not temporal; consider bars instead.",
+  "lint/line-single-point":
+    "Only one point is plotted, so there is no trend; consider a KPI card or a bar chart.",
   "lint/dual-unit":
     "Measures use different units on one axis; consider separate charts or a dual-axis combo.",
   "lint/many-series": "Many series may be hard to distinguish; consider fewer series.",

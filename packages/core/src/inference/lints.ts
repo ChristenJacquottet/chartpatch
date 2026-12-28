@@ -10,6 +10,7 @@ import type { ChartSpec } from "../schemas/spec.js";
  */
 export const LINT_CODES = {
   lineOverCategories: "lint/line-unordered-x",
+  lineSinglePoint: "lint/line-single-point",
   dualUnit: "lint/dual-unit",
   manySeries: "lint/many-series",
   donutManySlices: "lint/donut-many-slices",
@@ -74,6 +75,14 @@ export function lintChart(dataset: ChartDataset, spec: ChartSpec): Issue[] {
             LINT_CODES.lineOverCategories,
             `A ${spec.type} implies order, but "${dimension.id}" is not a date. Consider bars.`,
             { fieldId: dimension.id },
+          ),
+        );
+      }
+      if (dimension && plottedRows(dataset, dimension, measures) === 1) {
+        out.push(
+          warning(
+            LINT_CODES.lineSinglePoint,
+            "This chart has only one plotted point, so it cannot show a trend. Consider a KPI card or a bar chart.",
           ),
         );
       }
@@ -229,6 +238,18 @@ export function lintChart(dataset: ChartDataset, spec: ChartSpec): Issue[] {
     }
   }
   return out;
+}
+
+/** Rows with an x value and at least one plotted measure; stops at two, enough for a trend. */
+function plottedRows(dataset: ChartDataset, x: Field, measures: Field[]): number {
+  let count = 0;
+  for (const row of dataset.rows) {
+    const value = row[x.id];
+    if (value === null || value === undefined) continue;
+    if (measures.some((m) => toPlotNumber(m, row[m.id]) !== null)) count++;
+    if (count > 1) break;
+  }
+  return count;
 }
 
 function isField(f: Field | undefined): f is Field {
