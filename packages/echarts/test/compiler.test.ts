@@ -214,11 +214,18 @@ describe("compileEChartsOption — chart types & variants", () => {
     expect(res.sampling.active).toBe(false);
     expect(res.plottedPoints).toBe(6);
 
-    const yAxis = res.option.yAxis as { type: string; data: string[]; inverse: boolean };
+    const yAxis = res.option.yAxis as {
+      type: string;
+      data: string[];
+      inverse: boolean;
+      axisLabel?: { alignMinLabel?: string; alignMaxLabel?: string };
+    };
     const xAxis = res.option.xAxis as { type: string };
     expect(yAxis.type).toBe("category");
     expect(yAxis.inverse).toBe(true);
     expect(yAxis.data).toEqual(["West", "North", "South"]);
+    expect(yAxis.axisLabel?.alignMinLabel).toBeUndefined();
+    expect(yAxis.axisLabel?.alignMaxLabel).toBeUndefined();
     expect(xAxis.type).toBe("value");
 
     const series = res.option.series as { stack?: string; itemStyle?: { color?: unknown } }[];
@@ -329,6 +336,15 @@ describe("compileEChartsOption — chart types & variants", () => {
     expect(lineSeries[0]?.data[5]).toBeNull();
     expect(Array.isArray(lineRes.option.dataZoom)).toBe(true);
     expect(lineRes.option.brush).toBeDefined();
+
+    // Prevent clipped edge labels on temporal / vertical category axes
+    const lineGrid = lineRes.option.grid as { right?: number };
+    const lineXAxis = lineRes.option.xAxis as {
+      axisLabel?: { alignMinLabel?: string; alignMaxLabel?: string };
+    };
+    expect(lineGrid.right).toBe(24);
+    expect(lineXAxis.axisLabel?.alignMinLabel).toBe("left");
+    expect(lineXAxis.axisLabel?.alignMaxLabel).toBe("right");
 
     // Area variants
     for (const variant of ["default", "gradient", "dotted", "hatched", "dashed", "glow"] as const) {

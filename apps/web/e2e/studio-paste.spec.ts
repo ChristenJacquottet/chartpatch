@@ -12,11 +12,40 @@ function countDataRequests(page: Page) {
 }
 
 test.describe("Studio paste mode (browser only)", () => {
-  test("parses custom CSV locally with zero network requests and enforces donut-not-additive", async ({
+  test("opens chart above the fold with rich default types, instant mapping, and zero-network CSV paste", async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/playground");
     await page.locator(".recharts-line").first().waitFor();
+
+    // Rule 1: first plot starts <= 420px on desktop
+    const desktopPlot = page.locator(".recharts-surface").first();
+    const desktopBox = (await desktopPlot.boundingBox())!;
+    expect(desktopBox.y).toBeLessThanOrEqual(420);
+
+    // Rich default dataset enables the majority of chart types immediately
+    for (const label of [
+      "Bar",
+      "Line",
+      "Area",
+      "Donut",
+      "Scatter",
+      "Combo",
+      "Funnel",
+      "Waterfall",
+      "Heatmap",
+      "Table",
+    ]) {
+      await expect(page.getByRole("button", { name: label, exact: true })).toBeEnabled();
+    }
+
+    // Instant field mapping applies immediately without an Apply button, and Undo restores it
+    await expect(page.getByRole("button", { name: "Apply mapping" })).toHaveCount(0);
+    await page.getByLabel("Measure").selectOption("orders");
+    await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeEnabled();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(page.getByLabel("Measure")).toHaveValue("revenue");
 
     const requests = countDataRequests(page);
 
@@ -47,15 +76,15 @@ test.describe("Studio paste mode (browser only)", () => {
     // Declare aggregation = avg on avg_order_value
     await page.getByLabel("Aggregation for avg_order_value").selectOption("avg");
 
-    // Donut is immediately refused and reported verbatim in the Validator audit
-    await expect(page.getByRole("button", { name: /^Donut Unavailable/ })).toBeDisabled();
+    // Donut is immediately refused and reported verbatim in the unified Doesn't fit disclosure
     const audit = page.getByTestId("validator-audit");
+    await expect(audit.getByRole("button", { name: /^Donut Unavailable/ })).toBeDisabled();
     await expect(audit).toContainText("donut-not-additive");
     await expect(audit).toContainText(
       '"avg_order_value" is not additive, so it cannot be shown as parts of a whole.',
     );
 
-    // Exact values are available in Table view and in exported ChartDataset JSON
+    // Exact values are available in Table view and in exported ChartSpec / ChartDataset tabs
     await page.getByRole("button", { name: "Table", exact: true }).click();
     const table = page.locator("table");
     await expect(table).toContainText("Alpine Co");
@@ -65,7 +94,10 @@ test.describe("Studio paste mode (browser only)", () => {
     await expect(table).toContainText("Crestline");
     await expect(table).toContainText("540.25");
 
+    await page.getByRole("tab", { name: "ChartSpec" }).click();
     await expect(page.getByTestId("spec-json")).toContainText('"type": "table"');
+
+    await page.getByRole("tab", { name: "ChartDataset" }).click();
     await expect(page.getByTestId("dataset-json")).toContainText('"aggregation": "avg"');
     await expect(page.getByTestId("dataset-json")).toContainText('"provider": "custom"');
 
@@ -73,13 +105,34 @@ test.describe("Studio paste mode (browser only)", () => {
     await page.getByRole("button", { name: /Duplicate regions CSV/ }).click();
     await expect(audit).toContainText("duplicate-keys");
 
-    // Strictly zero network requests fired during paste, edit, or semantics changes
+    // Dropping a CSV file anywhere on the page loads it locally with zero uploads
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.items.add(
+        new File(["region,revenue\nNorth,42000\nSouth,38000\n"], "dropped.csv", {
+          type: "text/csv",
+        }),
+      );
+      window.dispatchEvent(new DragEvent("dragenter", { dataTransfer: dt, bubbles: true }));
+      window.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true }));
+    });
+    await expect(page.locator(".recharts-bar-rectangle")).toHaveCount(2);
+
+    // Strictly zero network requests fired during paste, edit, drop, or semantics changes
     expect(requests).toEqual([]);
   });
 
-  test("passes axe accessibility in light and dark themes and has zero overflow at 375px", async ({
+  test("passes axe accessibility in light and dark themes, chart-first on mobile, and zero overflow at 375px", async ({
     page,
   }) => {
+    // Rule 1 on mobile (390x844): first plot starts <= 420px
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/playground");
+    await page.locator(".recharts-line").first().waitFor();
+    const mobilePlot = page.locator(".recharts-surface").first();
+    const mobileBox = (await mobilePlot.boundingBox())!;
+    expect(mobileBox.y).toBeLessThanOrEqual(420);
+
     for (const width of [375, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/playground");
@@ -123,14 +176,16 @@ test.describe("Studio paste mode (browser only)", () => {
     await page.getByLabel(/^Size/).selectOption("lg");
 
     // 1. Copy shadcn add CLI pointing cleanly to https://chartpatch.dev/r/<block>.json
+    await page.getByRole("tab", { name: "Install CLI" }).click();
     const expectedCli = "npx shadcn@4.23.0 add https://chartpatch.dev/r/bar-basic.json";
     await expect(page.getByTestId("cli-install-command")).toHaveText(expectedCli);
     await page.evaluate(() => navigator.clipboard.writeText(""));
     await page.getByRole("button", { name: "Copy shadcn add CLI" }).click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(expectedCli);
+    await expect(page.getByTestId("post-copy-star-nudge")).toBeVisible();
 
     // 2. Preview & Copy React Component
-    await page.getByText("Preview BarBasic.tsx").click();
+    await page.getByRole("tab", { name: "React (.tsx)" }).click();
     const preview = page.getByTestId("react-component-code");
     await expect(preview).toBeVisible();
     await expect(preview).toContainText(
@@ -161,6 +216,7 @@ test.describe("Studio paste mode (browser only)", () => {
     await expect(page.getByLabel("Variant")).toHaveValue("hatched");
     await expect(page.getByLabel("Palette")).toHaveValue("categorical");
     await expect(page.getByLabel(/^Size/)).toHaveValue("lg");
+    await page.getByRole("tab", { name: "ChartSpec" }).click();
     await expect(page.getByTestId("spec-json")).toContainText('"variant": "hatched"');
     await expect(page.getByTestId("spec-json")).toContainText('"palette": "categorical"');
     await expect(page.locator(".recharts-bar-rectangle")).toHaveCount(3);
@@ -201,11 +257,13 @@ test.describe("Studio paste mode (browser only)", () => {
     );
 
     // CLI command still points cleanly to https://chartpatch.dev/r/bar-basic.json
+    await page.getByRole("tab", { name: "Install CLI" }).click();
     await expect(page.getByTestId("cli-install-command")).toHaveText(
       "npx shadcn@4.23.0 add https://chartpatch.dev/r/bar-basic.json",
     );
 
     // Copy React Component omits pasted canary rows by default
+    await page.getByRole("tab", { name: "React (.tsx)" }).click();
     await page.evaluate(() => navigator.clipboard.writeText(""));
     await page.getByRole("button", { name: "Copy React Component" }).click();
     await expect
@@ -305,6 +363,7 @@ test.describe("Studio paste mode (browser only)", () => {
     await page.locator(".recharts-line").first().waitFor();
     await page.goto(defaultShareUrl);
     await expect(page.getByTestId("shared-schema-notice")).toBeVisible();
+    await page.getByRole("tab", { name: "ChartSpec" }).click();
     await expect(page.getByTestId("spec-json")).toContainText('"variant": "gradient"');
     await expect(page.locator("body")).not.toContainText("canary-secret-client-7741");
 
@@ -326,7 +385,9 @@ test.describe("Studio paste mode (browser only)", () => {
     await page.locator(".recharts-line").first().waitFor();
     await page.goto(optInShareUrl);
     await expect(page.locator(".recharts-bar-rectangle")).toHaveCount(2);
+    await page.getByRole("tab", { name: "ChartDataset" }).click();
     await expect(page.getByTestId("dataset-json")).toContainText("canary-secret-client-7741");
+    await page.getByRole("tab", { name: "React (.tsx)" }).click();
     await expect(
       page.getByRole("checkbox", { name: /Include pasted rows in share link/i }),
     ).not.toBeChecked();

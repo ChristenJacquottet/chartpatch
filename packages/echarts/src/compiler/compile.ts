@@ -632,6 +632,7 @@ function compileCartesian(
       fontFamily: tokens.fontFamily,
       fontSize: 11,
       hideOverlap: true,
+      ...(!isHorizontal ? { alignMinLabel: "left" as const, alignMaxLabel: "right" as const } : {}),
       ...(isTemporalChart
         ? {
             formatter: (val: string) =>
@@ -815,7 +816,7 @@ function compileCartesian(
   // 9. Grid, legend, interactive controls (omitted in SSR), and escaped tooltip.
   const grid: GridComponentOption = {
     left: 16,
-    right: 20,
+    right: 24,
     top: legendVisible || cfg.brush ? 40 : 18,
     bottom: cfg.dataZoom ? 54 : 18,
     outerBoundsMode: "same",

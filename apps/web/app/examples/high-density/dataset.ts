@@ -1,9 +1,12 @@
 import type { ChartDataset, ChartRow, ChartSpec } from "@chartpatch/core";
 
-export type HighDensityRowCount = 1000 | 10000 | 50000;
+export type HighDensityRowCount = 5000 | 20000 | 50000;
 export type HighDensityChartType = "line" | "area" | "scatter";
 
-export const ROW_COUNT_OPTIONS: readonly HighDensityRowCount[] = [1000, 10000, 50000] as const;
+export const ROW_COUNT_OPTIONS: readonly HighDensityRowCount[] = [5000, 20000, 50000] as const;
+
+/** Safe upper bound for SVG comparison when vector DOM nodes scale 1:1 with points (scatter / exact). */
+export const SVG_COMPARE_CAP: HighDensityRowCount = 5000;
 
 const SEED = 20261226;
 const RETRIEVED_AT = "2026-12-26T00:00:00Z";
@@ -45,7 +48,7 @@ function gaussianPulse(position: number, center: number, width: number, height: 
 }
 
 /**
- * Deterministic synthetic time-series telemetry dataset (1,000 / 10,000 / 50,000 rows).
+ * Deterministic synthetic time-series telemetry dataset (5,000 / 20,000 / 50,000 rows).
  * Memoized by row count so switching density controls in the demo is instant.
  */
 export function getHighDensitySeriesDataset(count: HighDensityRowCount): ChartDataset {
@@ -160,7 +163,7 @@ const REGION_CLUSTERS: readonly RegionCluster[] = [
 ];
 
 /**
- * Deterministic synthetic regional scatter dataset (1,000 / 10,000 / 50,000 rows).
+ * Deterministic synthetic regional scatter dataset (5,000 / 20,000 / 50,000 rows).
  * Three regional clusters with distinct throughput and P99 latency distributions.
  */
 export function getHighDensityScatterDataset(count: HighDensityRowCount): ChartDataset {
@@ -262,11 +265,11 @@ export function getHighDensitySpec(
       datasetId: `synthetic-edge-telemetry-series-${count}`,
       type: "line",
       title: "Edge throughput over time",
-      description: `${formattedCount} synthetic 1-minute telemetry points (fixture mode).`,
+      description: `${formattedCount} synthetic 1-minute telemetry points.`,
       x: "recorded_at",
       measures: ["requests_per_sec"],
       presentation: {
-        height: 420,
+        height: 460,
         showGrid: true,
         legend: "hide",
       },
@@ -280,11 +283,11 @@ export function getHighDensitySpec(
       datasetId: `synthetic-edge-telemetry-series-${count}`,
       type: "area",
       title: "Edge throughput load envelope",
-      description: `${formattedCount} synthetic 1-minute telemetry points (fixture mode).`,
+      description: `${formattedCount} synthetic 1-minute telemetry points.`,
       x: "recorded_at",
       measures: ["requests_per_sec"],
       presentation: {
-        height: 420,
+        height: 460,
         variant: "gradient",
         showGrid: true,
         legend: "hide",
@@ -298,13 +301,13 @@ export function getHighDensitySpec(
     datasetId: `synthetic-edge-telemetry-scatter-${count}`,
     type: "scatter",
     title: "Throughput vs. P99 latency by region",
-    description: `${formattedCount} synthetic edge samples across 3 regions (fixture mode).`,
+    description: `${formattedCount} synthetic edge samples across 3 regions.`,
     x: "throughput_rps",
     y: "p99_latency_ms",
     color: "region",
     label: "sample_id",
     presentation: {
-      height: 420,
+      height: 460,
       showGrid: true,
       legend: "show",
     },

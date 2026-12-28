@@ -56,14 +56,17 @@ test.describe("A10 presentation edits", () => {
     await page.goto("/playground");
     await page.locator(".recharts-line").first().waitFor();
     const requests = countDataRequests(page);
-    await expect(page.getByRole("button", { name: /^Bar Unavailable/ })).toBeDisabled();
+    for (const label of ["Combo", "Funnel", "Waterfall", "Heatmap"]) {
+      await expect(page.getByRole("button", { name: label, exact: true })).toBeVisible();
+    }
+    const audit = page.getByTestId("validator-audit");
+    await audit.getByRole("button", { name: /Doesn't fit this data/ }).click();
+    await expect(audit.getByRole("button", { name: /^KPI Unavailable/ })).toBeDisabled();
     await page.getByLabel("Sample dataset").selectOption("fixture-revenue-by-region");
     await page.locator(".recharts-bar-rectangle").first().waitFor();
-    for (const label of ["Combo", "Funnel", "Waterfall", "Heatmap"]) {
-      await expect(page.getByRole("button", { name: new RegExp(`^${label}\\b`) })).toBeVisible();
-    }
     await page.getByRole("button", { name: "Donut", exact: true }).click();
     await expect(page.locator(".recharts-pie-sector")).toHaveCount(3);
+    await page.getByRole("tab", { name: "ChartSpec" }).click();
     await expect(page.getByTestId("spec-json")).toContainText('"type": "donut"');
     expect(requests).toEqual([]);
   });
@@ -100,8 +103,21 @@ test.describe("gateway", () => {
 });
 
 test.describe("blocks page", () => {
-  test("section links leave the target heading below the sticky header", async ({ page }) => {
+  test("section links leave the target heading below the sticky header and list smallest first", async ({
+    page,
+  }) => {
     await page.goto("/blocks");
+    const headings = await page
+      .locator('main h2[id^="block-"]')
+      .evaluateAll((els) => els.map((el) => el.id));
+    expect(headings).toEqual([
+      "block-answer",
+      "block-chat",
+      "block-overview",
+      "block-workbench",
+      "block-patchboard",
+    ]);
+
     await page.getByRole("link", { name: "Answer card", exact: true }).click();
     const heading = page.locator("h2#block-answer");
     await expect(heading).toBeInViewport();
@@ -109,7 +125,9 @@ test.describe("blocks page", () => {
     expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
   });
 
-  test("all three product blocks render live with no data request", async ({ page }) => {
+  test("all three product blocks render live with no data request, bounded chat, and Patchboard preview row", async ({
+    page,
+  }) => {
     const requests = countDataRequests(page);
     await page.goto("/blocks");
 
@@ -123,24 +141,51 @@ test.describe("blocks page", () => {
     await expect(overview.locator(".recharts-bar-rectangle")).toHaveCount(1);
 
     const chat = page.getByRole("region", { name: /^Analytics chat/ });
+    const heightBeforeChat = await page.evaluate(() => document.documentElement.scrollHeight);
     await chat.getByRole("button", { name: "Show monthly revenue for the last 12 months" }).click();
     await expect(chat.locator(".recharts-line")).toHaveCount(1);
     await chat.getByRole("button", { name: "Show it as bars" }).click();
     await expect(chat.locator(".recharts-bar-rectangle")).toHaveCount(12);
+    const heightAfterChat = await page.evaluate(() => document.documentElement.scrollHeight);
+    expect(heightAfterChat).toBe(heightBeforeChat);
+
+    // Patchboard v0.2 Preview row links cleanly without a broken shadcn add command
+    const patchboard = page.getByTestId("patchboard-preview-row");
+    await expect(patchboard).toContainText("v0.2 Preview");
+    await expect(patchboard.getByRole("link", { name: "Open live" })).toHaveAttribute(
+      "href",
+      "/examples/patchboard",
+    );
+    await expect(patchboard.getByRole("link", { name: "View source" })).toHaveAttribute(
+      "href",
+      /patchboard\.tsx$/,
+    );
+    await expect(patchboard.locator("[data-install]")).toHaveCount(0);
 
     await expect(page.locator("iframe")).toHaveCount(0);
     expect(requests).toEqual([]);
   });
 
-  test("each block offers a direct URL install and the namespace alternative", async ({ page }) => {
+  test("each block puts install command above its preview with manifest and namespace tab", async ({
+    page,
+  }) => {
     await page.goto("/blocks");
     for (const item of [
-      "analytics-workbench",
-      "analytics-overview",
       "answer-card",
       "analytics-chat",
+      "analytics-overview",
+      "analytics-workbench",
     ]) {
       const install = page.locator(`[data-install="${item}"]`);
+      const preview = page.getByTestId(`preview-frame-${item}`);
+      const installBox = (await install.boundingBox())!;
+      const previewBox = (await preview.boundingBox())!;
+      expect(installBox.y, `${item} install command above preview`).toBeLessThan(previewBox.y);
+
+      const manifest = page.getByTestId(`manifest-${item}`);
+      await expect(manifest).toContainText(/file/);
+      await expect(manifest).toContainText(/npm package/);
+
       const url = install.getByRole("tab", { name: "Direct URL" });
       const namespace = install.getByRole("tab", { name: "@chartpatch namespace" });
       await expect(url, item).toHaveAttribute("aria-selected", "true");
