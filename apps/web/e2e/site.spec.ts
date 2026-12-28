@@ -59,6 +59,9 @@ test.describe("A10 presentation edits", () => {
     await expect(page.getByRole("button", { name: /^Bar Unavailable/ })).toBeDisabled();
     await page.getByLabel("Sample dataset").selectOption("fixture-revenue-by-region");
     await page.locator(".recharts-bar-rectangle").first().waitFor();
+    for (const label of ["Combo", "Funnel", "Waterfall", "Heatmap"]) {
+      await expect(page.getByRole("button", { name: new RegExp(`^${label}\\b`) })).toBeVisible();
+    }
     await page.getByRole("button", { name: "Donut", exact: true }).click();
     await expect(page.locator(".recharts-pie-sector")).toHaveCount(3);
     await expect(page.getByTestId("spec-json")).toContainText('"type": "donut"');
@@ -166,16 +169,53 @@ test.describe("blocks page", () => {
 });
 
 test.describe("site header", () => {
-  test("links to the chat and dashboard demos", async ({ page }) => {
+  test("Examples menu exposes all six demos via mouse and keyboard", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/docs");
     const nav = page.getByRole("navigation", { name: "Main" });
-    await expect(nav.getByRole("link", { name: "Chat", exact: true })).toHaveAttribute(
-      "href",
+    for (const label of ["Docs", "Gallery", "Blocks", "Studio", "Agents"]) {
+      await expect(nav.getByRole("link", { name: label, exact: true })).toBeVisible();
+    }
+    const examplesButton = nav.getByRole("button", { name: "Examples", exact: true });
+    const examplesMenu = page.getByRole("region", { name: "Examples" });
+    await expect(examplesMenu).toBeHidden();
+
+    // Keyboard open, arrow movement, and Escape focus restoration.
+    await examplesButton.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(examplesButton).toHaveAttribute("aria-expanded", "true");
+    await expect(examplesMenu).toBeVisible();
+    await expect(examplesMenu.getByRole("link", { name: "View all examples" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(examplesMenu.getByRole("link", { name: /^Chat/ })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(examplesMenu).toBeHidden();
+    await expect(examplesButton).toBeFocused();
+
+    // Click open, verify grouped entries and click-outside dismissal.
+    await examplesButton.click();
+    const hrefs = await examplesMenu
+      .getByRole("link")
+      .evaluateAll((links) =>
+        links.filter((l) => l.checkVisibility()).map((l) => l.getAttribute("href")),
+      );
+    expect(hrefs).toEqual([
+      "/examples",
       "/examples/chat",
-    );
-    await nav.getByRole("link", { name: "Dashboard", exact: true }).click();
+      "/examples/ai-sdk-starter",
+      "/examples/liveboard",
+      "/examples/workbench",
+      "/examples/dashboard",
+      "/examples/high-density",
+    ]);
+    await page.getByRole("heading", { level: 1 }).click();
+    await expect(examplesMenu).toBeHidden();
+
+    // Navigate through the menu to Dashboard.
+    await examplesButton.click();
+    await examplesMenu.getByRole("link", { name: /^Dashboard/ }).click();
     await expect(page).toHaveURL(/\/examples\/dashboard$/);
+    await expect(examplesMenu).toBeHidden();
     await expect(page.getByText("$4,406,860").first()).toBeVisible();
   });
 
@@ -186,13 +226,17 @@ test.describe("site header", () => {
       ["/docs/theming", "Docs"],
       ["/docs/agents", "Agents"],
       ["/charts/bar-basic", "Gallery"],
+      ["/examples", "Examples"],
+      ["/examples/liveboard", "Examples"],
     ] as const) {
       await page.goto(path);
       await expect(current, path).toHaveText(label);
     }
   });
 
-  test("the home page reaches every section through the Explore menu", async ({ page }) => {
+  test("the home page reaches every section and example through the Explore menu", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
     const button = page.getByRole("button", { name: "Explore" });
@@ -210,10 +254,14 @@ test.describe("site header", () => {
       "/charts",
       "/blocks",
       "/playground",
-      "/examples/chat",
-      "/examples/dashboard",
-      "/examples/workbench",
+      "/examples",
       "/docs/agents",
+      "/examples/chat",
+      "/examples/ai-sdk-starter",
+      "/examples/liveboard",
+      "/examples/workbench",
+      "/examples/dashboard",
+      "/examples/high-density",
     ]);
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
@@ -271,15 +319,26 @@ test.describe("site header", () => {
       const inline = page.locator("header nav.hidden");
       const menu = page.getByRole("button", { name: "Open menu" });
       if (width >= 768) {
-        await expect(inline.getByRole("link", { name: "Chat", exact: true })).toBeVisible();
-        await expect(inline.getByRole("link", { name: "Dashboard", exact: true })).toBeVisible();
+        await expect(inline.getByRole("button", { name: "Examples", exact: true })).toBeVisible();
+        await expect(inline.getByRole("link", { name: "Agents", exact: true })).toBeVisible();
         await expect(menu).toBeHidden();
+        await inline.getByRole("button", { name: "Examples", exact: true }).click();
+        const dropdown = page.getByRole("region", { name: "Examples" });
+        await expect(dropdown).toBeVisible();
+        await expect(dropdown.getByRole("link", { name: /^Liveboard/ })).toBeVisible();
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow, "page overflow with Examples dropdown open").toBe(0);
       } else {
         await expect(inline).toBeHidden();
         await menu.click();
         const open = page.getByRole("navigation", { name: "Explore" });
+        await expect(open.getByRole("link", { name: /^Examples/ })).toBeVisible();
         await expect(open.getByRole("link", { name: /^Chat/ })).toBeVisible();
-        await expect(open.getByRole("link", { name: /^Dashboard/ })).toBeVisible();
+        await expect(open.getByRole("link", { name: /^Liveboard/ })).toBeVisible();
+        await expect(open.getByRole("link", { name: /^High-density/ })).toBeVisible();
+        await expect(open.getByRole("link", { name: /^AI SDK starter/ })).toBeVisible();
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );
@@ -300,6 +359,7 @@ test.describe("site", () => {
     "/charts/heatmap-matrix",
     "/blocks",
     "/playground",
+    "/examples",
     "/examples/dashboard",
     "/examples/chat",
     "/docs",
@@ -372,8 +432,73 @@ test.describe("site", () => {
     await expect(install.getByRole("tabpanel").locator("pre")).toHaveText(
       /^npx shadcn@[\d.]+ add https?:\/\/\S+\/r\/bar-basic\.json$/,
     );
-    await main.getByRole("link", { name: /^Chat/ }).click();
+    await main.getByRole("link", { name: /^Examples/ }).click();
+    await expect(page).toHaveURL(/\/examples$/);
+    await page.getByRole("main").getByRole("link", { name: /^Chat/ }).click();
     await expect(page).toHaveURL(/\/examples\/chat$/);
+  });
+
+  test("examples index uses the compact header and links every example from main and footer", async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const response = await page.goto("/examples");
+    expect(response?.status()).toBe(200);
+
+    const compact = page.locator('[data-page-header="compact"]');
+    await expect(compact).toBeVisible();
+    expect((await compact.boundingBox())?.height).toBe(56);
+
+    const main = page.getByRole("main");
+    for (const group of ["Ask", "Explore", "Ship"]) {
+      await expect(main.getByRole("heading", { level: 2, name: group, exact: true })).toBeVisible();
+    }
+
+    const expectedRoutes = [
+      ["Chat", "/examples/chat"],
+      ["AI SDK starter", "/examples/ai-sdk-starter"],
+      ["Liveboard", "/examples/liveboard"],
+      ["Workbench", "/examples/workbench"],
+      ["Dashboard", "/examples/dashboard"],
+      ["High-density", "/examples/high-density"],
+    ] as const;
+
+    const footer = page.getByRole("contentinfo");
+    await expect(footer.getByRole("link", { name: "Examples", exact: true })).toHaveAttribute(
+      "href",
+      "/examples",
+    );
+    for (const [label, href] of expectedRoutes) {
+      await expect(main.getByRole("link", { name: new RegExp(`^${label}\\b`) })).toHaveAttribute(
+        "href",
+        href,
+      );
+      await expect(footer.getByRole("link", { name: label, exact: true })).toHaveAttribute(
+        "href",
+        href,
+      );
+      const res = await request.get(href);
+      expect(res.status(), href).toBe(200);
+    }
+
+    // Mobile compact header keeps 56px height and discloses description behind an info button.
+    await page.setViewportSize({ width: 375, height: 800 });
+    expect((await compact.boundingBox())?.height).toBe(56);
+    const infoButton = compact.getByRole("button", { name: "About this page" });
+    await expect(infoButton).toBeVisible();
+    const popoverId = await infoButton.getAttribute("aria-controls");
+    expect(popoverId).toBeTruthy();
+    const popover = compact.locator(`[id="${popoverId}"]`);
+    await expect(popover).toBeHidden();
+    await infoButton.click();
+    await expect(infoButton).toHaveAttribute("aria-expanded", "true");
+    await expect(popover).toBeVisible();
+    await expect(popover).toContainText("Six interactive demos on synthetic data.");
+    await page.keyboard.press("Escape");
+    await expect(infoButton).toHaveAttribute("aria-expanded", "false");
+    await expect(popover).toBeHidden();
+    await expect(infoButton).toBeFocused();
   });
 
   test("home: Patch covers its eye when shown the data", async ({ page }) => {

@@ -6,7 +6,7 @@ import { RotateCcw, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const TYPE_LABELS: Record<string, string> = {
+const TYPE_LABELS: Record<ChartSpec["type"], string> = {
   bar: "Bar",
   line: "Line",
   area: "Area",
@@ -14,6 +14,10 @@ const TYPE_LABELS: Record<string, string> = {
   scatter: "Scatter",
   kpi: "KPI",
   table: "Table",
+  combo: "Combo",
+  funnel: "Funnel",
+  waterfall: "Waterfall",
+  heatmap: "Heatmap",
 };
 
 export interface ChartTypePickerProps {
