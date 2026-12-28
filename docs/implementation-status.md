@@ -2,7 +2,17 @@
 
 Update this file at the end of every phase or meaningful slice (SPEC.md §24). Record only gates that actually ran and passed; a gate skipped for missing credentials is **blocked**, not passed.
 
-_Last updated: 2026-12-27_
+_Last updated: 2026-12-28_
+
+## Liveboard keyboard drill navigation — 2026-12-28
+
+Escape moves up one drill level in Liveboard. An open drawer gets the first Escape.
+Other `useDrillDown` consumers can opt in with `escapeToStepBack: true`.
+
+- `pnpm --filter @chartpatch/bi-kit test` passed 40 tests and `pnpm --filter @chartpatch/web test` passed 283.
+- `pnpm lint`, `pnpm typecheck` and `pnpm test` passed, with 903 tests across the workspace.
+- `pnpm build:site` built the site and validated all 27 registry items. `pnpm release:check` passed.
+- `pnpm test:e2e` passed all 145 Chromium tests against the production build on loopback with two workers.
 
 ## Duration formatting in core — 2026-12-27
 

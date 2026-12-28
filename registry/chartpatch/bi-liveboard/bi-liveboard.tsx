@@ -436,6 +436,7 @@ function BiLiveboardWorkspace({
   const crossFilter = useCrossFilter();
   const drill = useDrillDown({
     levels: REGION_DRILL_LEVELS,
+    escapeToStepBack: true,
     enabled: features.drillDown,
   });
 

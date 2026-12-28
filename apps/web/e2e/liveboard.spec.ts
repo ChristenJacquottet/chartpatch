@@ -137,6 +137,26 @@ test.describe("BI Liveboard showcase (/examples/liveboard)", () => {
     await expect(regionPanel.getByRole("button", { name: "Drill into Central" })).toBeVisible();
   });
 
+  test("Escape closes the drawer before stepping back from a drilled region", async ({ page }) => {
+    await page.goto("/examples/liveboard");
+    await waitForLiveboardReady(page);
+    const panel = page.getByTestId("chart-panel-region");
+    const east = panel.getByRole("button", { name: "Drill into East" });
+    await east.press("Enter");
+    await expect(panel).toContainText("Channel revenue in East");
+
+    await panel.getByRole("button", { name: /Inspect rows/i }).click();
+    const drawer = page.getByRole("dialog");
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(panel).toContainText("Channel revenue in East");
+
+    await page.keyboard.press("Escape");
+    await expect(east).toBeVisible();
+    await expect(panel).toContainText("Revenue by region");
+  });
+
   test("cross-filtering updates sibling charts and KPIs, then clears cleanly", async ({ page }) => {
     await page.goto("/examples/liveboard");
     await waitForLiveboardReady(page);
