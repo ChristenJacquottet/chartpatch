@@ -10,9 +10,9 @@ pnpm dev
 
 Open [the local starter](http://localhost:3000/examples/ai-sdk-starter). Leave live settings unset. The model is scripted, the orders are synthetic and the AI SDK executes both tools.
 
-1. Choose **Try a donut of averages**. Inspect the query result in the second request. The server computed average order value per account from integer cents. The model received an opaque ID, field declarations and completeness.
-2. Compare **3. chart request** with **Chart tool result**. The request includes the refusal because averages cannot form a whole. The repaired bar chart result includes the rows. Expand the server summary to see a deterministic statistic that never enters history.
-3. Reload, ask for bars, then retry. The requests include earlier tool summaries. **Repeat the mistake** exhausts one repair and shows the refusal next to the exact table. Start again for a fresh ID.
+1. Choose **Try a donut of averages**. The conversation lists each step: query, proposed, refused, repaired. Select the proposed step to open its request under **On the wire** and find the query result in it. The server computed average order value per account from integer cents. The model received an opaque ID, field declarations and completeness.
+2. Select the refused step. **Model saw** shows the request that carried the refusal back, because averages cannot form a whole. **Browser got** shows the repaired bar chart result, rows included. The server summary under the chart is a deterministic statistic that never enters history.
+3. Reload, choose **Ask for bars**, then **Retry**. The requests include earlier tool summaries. **Force two refusals** exhausts one repair and shows both refusals above the exact table. **Start over** clears the thread for a fresh ID.
 
 ## Adapt the example
 

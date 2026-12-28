@@ -1,12 +1,9 @@
 import Link from "next/link";
 import { LogoFace } from "@/components/brand/logo-face";
 import { FooterPeek } from "@/components/footer-peek";
-import { GitHubLink } from "@/components/github-link";
-import { Logo } from "@/components/logo";
 import { SiteNav } from "@/components/site-nav";
-import { GITHUB } from "@/lib/logos";
+import { StarCta } from "@/components/star-cta";
 import { DESTINATIONS, EXAMPLE_ENTRIES, SITE_TAGLINE } from "@/lib/site";
-import { cn } from "@/lib/utils";
 
 export function SiteHeader() {
   return (
@@ -37,6 +34,7 @@ export function SiteFooter() {
               {SITE_TAGLINE} Built on shadcn/ui and Recharts, for the Vercel AI SDK and
               assistant-ui.
             </p>
+            <StarCta location="footer" />
             <p className="max-w-xl text-sm text-on-slab-soft">
               MIT-licensed and independently maintained. Data on this site is synthetic. Product
               names are trademarks of their respective owners; Chartpatch is not affiliated with or
@@ -89,15 +87,6 @@ export function SiteFooter() {
                   <a href="/llms.txt" className={footerLink}>
                     llms.txt
                   </a>
-                </li>
-                <li>
-                  <GitHubLink
-                    location="footer"
-                    className={cn(footerLink, "inline-flex items-center gap-2")}
-                  >
-                    <Logo art={GITHUB} className="size-5" />
-                    GitHub
-                  </GitHubLink>
                 </li>
               </ul>
             </div>
