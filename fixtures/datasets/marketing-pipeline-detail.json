@@ -1,0 +1,88 @@
+{
+  "schemaVersion": "1",
+  "id": "marketing-pipeline-detail",
+  "fields": [
+    {
+      "id": "month",
+      "label": "Month",
+      "type": "date",
+      "role": "dimension",
+      "nullable": false,
+      "timeGrain": "month"
+    },
+    {
+      "id": "region",
+      "label": "Region",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "pipeline",
+      "label": "Qualified pipeline",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "currency",
+      "currency": "USD",
+      "aggregation": "sum"
+    },
+    {
+      "id": "opportunities",
+      "label": "Qualified trials",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "count",
+      "aggregation": "sum"
+    },
+    {
+      "id": "closed_won",
+      "label": "Paid conversions",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "count",
+      "aggregation": "sum"
+    }
+  ],
+  "rows": [
+    { "month": "2026-05-01", "region": "East", "pipeline": 485000, "opportunities": 310, "closed_won": 84 },
+    { "month": "2026-05-01", "region": "West", "pipeline": 392000, "opportunities": 265, "closed_won": 64 },
+    { "month": "2026-05-01", "region": "Central", "pipeline": 268000, "opportunities": 195, "closed_won": 44 },
+
+    { "month": "2026-06-01", "region": "East", "pipeline": 512000, "opportunities": 324, "closed_won": 91 },
+    { "month": "2026-06-01", "region": "West", "pipeline": 418000, "opportunities": 274, "closed_won": 69 },
+    { "month": "2026-06-01", "region": "Central", "pipeline": 284000, "opportunities": 202, "closed_won": 47 },
+
+    { "month": "2026-07-01", "region": "East", "pipeline": 496000, "opportunities": 318, "closed_won": 87 },
+    { "month": "2026-07-01", "region": "West", "pipeline": 405000, "opportunities": 268, "closed_won": 66 },
+    { "month": "2026-07-01", "region": "Central", "pipeline": 276000, "opportunities": 198, "closed_won": 45 },
+
+    { "month": "2026-08-01", "region": "East", "pipeline": 538000, "opportunities": 336, "closed_won": 96 },
+    { "month": "2026-08-01", "region": "West", "pipeline": 442000, "opportunities": 286, "closed_won": 73 },
+    { "month": "2026-08-01", "region": "Central", "pipeline": 298000, "opportunities": 208, "closed_won": 49 },
+
+    { "month": "2026-09-01", "region": "East", "pipeline": 564000, "opportunities": 348, "closed_won": 102 },
+    { "month": "2026-09-01", "region": "West", "pipeline": 468000, "opportunities": 298, "closed_won": 78 },
+    { "month": "2026-09-01", "region": "Central", "pipeline": 312000, "opportunities": 216, "closed_won": 52 },
+
+    { "month": "2026-10-01", "region": "East", "pipeline": 592000, "opportunities": 360, "closed_won": 108 },
+    { "month": "2026-10-01", "region": "West", "pipeline": 496000, "opportunities": 310, "closed_won": 84 },
+    { "month": "2026-10-01", "region": "Central", "pipeline": 340000, "opportunities": 230, "closed_won": 57 }
+  ],
+  "grain": "aggregated",
+  "primaryKey": ["month", "region"],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 18,
+    "totalRows": 18
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample B2B monthly pipeline and conversions (synthetic)",
+    "resourceRef": "marketing-pipeline-detail",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

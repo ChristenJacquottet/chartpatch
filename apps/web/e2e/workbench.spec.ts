@@ -13,67 +13,147 @@ function countDataRequests(page: Page) {
 
 async function waitForWorkbenchReady(page: Page) {
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.getByText("$4,406,860").first()).toBeVisible();
-  await expect(page.locator('[data-panel-id="regions"] .recharts-bar-rectangle')).toHaveCount(3);
-  await expect(page.locator('[data-panel-id="channels"] .recharts-pie-sector')).toHaveCount(3);
-  await expect(page.locator('[data-panel-id="trend"] .recharts-line')).toHaveCount(1);
+  await expect(page.getByText("$1,428,000").first()).toBeVisible();
+  await expect(page.locator('[data-panel-id="funnel"] ol li')).toHaveCount(5);
+  await expect(page.locator('[data-panel-id="combo"] .recharts-bar-rectangle')).toHaveCount(6);
+  await expect(page.locator('[data-panel-id="waterfall"] .recharts-bar-rectangle')).toHaveCount(6);
+  await expect(page.locator('[data-panel-id="heatmap"] table tbody td button')).toHaveCount(16);
 }
 
 test.describe("analytics workbench", () => {
-  test("renders dashboard cards, deterministic insight pills, and zero iframes", async ({
+  test("renders B2B marketing funnel, combo, waterfall, heatmap, KPI trends, and layout budgets", async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/examples/workbench");
     await waitForWorkbenchReady(page);
 
+    // Compact 56px header.
+    const compact = page.locator('[data-page-header="compact"]');
+    await expect(compact).toBeVisible();
+    expect((await compact.boundingBox())?.height).toBe(56);
+    await expect(compact.getByRole("heading", { level: 1 })).toHaveText("Workbench");
+
     await expect(page.locator("[data-panel-id]")).toHaveCount(6);
-    await expect(page.getByTestId("focused-card-title")).toHaveText("Revenue by region");
+    await expect(page.getByTestId("focused-card-title")).toHaveText("Acquisition funnel");
+    await expect(page.getByTestId("governed-query-count")).toHaveText("0 data requests");
+    await expect(page.getByTestId("local-edit-count")).toHaveText("0 edits");
     await expect(page.locator('ul[aria-label="Chart insights"] li').first()).toBeVisible();
     await expect(page.locator("iframe")).toHaveCount(0);
+
+    // Rule 1: First plot starts <= 420px on desktop.
+    const desktopPlotTop = (await page.locator("main .recharts-surface").first().boundingBox())!.y;
+    expect(desktopPlotTop, "desktop first plot top edge").toBeLessThanOrEqual(420);
+
+    // Rule 2, 3, 12: no nested cards, <= 12 controls outside chart cards, single rows-sent badge, 2-line KPI titles.
+    const audit = await page.evaluate(() => {
+      const main = document.querySelector("main")!;
+      const nestedCards = main.querySelectorAll('[data-slot="card"] [data-slot="card"]').length;
+      const controlsOutsideCards = [...main.querySelectorAll("button, input, select, a")].filter(
+        (el) => {
+          if (el.closest('[data-slot="card"]')) return false;
+          return el.checkVisibility();
+        },
+      ).length;
+      const rowsSentMatches = (main.textContent?.match(/rows sent to model: 0/g) ?? []).length;
+      const visibleSampleData = [...main.querySelectorAll("*")].filter((el) => {
+        if (el.children.length > 0) return false;
+        return el.textContent?.trim() === "Sample data" && el.checkVisibility();
+      }).length;
+      const kpiTitle = main.querySelector(
+        '[data-panel-id="conversion-kpi"] [data-slot="card-title"]',
+      )!;
+      const kpiWhiteSpace = getComputedStyle(kpiTitle).whiteSpace;
+      return {
+        nestedCards,
+        controlsOutsideCards,
+        rowsSentMatches,
+        visibleSampleData,
+        kpiWhiteSpace,
+      };
+    });
+    expect(audit.nestedCards).toBe(0);
+    expect(audit.controlsOutsideCards).toBeLessThanOrEqual(12);
+    expect(audit.rowsSentMatches).toBe(1);
+    expect(audit.visibleSampleData).toBe(1);
+    expect(audit.kpiWhiteSpace).not.toBe("nowrap");
+
+    // Rule 1: First plot starts <= 420px on mobile (390x844).
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/examples/workbench");
+    await waitForWorkbenchReady(page);
+    const mobilePlotTop = (await page.locator("main .recharts-surface").first().boundingBox())!.y;
+    expect(mobilePlotTop, "mobile first plot top edge").toBeLessThanOrEqual(420);
   });
 
-  test("focusing a card, presentation edits, refusals, and Undo make zero query requests", async ({
+  test("clicking cards selects them, edits and Undo run with zero refetch, and page height stays steady", async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/examples/workbench");
     await waitForWorkbenchReady(page);
 
     const requests = countDataRequests(page);
+    const initialDocHeight = await page.evaluate(() => document.documentElement.scrollHeight);
 
-    // Switch focus to Monthly revenue, then back to Revenue by region.
-    await page.getByRole("button", { name: /Focus Monthly revenue in assistant/ }).click();
-    await expect(page.getByTestId("focused-card-title")).toHaveText("Monthly revenue");
-    await page.getByRole("button", { name: /Focus Revenue by region in assistant/ }).click();
-    await expect(page.getByTestId("focused-card-title")).toHaveText("Revenue by region");
+    // Click directly on Pipeline & win rate card (no Focus wrapper bar) to select it.
+    await page.locator('[data-panel-id="combo"]').click();
+    await expect(page.locator('[data-panel-id="combo"]')).toHaveAttribute("data-focused", "true");
+    await expect(page.getByTestId("focused-card-title")).toHaveText("Pipeline & win rate");
 
     const assistant = page.getByRole("complementary", { name: "Zero-row chart assistant" });
+    // At most 3 contextual chips matching the selected card.
+    await expect(assistant.locator('[aria-label="Contextual quick edits"] button')).toHaveCount(3);
+    await expect(
+      assistant.getByRole("button", { name: "Show as line", exact: true }),
+    ).toBeVisible();
 
-    // Apply horizontal bars + gradient locally.
+    // Select Acquisition funnel back by clicking the card.
+    await page.locator('[data-panel-id="funnel"]').click();
+    await expect(page.getByTestId("focused-card-title")).toHaveText("Acquisition funnel");
+
+    // Apply horizontal bars + gradient locally via contextual chips.
     await assistant.getByRole("button", { name: "Switch to horizontal bars", exact: true }).click();
-    await expect(assistant).toContainText("type: bar (horizontal)");
-    await expect(page.locator('[data-panel-id="regions"] .recharts-bar-rectangle')).toHaveCount(3);
+    await expect(page.getByTestId("focused-card-meta")).toContainText("type: bar (horizontal)");
+    await expect(page.locator('[data-panel-id="funnel"] .recharts-bar-rectangle')).toHaveCount(5);
 
     await assistant.getByRole("button", { name: "Toggle gradient", exact: true }).click();
-    await expect(assistant).toContainText("variant: gradient");
+    await expect(page.getByTestId("focused-card-meta")).toContainText("variant: gradient");
 
-    // Attempt an invalid presentation edit (multi-row KPI) and verify refusal keeps the valid chart.
-    await assistant.getByRole("button", { name: "Switch to KPI", exact: true }).click();
+    // Attempt explicitly signposted refusal chip ("Try invalid: Switch to KPI").
+    await assistant
+      .getByRole("button", { name: "Try invalid: Switch to KPI", exact: true })
+      .click();
     await expect(page.getByTestId("assistant-log")).toContainText("kpi-needs-one-row");
     await expect(page.getByTestId("assistant-log")).toContainText("Kept the last valid chart.");
-    await expect(page.locator('[data-panel-id="regions"] .recharts-bar-rectangle')).toHaveCount(3);
+    await expect(page.locator('[data-panel-id="funnel"] .recharts-bar-rectangle')).toHaveCount(5);
 
-    // Undo both local edits back to the starting state.
-    await assistant.getByRole("button", { name: /^Undo/ }).click();
-    await expect(assistant).toContainText("variant: default");
-    await assistant.getByRole("button", { name: /^Undo/ }).click();
-    await expect(assistant).toContainText("type: bar (vertical)");
-    await expect(assistant.getByRole("button", { name: /^Undo/ })).toBeDisabled();
+    // Type a freeform prompt into the pinned composer.
+    const input = assistant.getByRole("textbox", { name: "Presentation edit prompt" });
+    await expect(input).toHaveAttribute("placeholder", 'Try "make it a line"');
+    await input.fill("make it a line");
+    await assistant.getByRole("button", { name: "Apply edit" }).click();
+    await expect(page.getByTestId("focused-card-meta")).toContainText("type: line");
 
+    // Undo all 3 local edits from the compact counter strip back to the starting funnel.
+    const counters = page.getByTestId("workbench-counters");
+    await counters.getByRole("button", { name: /^Undo/ }).click();
+    await expect(page.getByTestId("focused-card-meta")).toContainText("type: bar (horizontal)");
+    await counters.getByRole("button", { name: /^Undo/ }).click();
+    await expect(page.getByTestId("focused-card-meta")).toContainText("variant: default");
+    await counters.getByRole("button", { name: /^Undo/ }).click();
+    await expect(page.getByTestId("focused-card-meta")).toContainText("type: funnel");
+    await expect(counters.getByRole("button", { name: /^Undo/ })).toBeDisabled();
+
+    // Zero /api/chartpatch/query requests and page height stays steady (contained rail).
     expect(requests.filter((u) => u.endsWith("/api/chartpatch/query"))).toEqual([]);
-    await expect(page.getByTestId("local-edit-count")).toContainText("Local edits (0 refetch): 4");
+    await expect(page.getByTestId("governed-query-count")).toHaveText("0 data requests");
+    await expect(page.getByTestId("local-edit-count")).toHaveText("6 edits");
+    const afterDocHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+    expect(afterDocHeight).toBe(initialDocHeight);
   });
 
-  test("changing the governed Region filter queries /api/chartpatch/query and reconciles cards", async ({
+  test("changing the governed Region filter queries /api/chartpatch/query and updates all 6 panels", async ({
     page,
   }) => {
     await page.goto("/examples/workbench");
@@ -83,19 +163,19 @@ test.describe("analytics workbench", () => {
     await page.getByRole("combobox", { name: "Region" }).selectOption("East");
 
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-    await expect(page.getByText("$4,406,860")).toHaveCount(0);
-    await expect(page.locator('[data-panel-id="regions"] .recharts-bar-rectangle')).toHaveCount(1);
-    await expect(page.locator('ul[aria-label="Chart insights"] li').first()).toBeVisible();
+    await expect(page.getByText("$1,428,000")).toHaveCount(0);
+    await expect(page.getByText("$592,000").first()).toBeVisible();
+    await expect(page.locator('[data-panel-id="funnel"]')).toContainText("18,400");
+    await expect(page.getByTestId("governed-query-count")).toHaveText("6 data requests");
     expect(requests.filter((u) => u.endsWith("/api/chartpatch/query")).length).toBe(6);
   });
 
-  test("Prompt Inspector shows rows sent to model: 0 and zero cell values", async ({ page }) => {
+  test("Prompt Inspector shows zero rows and zero leaked cell values", async ({ page }) => {
     await page.goto("/examples/workbench");
     await waitForWorkbenchReady(page);
 
-    const toggle = page.getByRole("button", { name: /Prompt Inspector/ });
-    await expect(toggle).toContainText("rows sent to model: 0");
-    await toggle.click();
+    await expect(page.getByTestId("rows-sent-badge")).toHaveText("rows sent to model: 0");
+    await page.getByRole("button", { name: "Prompt Inspector" }).click();
 
     const inspector = page.getByTestId("prompt-inspector");
     await expect(inspector).toBeVisible();
@@ -108,34 +188,39 @@ test.describe("analytics workbench", () => {
     };
 
     expect(payload.rowsSentToModel).toBe(0);
-    expect(payload.dataset.rowCount).toBe(3);
+    expect(payload.dataset.rowCount).toBe(5);
     expect(payload.dataset.fields.length).toBe(2);
     expect("rows" in payload.dataset).toBe(false);
-    expect(payload.currentSpec.type).toBe("bar");
-    expect(payload.insights.modelDescriptors).toContain("has-leader");
+    expect(payload.currentSpec.type).toBe("funnel");
     for (const leakedValue of [
+      "Site visits",
+      "Closed won",
+      "45200",
+      "12792",
+      "1428000",
       "East",
-      "West",
-      "Central",
-      "Online",
-      "Retail",
-      "Partner",
-      "4406860",
-      "1657240",
-      "1335627",
+      "Organic",
     ]) {
       expect(rawJson).not.toContain(leakedValue);
     }
   });
 
-  test("Try 5 Chart Crimes shows real validateChart rejections and keeps valid charts rendered", async ({
+  test("Try to break it tab runs all 5 Chart Crimes in the rail with zero network calls", async ({
     page,
   }) => {
     await page.goto("/examples/workbench");
     await waitForWorkbenchReady(page);
 
     const requests = countDataRequests(page);
-    const sandbox = page.getByTestId("chart-crimes-sandbox");
+    const assistant = page.getByRole("complementary", { name: "Zero-row chart assistant" });
+
+    await assistant.getByRole("tab", { name: "Try to break it" }).click();
+    const sandbox = assistant.getByTestId("chart-crimes-sandbox");
+    await expect(sandbox).toBeVisible();
+    await expect(sandbox.getByRole("link", { name: "Open AI SDK starter" })).toHaveAttribute(
+      "href",
+      "/examples/ai-sdk-starter",
+    );
 
     const crimes = [
       ["Stack percentages / averages", "stack-not-additive"],
@@ -150,10 +235,8 @@ test.describe("analytics workbench", () => {
       await expect(sandbox.getByTestId("crime-verdict")).toContainText("CHART_INVALID");
       await expect(sandbox.getByTestId("crime-issue-code")).toHaveText(expectedCode);
       await expect(sandbox.getByTestId("crime-issue-message")).toBeVisible();
-      // Executive dashboard stays intact above the sandbox.
-      await expect(page.locator('[data-panel-id="regions"] .recharts-bar-rectangle')).toHaveCount(
-        3,
-      );
+      // Left dashboard remains untouched.
+      await expect(page.locator('[data-panel-id="funnel"] ol li')).toHaveCount(5);
     }
 
     // Apply safe fix on Partial donut and verify CHART_VALID + repaired chart renders.
@@ -183,9 +266,9 @@ test.describe("analytics workbench", () => {
     for (const theme of ["light", "dark"]) {
       await page.goto(`/examples/workbench?theme=${theme}`);
       await waitForWorkbenchReady(page);
-      await page.getByRole("button", { name: /Prompt Inspector/ }).click();
+      await page.getByRole("button", { name: "Prompt Inspector" }).click();
       await expect(page.getByTestId("prompt-inspector")).toBeVisible();
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(250);
       const results = await new AxeBuilder({ page }).analyze();
       expect(
         results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`),

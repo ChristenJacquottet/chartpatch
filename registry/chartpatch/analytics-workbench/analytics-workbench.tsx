@@ -15,23 +15,13 @@ import {
   validateDataset,
 } from "@chartpatch/core";
 import { chartTypeOptions } from "@chartpatch/react";
-import {
-  ArrowUp,
-  ChevronDown,
-  ChevronUp,
-  EyeOff,
-  Filter,
-  RotateCcw,
-  Sparkles,
-  Undo2,
-} from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronUp, EyeOff, RotateCcw, Sparkles, Undo2 } from "lucide-react";
 import * as React from "react";
 import { ChartCrimesSandbox } from "@/components/chartpatch/analytics-workbench/workbench-crimes";
 import { ChartInsightsStrip } from "@/components/chartpatch/chart-insights/chart-insights";
 import { ChartView } from "@/components/chartpatch/chart-view/chart-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 /** A spec without `datasetId`: the workbench binds it to whatever dataset its query returns. */
@@ -91,8 +81,17 @@ export interface AnalyticsWorkbenchProps {
   query?: WorkbenchQuery;
   /** Optional preloaded datasets keyed by panel id. */
   initialDatasets?: Record<string, ChartDataset>;
-  /** Render the interactive "Try 5 Chart Crimes" validator sandbox below the split view. */
+  /** Include the interactive "Try to break it" 5 Chart Crimes tab inside the assistant rail. */
   showCrimeSandbox?: boolean;
+  /**
+   * "contained" pins the assistant rail to viewport height (full-page workbench);
+   * "inline" bounds the rail naturally when embedded inside a scrolling page.
+   */
+  layout?: "contained" | "inline";
+  /** Visually hide the section heading when a parent compact header already names the page. */
+  hideTitle?: boolean;
+  /** Optional footer slot inside the assistant rail (for example, a link to a wire inspector). */
+  wireInspectorSlot?: React.ReactNode;
   className?: string;
 }
 
@@ -114,15 +113,11 @@ interface AssistantEntry {
   code?: string;
 }
 
-const QUICK_PROMPTS = [
-  "Switch to horizontal bars",
-  "Toggle gradient",
-  "Sort descending",
-  "Show as donut",
-  "Show as line",
-  "Switch to table",
-  "Switch to KPI",
-] as const;
+interface ContextualChip {
+  label: string;
+  prompt: string;
+  invalidDemo?: boolean;
+}
 
 /** Calls the reference governed gateway. Replace with your own authorized server query. */
 export const workbenchQuery: WorkbenchQuery = async (resource, filters, signal) => {
@@ -171,13 +166,12 @@ export function buildWorkbenchModelPayload(
 }
 
 /**
- * Split-view AI + BI Dashboard Workbench: governed multi-chart dashboard with deterministic
- * insights on the left, zero-row presentation assistant with 10-step Undo and Prompt Inspector
- * on the right, and an interactive 5 Chart Crimes validator sandbox below.
+ * Split-view AI + BI Dashboard Workbench: click any chart tile to select it, edit presentation
+ * locally with 10-step Undo and zero refetches from a sticky contained rail, inspect the exact
+ * zero-row payload, or switch tabs to test 5 live Chart Crimes.
  */
 export function AnalyticsWorkbench({
   title = "Executive workbench",
-  subtitle = "Click any card to focus it. Presentation edits stay local with zero refetch; global filters run governed queries.",
   panels,
   regions,
   channels,
@@ -185,6 +179,9 @@ export function AnalyticsWorkbench({
   query = workbenchQuery,
   initialDatasets,
   showCrimeSandbox = true,
+  layout = "inline",
+  hideTitle = false,
+  wireInspectorSlot,
   className,
 }: AnalyticsWorkbenchProps) {
   const defaultFocus = React.useMemo(
@@ -201,6 +198,7 @@ export function AnalyticsWorkbench({
   const [localEdits, setLocalEdits] = React.useState(0);
   const [promptInput, setPromptInput] = React.useState("");
   const [inspectorOpen, setInspectorOpen] = React.useState(false);
+  const [activeTab, setActiveTab] = React.useState<"edit" | "crimes">("edit");
   const [log, setLog] = React.useState<AssistantEntry[]>([]);
   const [announcement, setAnnouncement] = React.useState("");
 
@@ -208,6 +206,8 @@ export function AnalyticsWorkbench({
   const skipInitialFetchRef = React.useRef(
     Boolean(initialDatasets && panels.every((p) => initialDatasets[p.id])),
   );
+  const editTabRef = React.useRef<HTMLButtonElement>(null);
+  const crimesTabRef = React.useRef<HTMLButtonElement>(null);
 
   const [state, setState] = React.useState<Record<string, PanelRuntime>>(() => {
     const out: Record<string, PanelRuntime> = {};
@@ -254,6 +254,7 @@ export function AnalyticsWorkbench({
     for (const panel of panels) {
       query(panel.resource, filters, controller.signal).then(
         (dataset) => {
+          if (controller.signal.aborted) return;
           setState((prev) => {
             const current = prev[panel.id];
             const reconciled = reconcileSpec(panel, current?.spec, dataset);
@@ -300,6 +301,9 @@ export function AnalyticsWorkbench({
   }, [panels, query, region, channel, reload]);
 
   const busy = Object.values(state).some((s) => s.status === "loading");
+  const hasFixtureSource = Object.values(state).some(
+    (s) => s.dataset?.source.provider === "fixture",
+  );
   const focusedPanel = panels.find((p) => p.id === focusedId) ?? panels[0];
   const focusedRuntime = focusedPanel ? state[focusedPanel.id] : undefined;
   const focusedDataset = focusedRuntime?.dataset;
@@ -307,7 +311,7 @@ export function AnalyticsWorkbench({
 
   const focusedInsights = React.useMemo(() => {
     if (!focusedDataset || !focusedSpec) return null;
-    return summarizeInsights(focusedDataset, focusedSpec);
+    return summarizeInsights(focusedDataset, focusedSpec, { maxInsights: 1 });
   }, [focusedDataset, focusedSpec]);
 
   const modelPayload = React.useMemo(() => {
@@ -315,17 +319,35 @@ export function AnalyticsWorkbench({
     return buildWorkbenchModelPayload(focusedDataset, focusedSpec, focusedInsights);
   }, [focusedDataset, focusedSpec, focusedInsights]);
 
+  const rowsSentToModel = React.useMemo(() => {
+    if (!modelPayload) return 0;
+    const raw = modelPayload.dataset as Record<string, unknown>;
+    return "rows" in raw && Array.isArray(raw.rows)
+      ? raw.rows.length
+      : modelPayload.rowsSentToModel;
+  }, [modelPayload]);
+
+  const contextualChips = React.useMemo(
+    () => getContextualChips(focusedSpec, focusedDataset),
+    [focusedSpec, focusedDataset],
+  );
+
   const inspectorId = React.useId();
   const titleId = React.useId();
+  const editTabId = React.useId();
+  const crimesTabId = React.useId();
+  const editPanelId = React.useId();
+  const crimesPanelId = React.useId();
 
   const appendLog = React.useCallback((entry: Omit<AssistantEntry, "id">) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setLog((prev) => [{ ...entry, id }, ...prev].slice(0, 8));
+    setLog((prev) => [{ ...entry, id }, ...prev].slice(0, 12));
     setAnnouncement(entry.message);
   }, []);
 
   const handleFocusPanel = React.useCallback((id: string) => {
     setFocusedId(id);
+    setActiveTab("edit");
   }, []);
 
   const handleRetry = React.useCallback(() => {
@@ -426,7 +448,7 @@ export function AnalyticsWorkbench({
           panelTitle: currentSpec.title,
           status: "info",
           message:
-            'Try "Switch to horizontal bars", "Toggle gradient", "Sort descending", "Show as donut", "Show as line", "Switch to table", "Switch to KPI", or "Undo". Data filters run via the Region control.',
+            'Try "make it a line", "Switch to horizontal bars", "Toggle gradient", "Switch to table", "Switch to KPI", or "Undo". Region filters run on the server.',
         });
         return;
       }
@@ -476,83 +498,111 @@ export function AnalyticsWorkbench({
     setPromptInput("");
   };
 
+  const canUndo = Boolean(focusedRuntime && focusedRuntime.historySize > 0);
+  const filterHint = "Filters run on the server and request fresh data.";
+
   return (
     <section
-      className={cn("flex min-w-0 flex-col gap-6", className)}
+      className={cn("flex min-w-0 flex-col gap-4", className)}
       aria-labelledby={titleId}
       aria-busy={busy}
     >
-      {/* Top governed toolbar */}
-      <div className="flex flex-col gap-4 rounded-xl border bg-card p-4 text-card-foreground">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 id={titleId} className="text-xl font-semibold tracking-tight">
-              {title}
-            </h2>
-            <p className="text-sm text-muted-foreground">{subtitle}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge
-              variant="outline"
+      {/* Single compact 48px toolbar row */}
+      <div className="flex min-h-12 flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+          <h2
+            id={titleId}
+            className={cn(
+              hideTitle ? "sr-only" : "text-xl font-semibold tracking-tight text-foreground",
+            )}
+          >
+            {title}
+          </h2>
+          <div
+            data-testid="workbench-counters"
+            className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+          >
+            <span
               data-testid="governed-query-count"
-              className="font-mono text-xs"
+              className="font-mono text-xs text-foreground tabular-nums"
+              title="Server data requests triggered by governed filters since load"
             >
-              Governed queries: {governedQueries}
-            </Badge>
-            <Badge variant="secondary" data-testid="local-edit-count" className="font-mono text-xs">
-              Local edits (0 refetch): {localEdits}
-            </Badge>
+              {governedQueries} data {governedQueries === 1 ? "request" : "requests"}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span
+              data-testid="local-edit-count"
+              className="font-mono text-xs text-foreground tabular-nums"
+            >
+              {localEdits} {localEdits === 1 ? "edit" : "edits"}
+            </span>
+            <span aria-hidden="true">·</span>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={!canUndo}
+              onClick={() => runUndo()}
+              className="h-7 px-2 text-xs"
+            >
+              <Undo2 aria-hidden="true" />
+              Undo
+              {focusedRuntime && focusedRuntime.historySize > 0
+                ? ` (${focusedRuntime.historySize})`
+                : ""}
+            </Button>
           </div>
         </div>
 
-        {regions || channels ? (
-          <div className="flex flex-wrap items-center gap-3 border-t pt-3">
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Filter aria-hidden="true" className="size-3.5" />
-              Governed server filters
-            </span>
-            {regions ? (
-              <label className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">Region</span>
-                <select
-                  className="h-9 rounded-md border bg-background px-2.5 text-sm text-foreground"
-                  value={region}
-                  onChange={(e) => setRegion(e.target.value)}
-                >
-                  <option value="">All regions</option>
-                  {regions.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-            {channels ? (
-              <label className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">Channel</span>
-                <select
-                  className="h-9 rounded-md border bg-background px-2.5 text-sm text-foreground"
-                  value={channel}
-                  onChange={(e) => setChannel(e.target.value)}
-                >
-                  <option value="">All channels</option>
-                  {channels.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-          </div>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-3">
+          {hasFixtureSource ? (
+            <span className="text-xs text-muted-foreground">Sample data</span>
+          ) : null}
+          {regions ? (
+            <label className="flex items-center gap-2 text-sm" title={filterHint}>
+              <span className="text-muted-foreground">Region</span>
+              <select
+                className="h-9 rounded-md border bg-background px-2.5 text-sm text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                value={region}
+                aria-label="Region"
+                title={filterHint}
+                onChange={(e) => setRegion(e.target.value)}
+              >
+                <option value="">All regions</option>
+                {regions.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {channels ? (
+            <label className="flex items-center gap-2 text-sm" title={filterHint}>
+              <span className="text-muted-foreground">Channel</span>
+              <select
+                className="h-9 rounded-md border bg-background px-2.5 text-sm text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                value={channel}
+                aria-label="Channel"
+                title={filterHint}
+                onChange={(e) => setChannel(e.target.value)}
+              >
+                <option value="">All channels</option>
+                {channels.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+        </div>
       </div>
 
-      {/* Main split view: left executive dashboard, right zero-row assistant + prompt inspector */}
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_390px]">
+      {/* Main split view: left board tiles, right sticky contained assistant rail */}
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_390px]">
         <section
-          aria-label="Executive dashboard"
+          aria-label="Workbench dashboard"
           className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-6"
         >
           {panels.map((panel) => {
@@ -562,7 +612,7 @@ export function AnalyticsWorkbench({
               status: "loading" as const,
             };
             return (
-              <WorkbenchPanelCard
+              <WorkbenchPanelTile
                 key={panel.id}
                 panel={panel}
                 runtime={runtime}
@@ -576,127 +626,154 @@ export function AnalyticsWorkbench({
 
         <aside
           aria-label="Zero-row chart assistant"
-          className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-20"
+          className={cn(
+            "flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm",
+            layout === "contained"
+              ? "h-[580px] xl:sticky xl:top-[calc(var(--header,61px)+16px)] xl:h-[calc(100dvh-var(--header,61px)-56px-32px)] xl:min-h-[520px] xl:max-h-[840px]"
+              : "max-h-[760px] xl:sticky xl:top-20",
+          )}
         >
-          <Card className="min-w-0 gap-4 py-5">
-            <CardHeader className="px-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Sparkles aria-hidden="true" className="size-4" />
-                  Zero-row assistant
-                </CardTitle>
-                <Badge variant="secondary" className="font-mono text-[11px]">
-                  rows sent to model: 0
-                </Badge>
+          {/* Pinned rail header with single zero-row guarantee + mode tabs */}
+          <div className="flex shrink-0 flex-col gap-2.5 border-b px-4 pt-3.5 pb-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                <Sparkles aria-hidden="true" className="size-4 text-muted-foreground" />
+                <span>Assistant</span>
               </div>
-              <CardDescription>
-                Edits run locally through <code className="font-mono text-xs">ChartHistory</code>{" "}
-                with {LIMITS.undoRevisions}-step Undo and zero data refetch.
-              </CardDescription>
-            </CardHeader>
+              <Badge
+                variant="secondary"
+                data-testid="rows-sent-badge"
+                title="Verified against the local model payload: dataset rows are omitted by design."
+                className="font-mono text-[11px]"
+              >
+                rows sent to model: {rowsSentToModel}
+              </Badge>
+            </div>
 
-            <CardContent className="flex flex-col gap-4 px-5">
-              {/* Focused panel banner + Undo/Reset */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2">
+            {showCrimeSandbox ? (
+              <div
+                role="tablist"
+                aria-label="Assistant mode"
+                className="grid grid-cols-2 rounded-lg bg-muted p-0.5"
+              >
+                <button
+                  ref={editTabRef}
+                  id={editTabId}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "edit"}
+                  aria-controls={editPanelId}
+                  tabIndex={activeTab === "edit" ? 0 : -1}
+                  onClick={() => setActiveTab("edit")}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowRight" || e.key === "End") {
+                      e.preventDefault();
+                      setActiveTab("crimes");
+                      crimesTabRef.current?.focus();
+                    }
+                  }}
+                  className={cn(
+                    "cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    activeTab === "edit"
+                      ? "bg-card text-foreground shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Edit board
+                </button>
+                <button
+                  ref={crimesTabRef}
+                  id={crimesTabId}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "crimes"}
+                  aria-controls={crimesPanelId}
+                  tabIndex={activeTab === "crimes" ? 0 : -1}
+                  onClick={() => setActiveTab("crimes")}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowLeft" || e.key === "Home") {
+                      e.preventDefault();
+                      setActiveTab("edit");
+                      editTabRef.current?.focus();
+                    }
+                  }}
+                  className={cn(
+                    "cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    activeTab === "crimes"
+                      ? "bg-card text-foreground shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Try to break it
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          {/* Tab 1: Edit board (contained scrollable thread + pinned composer) */}
+          <div
+            id={editPanelId}
+            role="tabpanel"
+            aria-labelledby={editTabId}
+            hidden={showCrimeSandbox && activeTab !== "edit"}
+            className={cn(
+              "min-h-0 flex-1 flex-col",
+              showCrimeSandbox && activeTab !== "edit" ? "hidden" : "flex",
+            )}
+          >
+            {/* Selected card header + deterministic browser insights */}
+            <div className="flex shrink-0 flex-col gap-2 border-b bg-muted/25 px-4 py-2.5">
+              <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                    Focused card
-                  </p>
-                  <p
-                    data-testid="focused-card-title"
-                    className="truncate text-sm font-semibold text-foreground"
-                  >
-                    {focusedSpec?.title ?? "Select a card"}
+                  <p className="text-xs font-semibold text-foreground">
+                    Editing:{" "}
+                    <span data-testid="focused-card-title">
+                      {focusedSpec?.title ?? "Select a card"}
+                    </span>
                   </p>
                   {focusedSpec ? (
-                    <p className="font-mono text-[11px] text-muted-foreground">
+                    <p
+                      data-testid="focused-card-meta"
+                      className="font-mono text-[11px] text-muted-foreground"
+                    >
                       type: {focusedSpec.type}
                       {focusedSpec.type === "bar" ? ` (${focusedSpec.orientation})` : ""} · variant:{" "}
                       {focusedSpec.presentation?.variant ?? "default"}
                     </p>
                   ) : null}
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    disabled={!focusedRuntime || focusedRuntime.historySize === 0}
-                    onClick={() => runUndo()}
-                  >
-                    <Undo2 aria-hidden="true" />
-                    Undo
-                    {focusedRuntime && focusedRuntime.historySize > 0
-                      ? ` (${focusedRuntime.historySize})`
-                      : ""}
-                  </Button>
+                {canUndo ? (
                   <Button
                     type="button"
                     size="xs"
                     variant="ghost"
-                    disabled={!focusedRuntime || focusedRuntime.historySize === 0}
                     onClick={() => runReset()}
-                    aria-label="Reset focused card"
+                    aria-label="Reset selected card"
+                    title="Reset to default presentation"
                   >
                     <RotateCcw aria-hidden="true" />
                   </Button>
-                </div>
+                ) : null}
               </div>
 
-              {/* Quick prompt chips */}
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Quick presentation edits
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {QUICK_PROMPTS.map((chip) => (
-                    <Button
-                      key={chip}
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      className="h-auto whitespace-normal py-1 text-left"
-                      disabled={focusedRuntime?.status !== "ready"}
-                      onClick={() => runPrompt(chip)}
-                    >
-                      {chip}
-                    </Button>
-                  ))}
-                </div>
-              </div>
+              {focusedInsights ? <ChartInsightsStrip insights={focusedInsights} compact /> : null}
+            </div>
 
-              {/* Natural-language prompt input */}
-              <form onSubmit={handleSubmit} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={promptInput}
-                  onChange={(e) => setPromptInput(e.target.value)}
-                  aria-label="Presentation edit prompt"
-                  placeholder="Switch to horizontal bars, Toggle gradient…"
-                  className="h-9 min-w-0 flex-1 rounded-md border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                />
-                <Button
-                  type="submit"
-                  size="icon-sm"
-                  aria-label="Apply edit"
-                  disabled={!promptInput.trim() || focusedRuntime?.status !== "ready"}
-                >
-                  <ArrowUp aria-hidden="true" />
-                </Button>
-              </form>
-
+            {/* Scrollable conversation / edit history + prompt payload inspector */}
+            <div
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable thread must be keyboard reachable
+              tabIndex={0}
+              className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
               <p role="status" aria-live="polite" className="sr-only">
                 {announcement}
               </p>
 
-              {/* Activity feed */}
               {log.length > 0 ? (
                 <ul
                   aria-label="Assistant edit history"
                   data-testid="assistant-log"
-                  // biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable regions must be keyboard reachable
-                  tabIndex={0}
-                  className="flex max-h-56 flex-col gap-2 overflow-y-auto pr-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex flex-col gap-2"
                 >
                   {log.map((entry) => (
                     <li
@@ -737,61 +814,53 @@ export function AnalyticsWorkbench({
                   ))}
                 </ul>
               ) : (
-                <p className="rounded-lg border border-dashed px-3 py-2.5 text-xs text-muted-foreground">
-                  Pick a prompt chip or type an edit above to restyle{" "}
-                  <span className="font-medium text-foreground">
-                    {focusedSpec?.title ?? "the focused card"}
-                  </span>{" "}
-                  without querying the server.
+                <p className="rounded-lg border border-dashed px-3 py-2.5 text-xs leading-5 text-muted-foreground">
+                  Click any chart tile to select it, then pick a quick edit or type a presentation
+                  change below. Local parser · schema metadata only.
                 </p>
               )}
 
-              {/* Built-in Prompt Inspector drawer */}
-              <div className="flex flex-col gap-2 border-t pt-3">
+              {/* Prompt payload inspector (single badge stays in header, never duplicated) */}
+              <div className="flex flex-col gap-2 border-t pt-2.5">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
                   aria-expanded={inspectorOpen}
                   aria-controls={inspectorId}
                   onClick={() => setInspectorOpen((open) => !open)}
-                  className="w-full justify-between"
+                  className="h-8 w-full justify-between px-2 text-xs text-muted-foreground hover:text-foreground"
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <EyeOff aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1.5">
+                    <EyeOff aria-hidden="true" className="size-3.5" />
                     Prompt Inspector
                   </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Badge variant="secondary" className="font-mono text-[10px]">
-                      rows sent to model: 0
-                    </Badge>
-                    {inspectorOpen ? (
-                      <ChevronUp aria-hidden="true" className="size-4" />
-                    ) : (
-                      <ChevronDown aria-hidden="true" className="size-4" />
-                    )}
-                  </span>
+                  {inspectorOpen ? (
+                    <ChevronUp aria-hidden="true" className="size-3.5" />
+                  ) : (
+                    <ChevronDown aria-hidden="true" className="size-3.5" />
+                  )}
                 </Button>
 
                 {inspectorOpen ? (
                   <div
                     id={inspectorId}
                     data-testid="prompt-inspector"
-                    className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3"
+                    className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-2.5"
                   >
-                    <p className="text-xs text-muted-foreground">
-                      Exact JSON context an LLM sees for{" "}
+                    <p className="text-[11px] leading-4 text-muted-foreground">
+                      Local payload built for{" "}
                       <span className="font-medium text-foreground">
                         {focusedSpec?.title ?? "this card"}
                       </span>
-                      : schema metadata, row count, completeness, spec, and row-free descriptors.
-                      Zero cell values.
+                      : schema, row count, completeness, spec, and row-free descriptors. Zero cell
+                      values.
                     </p>
                     <pre
                       data-testid="prompt-inspector-json"
                       // biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable regions must be keyboard reachable
                       tabIndex={0}
-                      className="max-h-72 overflow-auto rounded-md border bg-card p-3 font-mono text-[11px] leading-5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="max-h-56 overflow-auto rounded-md border bg-card p-2.5 font-mono text-[11px] leading-5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <code>
                         {modelPayload
@@ -799,20 +868,81 @@ export function AnalyticsWorkbench({
                           : "// Loading focused dataset metadata…"}
                       </code>
                     </pre>
+                    {wireInspectorSlot ? <div className="pt-1">{wireInspectorSlot}</div> : null}
                   </div>
                 ) : null}
               </div>
-            </CardContent>
-          </Card>
+            </div>
+
+            {/* Pinned bottom composer dock: <= 3 contextual quick chips + honest input */}
+            <div className="flex shrink-0 flex-col gap-2 border-t bg-card p-3">
+              <fieldset
+                className="m-0 flex flex-wrap gap-1.5 border-0 p-0"
+                aria-label="Contextual quick edits"
+              >
+                {contextualChips.map((chip) => (
+                  <Button
+                    key={chip.label}
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    className={cn(
+                      "h-auto whitespace-normal py-1 text-left",
+                      chip.invalidDemo &&
+                        "border-destructive/40 text-destructive hover:text-destructive",
+                    )}
+                    disabled={focusedRuntime?.status !== "ready"}
+                    onClick={() => runPrompt(chip.prompt)}
+                  >
+                    {chip.label}
+                  </Button>
+                ))}
+              </fieldset>
+
+              <form onSubmit={handleSubmit} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={promptInput}
+                  onChange={(e) => setPromptInput(e.target.value)}
+                  aria-label="Presentation edit prompt"
+                  placeholder='Try "make it a line"'
+                  className="h-9 min-w-0 flex-1 rounded-md border bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:text-sm"
+                />
+                <Button
+                  type="submit"
+                  size="icon-sm"
+                  aria-label="Apply edit"
+                  disabled={!promptInput.trim() || focusedRuntime?.status !== "ready"}
+                >
+                  <ArrowUp aria-hidden="true" />
+                </Button>
+              </form>
+            </div>
+          </div>
+
+          {/* Tab 2: Try to break it (5 Chart Crimes embedded inside the rail) */}
+          {showCrimeSandbox ? (
+            <div
+              id={crimesPanelId}
+              role="tabpanel"
+              aria-labelledby={crimesTabId}
+              hidden={activeTab !== "crimes"}
+              tabIndex={activeTab === "crimes" ? 0 : -1}
+              className={cn(
+                "min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                activeTab !== "crimes" && "hidden",
+              )}
+            >
+              <ChartCrimesSandbox variant="embedded" footer={wireInspectorSlot} />
+            </div>
+          ) : null}
         </aside>
       </div>
-
-      {showCrimeSandbox ? <ChartCrimesSandbox /> : null}
     </section>
   );
 }
 
-const WorkbenchPanelCard = React.memo(function WorkbenchPanelCard({
+const WorkbenchPanelTile = React.memo(function WorkbenchPanelTile({
   panel,
   runtime,
   isFocused,
@@ -826,54 +956,46 @@ const WorkbenchPanelCard = React.memo(function WorkbenchPanelCard({
   onRetry: () => void;
 }) {
   const dataset = runtime.dataset ?? placeholderDataset(panel);
-  const ready = runtime.status === "ready" && Boolean(runtime.dataset);
 
-  const insights = React.useMemo(() => {
-    if (!ready || !runtime.dataset) return null;
-    return summarizeInsights(runtime.dataset, runtime.spec);
-  }, [ready, runtime.dataset, runtime.spec]);
+  const selectButton = (
+    <Button
+      type="button"
+      size="xs"
+      variant={isFocused ? "secondary" : "ghost"}
+      aria-pressed={isFocused}
+      aria-current={isFocused ? "true" : undefined}
+      aria-label={
+        isFocused
+          ? `Editing ${runtime.spec.title} in assistant`
+          : `Select ${runtime.spec.title} for editing`
+      }
+      onClick={(event) => {
+        event.stopPropagation();
+        onFocus(panel.id);
+      }}
+      className={cn(
+        "h-7 px-2 text-xs",
+        !isFocused &&
+          "opacity-0 transition-opacity group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 [@media(hover:none)]:opacity-100",
+      )}
+    >
+      {isFocused
+        ? runtime.historySize > 0
+          ? `Editing · ${runtime.historySize}`
+          : "Editing"
+        : "Edit"}
+    </Button>
+  );
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: pointer shortcut mirrors the accessible header Edit button
+    // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard users select via the header Edit button inside CardAction
     <div
       data-panel-id={panel.id}
       data-focused={isFocused ? "true" : "false"}
-      className={cn(
-        "flex min-w-0 flex-col gap-2 rounded-xl border p-2 transition-colors",
-        isFocused
-          ? "border-primary bg-primary/[0.03] ring-2 ring-primary/25"
-          : "border-transparent hover:border-border",
-        panel.className,
-      )}
+      onClick={() => onFocus(panel.id)}
+      className={cn("group/tile min-w-0", panel.className)}
     >
-      <div className="flex items-center justify-between gap-2 px-1">
-        <Button
-          type="button"
-          size="xs"
-          variant={isFocused ? "default" : "ghost"}
-          aria-pressed={isFocused}
-          onClick={() => onFocus(panel.id)}
-          className="h-6 text-xs"
-        >
-          <Sparkles aria-hidden="true" />
-          {isFocused ? (
-            <>
-              Focused in assistant
-              <span className="sr-only"> ({runtime.spec.title})</span>
-            </>
-          ) : (
-            <>
-              Focus
-              <span className="sr-only"> {runtime.spec.title} in assistant</span>
-            </>
-          )}
-        </Button>
-        {runtime.historySize > 0 ? (
-          <Badge variant="outline" className="font-mono text-[10px]">
-            {runtime.historySize} {runtime.historySize === 1 ? "edit" : "edits"}
-          </Badge>
-        ) : null}
-      </div>
-
       <ChartView
         key={viewKey(panel.id, runtime.spec)}
         dataset={dataset}
@@ -889,13 +1011,104 @@ const WorkbenchPanelCard = React.memo(function WorkbenchPanelCard({
         error={runtime.error ? { message: runtime.error, retryable: true } : undefined}
         stale={runtime.stale ?? false}
         onRetry={onRetry}
-        className="min-w-0"
+        actions={selectButton}
+        className={cn(
+          "min-w-0 transition-[box-shadow,border-color]",
+          "[&_[data-slot=card-title]]:line-clamp-2 [&_[data-slot=card-title]]:whitespace-normal",
+          "[&_[data-slot=card-footer]_[data-slot=badge][data-variant=secondary]]:hidden",
+          isFocused
+            ? "border-ring/70 ring-2 ring-ring"
+            : "cursor-pointer hover:border-foreground/25",
+        )}
       />
-
-      {insights ? <ChartInsightsStrip insights={insights} compact className="px-1" /> : null}
     </div>
   );
 });
+
+function getContextualChips(
+  spec: ChartSpec | undefined,
+  dataset: ChartDataset | undefined,
+): ContextualChip[] {
+  if (!spec) return [];
+  const multiRow = (dataset?.rows.length ?? 2) > 1;
+  switch (spec.type) {
+    case "funnel":
+      return [
+        { label: "Switch to horizontal bars", prompt: "Switch to horizontal bars" },
+        { label: "Toggle gradient", prompt: "Toggle gradient" },
+        { label: "Try invalid: Switch to KPI", prompt: "Switch to KPI", invalidDemo: true },
+      ];
+    case "combo":
+      return [
+        { label: "Show as line", prompt: "Show as line" },
+        { label: "Toggle gradient", prompt: "Toggle gradient" },
+        { label: "Try invalid: Switch to KPI", prompt: "Switch to KPI", invalidDemo: true },
+      ];
+    case "waterfall":
+      return [
+        { label: "Switch to horizontal bars", prompt: "Switch to horizontal bars" },
+        { label: "Toggle hatched", prompt: "Toggle hatched" },
+        { label: "Try invalid: Show as donut", prompt: "Show as donut", invalidDemo: true },
+      ];
+    case "heatmap":
+      return [
+        { label: "Toggle dotted", prompt: "Toggle dotted" },
+        { label: "Switch to table", prompt: "Switch to table" },
+        { label: "Try invalid: Switch to KPI", prompt: "Switch to KPI", invalidDemo: true },
+      ];
+    case "bar":
+      return [
+        spec.orientation === "vertical"
+          ? { label: "Switch to horizontal bars", prompt: "Switch to horizontal bars" }
+          : { label: "Switch to vertical bars", prompt: "Switch to vertical bars" },
+        { label: "Toggle gradient", prompt: "Toggle gradient" },
+        multiRow
+          ? { label: "Try invalid: Switch to KPI", prompt: "Switch to KPI", invalidDemo: true }
+          : { label: "Switch to table", prompt: "Switch to table" },
+      ];
+    case "line":
+      return [
+        { label: "Make it a bar", prompt: "Make it a bar" },
+        { label: "Toggle dashed", prompt: "Toggle dashed" },
+        { label: "Try invalid: Switch to KPI", prompt: "Switch to KPI", invalidDemo: true },
+      ];
+    case "area":
+      return [
+        { label: "Make it a bar", prompt: "Make it a bar" },
+        { label: "Toggle gradient", prompt: "Toggle gradient" },
+        { label: "Try invalid: Switch to KPI", prompt: "Switch to KPI", invalidDemo: true },
+      ];
+    case "donut":
+      return [
+        { label: "Switch to horizontal bars", prompt: "Switch to horizontal bars" },
+        { label: "Toggle gradient", prompt: "Toggle gradient" },
+        { label: "Try invalid: Switch to KPI", prompt: "Switch to KPI", invalidDemo: true },
+      ];
+    case "kpi":
+      return spec.trend
+        ? [
+            { label: "Toggle gradient", prompt: "Toggle gradient" },
+            { label: "Show as line", prompt: "Show as line" },
+            { label: "Switch to table", prompt: "Switch to table" },
+          ]
+        : [
+            { label: "Toggle gradient", prompt: "Toggle gradient" },
+            { label: "Switch to table", prompt: "Switch to table" },
+            { label: "Reset", prompt: "Reset" },
+          ];
+    case "table":
+      return [
+        { label: "Make it a bar", prompt: "Make it a bar" },
+        { label: "Reset", prompt: "Reset" },
+        { label: "Try invalid: Switch to KPI", prompt: "Switch to KPI", invalidDemo: true },
+      ];
+    default:
+      return [
+        { label: "Switch to table", prompt: "Switch to table" },
+        { label: "Reset", prompt: "Reset" },
+      ];
+  }
+}
 
 type PromptAction =
   | { kind: "undo" }
@@ -908,7 +1121,7 @@ function resolvePromptAction(
   dataset: ChartDataset,
   current: ChartSpec,
 ): PromptAction {
-  const text = prompt.trim();
+  const text = prompt.trim().replace(/^try\s+invalid:\s*/i, "");
   if (/^\s*undo\b/i.test(text)) return { kind: "undo" };
   if (/^\s*reset\b/i.test(text)) return { kind: "reset" };
 
@@ -1001,6 +1214,22 @@ function resolvePromptAction(
       kind: "edit",
       edit: { op: "replaceSpec", value: next },
       summary: "Switched to exact-value table",
+    };
+  }
+
+  if (/\bfunnel\b/i.test(text)) {
+    const option = chartTypeOptions(dataset, current).find((o) => o.type === "funnel")?.spec;
+    const candidate: ChartSpec = option ?? {
+      ...baseFields(current, dataset.id, "funnel"),
+      type: "funnel",
+      stage: pickDimension(dataset, current).id,
+      value: pickMeasure(dataset, current).id,
+      showConversion: true,
+    };
+    return {
+      kind: "edit",
+      edit: { op: "replaceSpec", value: candidate },
+      summary: "Switched to conversion funnel",
     };
   }
 
@@ -1106,12 +1335,32 @@ function buildBarSpec(
       stacking: "none",
     };
   }
-  if (current.type === "donut") {
+  if (current.type === "donut" || current.type === "waterfall") {
     return {
       ...baseFields(current, dataset.id, "bar"),
       type: "bar",
       category: current.category,
       measures: [current.value],
+      orientation,
+      stacking: "none",
+    };
+  }
+  if (current.type === "funnel") {
+    return {
+      ...baseFields(current, dataset.id, "bar"),
+      type: "bar",
+      category: current.stage,
+      measures: [current.value],
+      orientation,
+      stacking: "none",
+    };
+  }
+  if (current.type === "combo") {
+    return {
+      ...baseFields(current, dataset.id, "bar"),
+      type: "bar",
+      category: current.category,
+      measures: current.barMeasures,
       orientation,
       stacking: "none",
     };
@@ -1139,7 +1388,9 @@ function baseFields(current: ChartSpec, datasetId: string, targetType: ChartSpec
     targetType === "table" ||
     targetType === "kpi" ||
     targetType === "donut" ||
-    targetType === "scatter"
+    targetType === "scatter" ||
+    targetType === "funnel" ||
+    targetType === "heatmap"
   ) {
     delete presentation.sort;
   }
@@ -1154,12 +1405,25 @@ function baseFields(current: ChartSpec, datasetId: string, targetType: ChartSpec
 }
 
 function pickDimension(dataset: ChartDataset, current: ChartSpec): Field {
-  if (current.type === "bar" || current.type === "donut" || current.type === "waterfall") {
+  if (
+    current.type === "bar" ||
+    current.type === "donut" ||
+    current.type === "waterfall" ||
+    current.type === "combo"
+  ) {
     const found = dataset.fields.find((f) => f.id === current.category);
     if (found) return found;
   }
-  if (current.type === "line" || current.type === "area") {
+  if (current.type === "funnel") {
+    const found = dataset.fields.find((f) => f.id === current.stage);
+    if (found) return found;
+  }
+  if (current.type === "line" || current.type === "area" || current.type === "heatmap") {
     const found = dataset.fields.find((f) => f.id === current.x);
+    if (found) return found;
+  }
+  if (current.type === "kpi" && current.trend) {
+    const found = dataset.fields.find((f) => f.id === current.trend?.x);
     if (found) return found;
   }
   return dataset.fields.find((f) => f.role === "dimension") ?? dataset.fields[0]!;
@@ -1170,7 +1434,17 @@ function pickMeasure(dataset: ChartDataset, current: ChartSpec): Field {
     const found = dataset.fields.find((f) => f.id === current.measures[0]);
     if (found) return found;
   }
-  if (current.type === "donut" || current.type === "kpi" || current.type === "waterfall") {
+  if (current.type === "combo") {
+    const found = dataset.fields.find((f) => f.id === current.barMeasures[0]);
+    if (found) return found;
+  }
+  if (
+    current.type === "donut" ||
+    current.type === "kpi" ||
+    current.type === "waterfall" ||
+    current.type === "funnel" ||
+    current.type === "heatmap"
+  ) {
     const found = dataset.fields.find((f) => f.id === current.value);
     if (found) return found;
   }

@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "1",
+  "id": "marketing-arr-bridge-detail",
+  "fields": [
+    {
+      "id": "region",
+      "label": "Region",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "step",
+      "label": "ARR step",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "step_role",
+      "label": "Step role",
+      "type": "string",
+      "role": "dimension",
+      "nullable": false
+    },
+    {
+      "id": "amount",
+      "label": "ARR amount",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "currency",
+      "currency": "USD",
+      "aggregation": "sum"
+    }
+  ],
+  "rows": [
+    { "region": "East", "step": "Starting ARR", "step_role": "start", "amount": 1800000 },
+    { "region": "East", "step": "New business", "step_role": "delta", "amount": 420000 },
+    { "region": "East", "step": "Expansion", "step_role": "delta", "amount": 215000 },
+    { "region": "East", "step": "Contraction", "step_role": "delta", "amount": -75000 },
+    { "region": "East", "step": "Churn", "step_role": "delta", "amount": -110000 },
+    { "region": "East", "step": "Ending ARR", "step_role": "total", "amount": 2250000 },
+
+    { "region": "West", "step": "Starting ARR", "step_role": "start", "amount": 1450000 },
+    { "region": "West", "step": "New business", "step_role": "delta", "amount": 310000 },
+    { "region": "West", "step": "Expansion", "step_role": "delta", "amount": 165000 },
+    { "region": "West", "step": "Contraction", "step_role": "delta", "amount": -62000 },
+    { "region": "West", "step": "Churn", "step_role": "delta", "amount": -98000 },
+    { "region": "West", "step": "Ending ARR", "step_role": "total", "amount": 1765000 },
+
+    { "region": "Central", "step": "Starting ARR", "step_role": "start", "amount": 950000 },
+    { "region": "Central", "step": "New business", "step_role": "delta", "amount": 210000 },
+    { "region": "Central", "step": "Expansion", "step_role": "delta", "amount": 95000 },
+    { "region": "Central", "step": "Contraction", "step_role": "delta", "amount": -48000 },
+    { "region": "Central", "step": "Churn", "step_role": "delta", "amount": -72000 },
+    { "region": "Central", "step": "Ending ARR", "step_role": "total", "amount": 1135000 }
+  ],
+  "grain": "aggregated",
+  "primaryKey": ["region", "step"],
+  "completeness": {
+    "status": "complete",
+    "returnedRows": 18,
+    "totalRows": 18
+  },
+  "source": {
+    "provider": "fixture",
+    "resourceLabel": "Sample quarterly ARR bridge (synthetic)",
+    "resourceRef": "marketing-arr-bridge-detail",
+    "retrievedAt": "2026-10-31T12:00:00Z"
+  },
+  "warnings": []
+}

@@ -70,10 +70,10 @@ test.describe("A10 presentation edits", () => {
 
   test("a server filter is a governed query", async ({ page }) => {
     await page.goto("/examples/dashboard");
-    await expect(page.getByText("$4,406,860").first()).toBeVisible();
+    await expect(page.getByText("342").first()).toBeVisible();
     const requests = countDataRequests(page);
     await page.getByRole("combobox", { name: "Region" }).selectOption("East");
-    await expect(page.getByText("$4,406,860")).toHaveCount(0);
+    await expect(page.getByText("342")).toHaveCount(0);
     expect(requests.filter((u) => u.endsWith("/api/chartpatch/query")).length).toBe(6);
   });
 });
@@ -216,7 +216,7 @@ test.describe("site header", () => {
     await examplesMenu.getByRole("link", { name: /^Dashboard/ }).click();
     await expect(page).toHaveURL(/\/examples\/dashboard$/);
     await expect(examplesMenu).toBeHidden();
-    await expect(page.getByText("$4,406,860").first()).toBeVisible();
+    await expect(page.getByText("342").first()).toBeVisible();
   });
 
   test("marks the section you are in, with Agents apart from Docs", async ({ page }) => {
@@ -954,16 +954,17 @@ test("legend entries toggle series from the keyboard", async ({ page }) => {
 
 test("server-side isolation between demo personas (A07, fixture evidence)", async ({ page }) => {
   await page.goto("/examples/dashboard");
-  await expect(page.getByText("$4,406,860").first()).toBeVisible();
-  await page.getByLabel("Signed in as (demo)").selectOption("analyst-b");
-  await page.waitForLoadState("load");
+  await expect(page.getByText("342").first()).toBeVisible();
+  await page.getByTestId("persona-trigger").click();
+  await page.getByRole("menuitemradio", { name: /Jordan/ }).click();
   await expect(page.getByText("You do not have access to this data.").first()).toBeVisible();
-  await expect(page.getByText("$4,406,860")).toHaveCount(0);
-  await page.getByLabel("Signed in as (demo)").selectOption("analyst-east");
-  await page.waitForLoadState("load");
-  const regions = page.getByRole("figure", { name: "Revenue by region" }).getByText("Central");
+  await expect(page.getByText("342")).toHaveCount(0);
+  await page.getByTestId("persona-trigger").click();
+  await page.getByRole("menuitemradio", { name: /Sam/ }).click();
+  await expect(page.getByText("Filtered by the server to East")).toBeVisible();
+  const regions = page.getByRole("figure", { name: "Tickets by region" }).getByText("Central");
   await expect(
-    page.getByRole("figure", { name: "Revenue by region" }).locator(".recharts-bar-rectangle"),
+    page.getByRole("figure", { name: "Tickets by region" }).locator(".recharts-bar-rectangle"),
   ).toHaveCount(1);
   await expect(regions).toHaveCount(0);
 });
