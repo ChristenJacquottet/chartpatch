@@ -4,6 +4,7 @@ import Link from "next/link";
 import * as React from "react";
 import { Live, type Stage } from "@/components/brand/live";
 import { CopyButton } from "@/components/copy-button";
+import { GitHubLink } from "@/components/github-link";
 import type { ActName } from "@/lib/brand/acts";
 import { FIGURES } from "@/lib/brand/rig";
 import { cn } from "@/lib/utils";
@@ -120,7 +121,15 @@ export function Hero({ rows, command }: { rows: HeroRow[]; command: string }) {
               trackInstallCopy={{ item: "bar-basic", surface: "home-hero" }}
             />
           </div>
-          <p className={s.small}>Open source, MIT, v0.1 preview.</p>
+          <p className={s.small}>
+            Open source, MIT, v0.1 preview.{" "}
+            <GitHubLink
+              location="hero"
+              className="font-semibold whitespace-nowrap underline underline-offset-4 max-[359px]:hidden"
+            >
+              <span aria-hidden="true">★ </span>Star on GitHub
+            </GitHubLink>
+          </p>
         </div>
       </div>
 
