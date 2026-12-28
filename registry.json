@@ -709,7 +709,8 @@
         "version": "0.1.0-preview.2",
         "variants": [
           "default",
-          "gradient"
+          "gradient",
+          "hatched"
         ],
         "fixture": "fixtures/datasets/retail-orders-by-channel.json"
       }

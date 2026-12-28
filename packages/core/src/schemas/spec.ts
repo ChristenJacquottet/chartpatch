@@ -46,7 +46,7 @@ export const SUPPORTED_VARIANTS: Record<ChartType, readonly Variant[]> = {
   bar: ["default", "gradient", "dotted", "hatched", "glow"],
   line: ["default", "dashed", "glow"],
   area: ["default", "gradient", "dotted", "hatched", "dashed", "glow"],
-  donut: ["default", "gradient"],
+  donut: ["default", "gradient", "hatched"],
   scatter: ["default", "glow"],
   kpi: ["default", "gradient"],
   table: ["default"],

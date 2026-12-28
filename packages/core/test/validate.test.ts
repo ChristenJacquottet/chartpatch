@@ -381,6 +381,21 @@ describe("validateChart", () => {
     expect(codes(check(9))).toContain("donut-too-many-slices");
   });
 
+  it("accepts the hatched variant for donut charts", () => {
+    const d = revenueDataset();
+    const res = validateChart(d, {
+      schemaVersion: "1",
+      id: "donut-hatched",
+      datasetId: d.id,
+      title: "Revenue share by region",
+      type: "donut",
+      category: "region",
+      value: "revenue",
+      presentation: { variant: "hatched" },
+    });
+    expect(res.ok).toBe(true);
+  });
+
   it.each(["line", "area"] as const)("warns when a %s chart has one plotted point", (type) => {
     const d = revenueDataset();
     const fields: Field[] = [

@@ -25,7 +25,7 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 
-export const DONUT_SHARE_VARIANTS = ["default", "gradient"] as const;
+export const DONUT_SHARE_VARIANTS = ["default", "gradient", "hatched"] as const;
 
 export interface DonutShareProps {
   dataset: ChartDataset;

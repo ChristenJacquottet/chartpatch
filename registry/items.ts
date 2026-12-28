@@ -240,7 +240,7 @@ export const items: RegistryItemSource[] = [
       "donut-share",
       "Donut chart",
       "Shares of a complete, positive total with at most eight slices.",
-      ["default", "gradient"],
+      ["default", "gradient", "hatched"],
       "retail-orders-by-channel",
     ],
     [
