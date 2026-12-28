@@ -22,6 +22,36 @@ function spaces(value: string): string {
 
 const locales = [
   {
+    locale: "de-DE",
+    currency: "EUR",
+    amount: 123456.78,
+    money: "123.456,78 €",
+    decimal: "9.007.199.254.740.993,125",
+    percent: "12,34 %",
+    compact: "123.456",
+    day: "03.02.2026",
+  },
+  {
+    locale: "ja-JP",
+    currency: "JPY",
+    amount: 123456,
+    money: "￥123,456",
+    decimal: "9,007,199,254,740,993.125",
+    percent: "12.34%",
+    compact: "12.3万",
+    day: "2026/02/03",
+  },
+  {
+    locale: "fr-FR",
+    currency: "EUR",
+    amount: 123456.78,
+    money: "123 456,78 €",
+    decimal: "9 007 199 254 740 993,125",
+    percent: "12,34 %",
+    compact: "123,5 k",
+    day: "3 févr. 2026",
+  },
+  {
     locale: "es-ES",
     currency: "EUR",
     amount: 123456.78,
