@@ -58,6 +58,19 @@ async function dragHorizontally(
   }
 }
 
+/** A step of the newest starter turn. Older turns are folded, so theirs are not on the page. */
+const step = (page: Page, kind: string) => page.locator(`[data-step="${kind}"]`).last();
+
+/** Opens the AI SDK starter, which fills one screen, and returns its fixture badge. */
+async function openStarter(page: Page, baseOrigin: string) {
+  await page.goto(`${baseOrigin}/examples/ai-sdk-starter`);
+  const badge = page.getByText("Scripted model · sample data", { exact: true });
+  await badge.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await assertVisibleInFrame(badge, "Starter fixture badge");
+  return badge;
+}
+
 async function recordReel1(page: Page, baseOrigin: string) {
   // Part 1: Home page #how split view — drag divider from revenue to metadata.
   await page.goto(`${baseOrigin}/`);
@@ -88,31 +101,22 @@ async function recordReel1(page: Page, baseOrigin: string) {
   await page.mouse.up();
   await hold(page, 2000);
 
-  // Part 2: Cut to /examples/ai-sdk-starter, inspect 2. chart request vs Chart tool result.
-  await page.goto(`${baseOrigin}/examples/ai-sdk-starter`);
-  const badge = page.getByText("Scripted model · sample data · no API key", { exact: true });
-  await badge.waitFor();
-  await page.evaluate(() => document.fonts.ready);
-  await scrollBelowHeader(badge, 76);
-  await assertVisibleInFrame(badge, "Starter fixture badge");
+  // Part 2: Cut to /examples/ai-sdk-starter, open the request behind the proposal, then its rows.
+  const badge = await openStarter(page, baseOrigin);
   await hold(page, 900);
 
   await button(page, "Try a donut of averages").click();
   await page.locator(".recharts-bar-rectangle").first().waitFor();
   await hold(page, 1000);
 
-  const req2Summary = page.locator("details > summary", { hasText: "2. chart request" }).first();
-  await req2Summary.waitFor();
-  await scrollBelowHeader(req2Summary, 84);
-  await req2Summary.click();
+  await step(page, "proposed").click();
+  await page.getByRole("heading", { name: "Request 2 of 3 · chart", exact: true }).waitFor();
   await hold(page, 2200);
 
-  const toolResultSummary = page
-    .locator("details > summary", { hasText: "Chart tool result" })
-    .first();
-  await toolResultSummary.waitFor();
-  await scrollBelowHeader(toolResultSummary, 84);
-  await toolResultSummary.click();
+  await page.getByRole("tab", { name: "Browser got", exact: true }).click();
+  await page
+    .getByRole("heading", { name: "These rows went to your browser, not to the model" })
+    .waitFor();
   await hold(page, 2200);
 
   // Part 3: Reload and ask for bars to confirm zero rows across reload.
@@ -121,24 +125,23 @@ async function recordReel1(page: Page, baseOrigin: string) {
   await page.evaluate(() => document.fonts.ready);
   const askBars = button(page, "Ask for bars");
   await askBars.waitFor();
-  await scrollBelowHeader(badge, 76);
   await assertVisibleInFrame(badge, "Starter fixture badge after reload");
   await hold(page, 900);
 
   await askBars.click();
+  await step(page, "accepted").waitFor();
   await page.locator(".recharts-bar-rectangle").first().waitFor();
+  await hold(page, 1000);
 
-  const nextReqSummary = page.locator("details > summary", { hasText: "1. chart request" }).first();
-  await nextReqSummary.waitFor();
-  await scrollBelowHeader(nextReqSummary, 84);
-  await nextReqSummary.click();
-
-  const nextReqPayload = ((await nextReqSummary.locator("..").textContent()) ?? "").trim();
-  if (!nextReqPayload.includes("datasetId")) {
+  await step(page, "proposed").click();
+  const payload = page.getByRole("complementary").locator("pre");
+  await payload.waitFor();
+  const requestText = (await payload.textContent()) ?? "";
+  if (!requestText.includes("datasetId")) {
     throw new Error("Expected datasetId in post-reload chart request.");
   }
   for (const sampleAccount of ["Kestrel Studio", "Juniper Works", "Oriole Press"]) {
-    if (nextReqPayload.includes(sampleAccount)) {
+    if (requestText.includes(sampleAccount)) {
       throw new Error(`Unexpected row value "${sampleAccount}" in post-reload model request.`);
     }
   }
@@ -146,29 +149,22 @@ async function recordReel1(page: Page, baseOrigin: string) {
 }
 
 async function recordReel2(page: Page, baseOrigin: string) {
-  await page.goto(`${baseOrigin}/examples/ai-sdk-starter`);
-  const badge = page.getByText("Scripted model · sample data · no API key", { exact: true });
-  await badge.waitFor();
-  await page.evaluate(() => document.fonts.ready);
-  await scrollBelowHeader(badge, 76);
-  await assertVisibleInFrame(badge, "Starter fixture badge");
+  const badge = await openStarter(page, baseOrigin);
 
   const donutButton = button(page, "Try a donut of averages");
   await donutButton.hover();
   await hold(page, 1200);
   await donutButton.click();
 
-  await page.getByText("Refused · attempt 1", { exact: true }).waitFor();
+  await step(page, "refused").waitFor();
   await page.locator(".recharts-bar-rectangle").first().waitFor();
-  await scrollBelowHeader(badge, 76);
   await assertVisibleInFrame(badge, "Starter fixture badge after repair");
   await hold(page, 3000);
 
-  await button(page, "Repeat the mistake").click();
-  await page.getByText("Refused · attempt 2", { exact: true }).waitFor();
-  await page.locator("table").first().waitFor();
+  await button(page, "Force two refusals").click();
+  await page.locator('[data-step="refused"]').nth(1).waitFor();
+  await step(page, "fallback").waitFor();
   await page.getByRole("cell", { name: "Kestrel Studio" }).waitFor();
-  await scrollBelowHeader(badge, 76);
   await assertVisibleInFrame(badge, "Starter fixture badge on fallback table");
   await hold(page, 3500);
 }
