@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Contributing Guide (Volunteer OSS)
+    url: https://github.com/ChristenJacquottet/chartpatch/blob/main/CONTRIBUTING.md
+    about: Volunteer PRs and docs fixes are warmly welcomed; we do not offer paid bounties or commissions at this time.
   - name: GitHub Discussions
     url: https://github.com/ChristenJacquottet/chartpatch/discussions
     about: Ask questions, share feedback, or propose chart and adapter ideas.

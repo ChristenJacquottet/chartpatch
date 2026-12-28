@@ -1,6 +1,6 @@
 # Contributing to Chartpatch
 
-Thanks for stopping by. Whether you are a first-time open-source contributor or working with a coding agent, small focused PRs, docs fixes, bug reports, and ideas are all welcome here. The full architecture and agent guide lives in [AGENTS.md](AGENTS.md); this page is the quick version.
+Thanks for stopping by. Whether you are a first-time open-source contributor or working with a coding agent, small focused PRs, docs fixes, bug reports, and ideas are all welcome here. Chartpatch is a volunteer-maintained MIT open-source project — we warmly welcome community contributions, but we cannot offer paid bounties, grants, or commissioned work at this time. The full architecture and agent guide lives in [AGENTS.md](AGENTS.md); this page is the quick version.
 
 If you enjoy working in the repo or your fork of it, and have not starred it yet, [a GitHub star](https://github.com/ChristenJacquottet/chartpatch) helps other people find it. Thank you!
 
@@ -30,6 +30,7 @@ You do not need a PR to help:
 
 ## Ground rules
 
+- **Volunteer contributions only.** All contributions are voluntary under the MIT license; we do not pay for issues, PRs, bounties, or commissioned work at this time.
 - **Synthetic data only.** Never commit real customer data, credentials, or tenant identifiers.
 - **Coding agents are welcome.** Credit them or not, as you like ([decision 0008](docs/decisions/0008-agent-attribution-allowed.md)); you own and verify what you submit.
 - **Do not hand-edit generated registry JSON.** Edit source files in `registry/` and rebuild `apps/web/public/r/` with `pnpm registry:build`.
