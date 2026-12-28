@@ -1,8 +1,16 @@
 "use client";
 
 import type { AreaSpec, ChartDataset } from "@chartpatch/core";
-import { type ChartSelection, useChartModel, useRevealOnce } from "@chartpatch/react";
-import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import {
+  buildMarkContextMenuEvent,
+  type ChartMarkContextMenuEvent,
+  type ChartReferenceLine,
+  type ChartSelection,
+  useChartModel,
+  useRevealOnce,
+} from "@chartpatch/react";
+import type * as React from "react";
+import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts";
 import {
   ChartCard,
   type ChartCardProps,
@@ -39,6 +47,9 @@ export interface AreaTimeSeriesProps {
   stale?: boolean;
   onRetry?: () => void;
   onSelect?: (selection: ChartSelection) => void;
+  onMarkContextMenu?: (event: ChartMarkContextMenuEvent) => void;
+  referenceLines?: readonly ChartReferenceLine[];
+  tooltipHint?: string;
   actions?: React.ReactNode;
   locale?: string;
   className?: string;
@@ -51,6 +62,9 @@ export function AreaTimeSeries({
   size = "md",
   locale,
   onSelect,
+  onMarkContextMenu,
+  referenceLines,
+  tooltipHint,
   className,
   ...card
 }: AreaTimeSeriesProps) {
@@ -65,6 +79,22 @@ export function AreaTimeSeries({
     model.variant === "gradient" ? "area-strong" : "area",
   );
   const solidish = model.variant === "glow" || model.variant === "dashed";
+  const validReferenceLines = referenceLines?.filter((line) => Number.isFinite(line.value)) ?? [];
+  const hint = tooltipHint?.trim() || undefined;
+
+  const formatTooltipRow = (value: unknown, _name: unknown, item: { dataKey?: unknown }) => (
+    <div className="flex w-full items-center gap-2">
+      <span
+        aria-hidden="true"
+        className="size-2.5 shrink-0 rounded-[2px]"
+        style={{ background: `var(--color-${String(item.dataKey)})` }}
+      />
+      <span className="text-muted-foreground">{model.config[String(item.dataKey)]?.label}</span>
+      <span className="ml-auto font-mono font-medium text-foreground tabular-nums">
+        {model.formatValue(String(item.dataKey), value)}
+      </span>
+    </div>
+  );
 
   return (
     <ChartCard
@@ -88,6 +118,33 @@ export function AreaTimeSeries({
             const selection = datum ? model.toSelection(datum) : null;
             if (selection) onSelect?.(selection);
           }}
+          onContextMenu={
+            onMarkContextMenu
+              ? (state, event) => {
+                  if (!state?.isTooltipActive || state.activeTooltipIndex == null) return;
+                  const index =
+                    typeof state.activeTooltipIndex === "number"
+                      ? state.activeTooltipIndex
+                      : Number(state.activeTooltipIndex);
+                  const datum = Number.isInteger(index) ? model.data[index] : undefined;
+                  if (!datum) return;
+                  const activeSeries =
+                    model.series.find((s) => !hidden.has(s.key)) ?? model.series[0];
+                  const markEvent = buildMarkContextMenuEvent({
+                    model,
+                    dataset,
+                    datum,
+                    index,
+                    ...(activeSeries ? { seriesKey: activeSeries.key } : {}),
+                    anchor: { x: event.clientX, y: event.clientY },
+                    trigger: "contextmenu",
+                  });
+                  if (!markEvent) return;
+                  event.preventDefault();
+                  onMarkContextMenu(markEvent);
+                }
+              : undefined
+          }
         >
           {paint.defs}
           {model.showGrid ? (
@@ -108,27 +165,47 @@ export function AreaTimeSeries({
             domain={[0, "auto"]}
             tickFormatter={(v: number) => model.formatAxis(v)}
           />
+          {validReferenceLines.map((line, idx) => (
+            <ReferenceLine
+              key={line.id ?? `ref-${idx}-${line.value}`}
+              y={line.value}
+              ifOverflow="extendDomain"
+              stroke={line.muted ? "var(--muted-foreground)" : "var(--foreground)"}
+              strokeOpacity={line.muted ? 0.55 : 0.75}
+              strokeWidth={line.muted ? 1 : 1.5}
+              strokeDasharray="4 4"
+              label={{
+                value: line.label,
+                position: "insideTopRight",
+                fill: line.muted ? "var(--muted-foreground)" : "var(--foreground)",
+                fontSize: 11,
+                fontWeight: line.muted ? 400 : 500,
+              }}
+            />
+          ))}
           <ChartTooltip
             cursor={{ strokeDasharray: "3 3" }}
             content={
-              <ChartTooltipContent
-                indicator="dot"
-                formatter={(value, _name, item) => (
-                  <div className="flex w-full items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="size-2.5 shrink-0 rounded-[2px]"
-                      style={{ background: `var(--color-${String(item.dataKey)})` }}
-                    />
-                    <span className="text-muted-foreground">
-                      {model.config[String(item.dataKey)]?.label}
-                    </span>
-                    <span className="ml-auto font-mono font-medium text-foreground tabular-nums">
-                      {model.formatValue(String(item.dataKey), value)}
-                    </span>
-                  </div>
-                )}
-              />
+              hint ? (
+                (tooltipProps) =>
+                  tooltipProps.active && tooltipProps.payload?.length ? (
+                    <div className="grid min-w-[8rem] overflow-hidden rounded-lg border border-border/50 bg-background text-xs shadow-xl">
+                      <ChartTooltipContent
+                        active={tooltipProps.active}
+                        payload={tooltipProps.payload}
+                        label={tooltipProps.label}
+                        indicator="dot"
+                        className="border-0 bg-transparent shadow-none"
+                        formatter={formatTooltipRow}
+                      />
+                      <p className="border-t border-border/50 px-2.5 py-1 text-[11px] text-muted-foreground">
+                        {hint}
+                      </p>
+                    </div>
+                  ) : null
+              ) : (
+                <ChartTooltipContent indicator="dot" formatter={formatTooltipRow} />
+              )
             }
           />
           {model.legend === "show" ? (

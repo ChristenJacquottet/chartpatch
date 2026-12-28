@@ -1,7 +1,13 @@
 "use client";
 
 import type { ChartDataset, HeatmapSpec } from "@chartpatch/core";
-import { type ChartSelection, useChartModel, useForcedColors } from "@chartpatch/react";
+import {
+  buildMarkContextMenuEvent,
+  type ChartMarkContextMenuEvent,
+  type ChartSelection,
+  useChartModel,
+  useForcedColors,
+} from "@chartpatch/react";
 import * as React from "react";
 import {
   ChartCard,
@@ -23,6 +29,8 @@ export interface HeatmapMatrixProps {
   stale?: boolean;
   onRetry?: () => void;
   onSelect?: (selection: ChartSelection) => void;
+  onMarkContextMenu?: (event: ChartMarkContextMenuEvent) => void;
+  tooltipHint?: string;
   actions?: React.ReactNode;
   locale?: string;
   className?: string;
@@ -39,6 +47,8 @@ export function HeatmapMatrix({
   size = "md",
   locale,
   onSelect,
+  onMarkContextMenu,
+  tooltipHint,
   className,
   ...card
 }: HeatmapMatrixProps) {
@@ -58,12 +68,35 @@ export function HeatmapMatrix({
   const dotPatternId = `${id}-hm-dots`;
   const showCellText = model.showLabels && size !== "sm" && cols <= 8 && rows <= 8;
   const activeCell = activeIndex !== null ? cells[activeIndex] : undefined;
+  const hint = tooltipHint?.trim() || undefined;
 
   const moveFocus = (next: number) => {
     const clamped = Math.max(0, Math.min(cells.length - 1, next));
     setFocusIndex(clamped);
     setActiveIndex(clamped);
     buttonRefs.current[clamped]?.focus();
+  };
+
+  const triggerMarkContextMenu = (
+    idx: number,
+    anchor: { x: number; y: number },
+    trigger: "contextmenu" | "keyboard",
+    preventDefault: () => void,
+  ) => {
+    if (!onMarkContextMenu) return;
+    const datum = model.data[idx];
+    if (!datum) return;
+    const markEvent = buildMarkContextMenuEvent({
+      model,
+      dataset,
+      datum,
+      index: idx,
+      anchor,
+      trigger,
+    });
+    if (!markEvent) return;
+    preventDefault();
+    onMarkContextMenu(markEvent);
   };
 
   return (
@@ -168,6 +201,17 @@ export function HeatmapMatrix({
                               const selection = datum ? model.toSelection(datum) : null;
                               if (selection) onSelect?.(selection);
                             }}
+                            onContextMenu={
+                              onMarkContextMenu
+                                ? (e) =>
+                                    triggerMarkContextMenu(
+                                      idx,
+                                      { x: e.clientX, y: e.clientY },
+                                      "contextmenu",
+                                      () => e.preventDefault(),
+                                    )
+                                : undefined
+                            }
                             onKeyDown={(e) => {
                               if (e.key === "ArrowRight") {
                                 e.preventDefault();
@@ -187,13 +231,24 @@ export function HeatmapMatrix({
                               } else if (e.key === "End") {
                                 e.preventDefault();
                                 moveFocus(yi * cols + (cols - 1));
+                              } else if (
+                                onMarkContextMenu &&
+                                ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu")
+                              ) {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                triggerMarkContextMenu(
+                                  idx,
+                                  { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+                                  "keyboard",
+                                  () => e.preventDefault(),
+                                );
                               }
                             }}
                             className={cn(
                               "relative flex h-full min-h-6 w-full items-center justify-center overflow-hidden rounded border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring",
                               isActive ? "border-foreground/80" : "border-border/40",
                               highContrast ? "text-background" : "text-foreground",
-                              onSelect && "cursor-pointer",
+                              (onSelect || onMarkContextMenu) && "cursor-pointer",
                             )}
                           >
                             {cell.value !== null ? (
@@ -239,7 +294,7 @@ export function HeatmapMatrix({
                   : <span className="font-mono text-foreground">{activeCell.text}</span>
                 </>
               ) : (
-                "Focus or hover a cell for exact value"
+                (hint ?? "Focus or hover a cell for exact value")
               )}
             </span>
             {model.legend === "show" ? (

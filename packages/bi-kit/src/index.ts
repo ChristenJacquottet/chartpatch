@@ -6,11 +6,21 @@ export {
   formatCacheAge,
 } from "./cache-badge.js";
 export {
+  ChartContextMenu,
+  type ChartContextMenuActionItem,
+  type ChartContextMenuAnchor,
+  type ChartContextMenuDividerItem,
+  type ChartContextMenuHeader,
+  type ChartContextMenuItem,
+  type ChartContextMenuProps,
+} from "./context-menu.js";
+export {
   ActiveFilterBar,
   type ActiveFilterBarProps,
   type ApplyCrossFiltersOptions,
   applyCrossFilters,
   type CrossFilterContextValue,
+  type CrossFilterOperator,
   CrossFilterProvider,
   type CrossFilterProviderProps,
   type CrossFilterSelection,
@@ -52,9 +62,6 @@ export {
   createMemoryLiveboardStorage,
   type LiveboardItemSize,
   type LiveboardStorageAdapter,
-  PinButton,
-  type PinButtonProps,
-  type PinChartInput,
   type PinnedChartItem,
   type PinnedChartReference,
   toPinnedChartReference,
@@ -62,6 +69,23 @@ export {
   type UseLiveboardReturn,
   useLiveboard,
 } from "./liveboard.js";
+export {
+  buildPatchboardPartitionKey,
+  buildPatchboardScopeKey,
+  createLocalStoragePatchboardStorage,
+  createMemoryPatchboardStorage,
+  type PatchboardChartReference,
+  type PatchboardItem,
+  type PatchboardItemSize,
+  type PatchboardStorageAdapter,
+  PinButton,
+  type PinButtonProps,
+  type PinChartInput,
+  toPatchboardChartReference,
+  type UsePatchboardOptions,
+  type UsePatchboardReturn,
+  usePatchboard,
+} from "./patchboard.js";
 export {
   type EvaluateReferenceLineOptions,
   evaluateReferenceLine,

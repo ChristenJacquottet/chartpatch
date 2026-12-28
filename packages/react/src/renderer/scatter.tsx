@@ -1,5 +1,6 @@
 "use client";
 
+import type * as React from "react";
 import {
   CartesianGrid,
   Legend,
@@ -10,11 +11,18 @@ import {
   YAxis,
   ZAxis,
 } from "recharts";
+import { buildMarkContextMenuEvent } from "../compiler/model.js";
 import { useRevealOnce } from "../hooks/use-reduced-motion.js";
 import { axisTick, type PlotProps, TooltipBody } from "./common.js";
 
 /** Scatter plot for `ChartRenderer`. */
-export function ScatterPlot({ model, onSelect }: PlotProps) {
+export function ScatterPlot({
+  model,
+  dataset,
+  onSelect,
+  onMarkContextMenu,
+  tooltipHint,
+}: PlotProps) {
   const reveal = useRevealOnce(300);
   return (
     <ScatterChart accessibilityLayer>
@@ -43,6 +51,7 @@ export function ScatterPlot({ model, onSelect }: PlotProps) {
             <TooltipBody
               model={model}
               items={payload.map((p) => ({ key: String(p.dataKey), value: p.value }))}
+              tooltipHint={tooltipHint}
             />
           ) : null
         }
@@ -59,6 +68,43 @@ export function ScatterPlot({ model, onSelect }: PlotProps) {
             const sel = point?.payload ? model.toSelection(point.payload, s.key) : null;
             if (sel) onSelect?.(sel);
           }}
+          onContextMenu={
+            onMarkContextMenu
+              ? (
+                  point: { payload?: (typeof model.data)[number] },
+                  index: number,
+                  event: React.MouseEvent,
+                ) => {
+                  const datum = point?.payload;
+                  if (!datum) return;
+                  const markEvent = dataset
+                    ? buildMarkContextMenuEvent({
+                        model,
+                        dataset,
+                        datum,
+                        index,
+                        seriesKey: s.key,
+                        anchor: { x: event.clientX, y: event.clientY },
+                        trigger: "contextmenu",
+                      })
+                    : null;
+                  if (markEvent) {
+                    event.preventDefault();
+                    onMarkContextMenu(markEvent);
+                    return;
+                  }
+                  const sel = model.toSelection(datum, s.key);
+                  if (!sel) return;
+                  event.preventDefault();
+                  onMarkContextMenu({
+                    selection: sel,
+                    displayLabel: datum.category || s.label,
+                    anchor: { x: event.clientX, y: event.clientY },
+                    trigger: "contextmenu",
+                  });
+                }
+              : undefined
+          }
           {...reveal}
         />
       ))}

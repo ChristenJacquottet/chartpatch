@@ -2,6 +2,8 @@
 
 import type { ChartDataset, FunnelSpec } from "@chartpatch/core";
 import {
+  buildMarkContextMenuEvent,
+  type ChartMarkContextMenuEvent,
   type ChartSelection,
   useChartModel,
   useForcedColors,
@@ -28,6 +30,8 @@ export interface FunnelConversionProps {
   stale?: boolean;
   onRetry?: () => void;
   onSelect?: (selection: ChartSelection) => void;
+  onMarkContextMenu?: (event: ChartMarkContextMenuEvent) => void;
+  tooltipHint?: string;
   actions?: React.ReactNode;
   locale?: string;
   className?: string;
@@ -43,6 +47,8 @@ export function FunnelConversion({
   size = "md",
   locale,
   onSelect,
+  onMarkContextMenu,
+  tooltipHint,
   className,
   ...card
 }: FunnelConversionProps) {
@@ -58,6 +64,31 @@ export function FunnelConversion({
   const gradient = model.variant === "gradient" && !forced;
   const colorByKey = new Map(model.series.map((s) => [s.key, s.color]));
   const activeStage = activeIndex !== null ? stages[activeIndex] : undefined;
+  const hint = tooltipHint?.trim() || undefined;
+
+  const triggerMarkContextMenu = (
+    index: number,
+    stageKey: string,
+    anchor: { x: number; y: number },
+    trigger: "contextmenu" | "keyboard",
+    preventDefault: () => void,
+  ) => {
+    if (!onMarkContextMenu) return;
+    const datum = model.data[index];
+    if (!datum) return;
+    const markEvent = buildMarkContextMenuEvent({
+      model,
+      dataset,
+      datum,
+      index,
+      seriesKey: stageKey,
+      anchor,
+      trigger,
+    });
+    if (!markEvent) return;
+    preventDefault();
+    onMarkContextMenu(markEvent);
+  };
 
   return (
     <ChartCard
@@ -100,9 +131,37 @@ export function FunnelConversion({
                     const selection = datum ? model.toSelection(datum, stage.key) : null;
                     if (selection) onSelect?.(selection);
                   }}
+                  onContextMenu={
+                    onMarkContextMenu
+                      ? (e) =>
+                          triggerMarkContextMenu(
+                            i,
+                            stage.key,
+                            { x: e.clientX, y: e.clientY },
+                            "contextmenu",
+                            () => e.preventDefault(),
+                          )
+                      : undefined
+                  }
+                  onKeyDown={
+                    onMarkContextMenu
+                      ? (e) => {
+                          if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            triggerMarkContextMenu(
+                              i,
+                              stage.key,
+                              { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+                              "keyboard",
+                              () => e.preventDefault(),
+                            );
+                          }
+                        }
+                      : undefined
+                  }
                   className={cn(
                     "group flex h-full w-full items-center gap-2.5 rounded-md px-1.5 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    onSelect && "cursor-pointer",
+                    (onSelect || onMarkContextMenu) && "cursor-pointer",
                     isActive && "bg-accent/50",
                   )}
                 >
@@ -172,7 +231,7 @@ export function FunnelConversion({
           <div
             role="status"
             aria-live="polite"
-            className="flex items-center justify-between border-t pt-1.5 text-xs text-muted-foreground tabular-nums"
+            className="flex flex-wrap items-center justify-between gap-2 border-t pt-1.5 text-xs text-muted-foreground tabular-nums"
           >
             {activeStage ? (
               <span>
@@ -190,7 +249,10 @@ export function FunnelConversion({
                 </strong>
               </span>
             )}
+            {hint ? <span className="text-[11px] text-muted-foreground">{hint}</span> : null}
           </div>
+        ) : hint ? (
+          <p className="border-t pt-1 text-[11px] text-muted-foreground">{hint}</p>
         ) : null}
       </div>
     </ChartCard>

@@ -1,7 +1,14 @@
 "use client";
 
 import type { ChartDataset, ScatterSpec } from "@chartpatch/core";
-import { type ChartSelection, useChartModel, useRevealOnce } from "@chartpatch/react";
+import {
+  buildMarkContextMenuEvent,
+  type ChartMarkContextMenuEvent,
+  type ChartSelection,
+  useChartModel,
+  useRevealOnce,
+} from "@chartpatch/react";
+import type * as React from "react";
 import { CartesianGrid, Scatter, ScatterChart, XAxis, YAxis, ZAxis } from "recharts";
 import {
   ChartCard,
@@ -32,6 +39,8 @@ export interface ScatterCorrelationProps {
   stale?: boolean;
   onRetry?: () => void;
   onSelect?: (selection: ChartSelection) => void;
+  onMarkContextMenu?: (event: ChartMarkContextMenuEvent) => void;
+  tooltipHint?: string;
   actions?: React.ReactNode;
   locale?: string;
   className?: string;
@@ -44,6 +53,8 @@ export function ScatterCorrelation({
   size = "md",
   locale,
   onSelect,
+  onMarkContextMenu,
+  tooltipHint,
   className,
   ...card
 }: ScatterCorrelationProps) {
@@ -54,6 +65,18 @@ export function ScatterCorrelation({
   const scatter = model.spec?.type === "scatter" ? model.spec : undefined;
   const xLabel = dataset.fields.find((f) => f.id === scatter?.x)?.label;
   const yLabel = dataset.fields.find((f) => f.id === scatter?.y)?.label;
+  const hint = tooltipHint?.trim() || undefined;
+
+  const formatTooltipRow = (value: unknown, _name: unknown, item: { dataKey?: unknown }) => (
+    <div className="flex w-full items-center gap-2">
+      <span className="text-muted-foreground">
+        {String(item.dataKey) === "x" ? xLabel : yLabel}
+      </span>
+      <span className="ml-auto font-mono font-medium text-foreground tabular-nums">
+        {model.formatValue(String(item.dataKey), value)}
+      </span>
+    </div>
+  );
 
   return (
     <ChartCard
@@ -93,19 +116,26 @@ export function ScatterCorrelation({
           <ChartTooltip
             cursor={{ strokeDasharray: "3 3" }}
             content={
-              <ChartTooltipContent
-                hideLabel
-                formatter={(value, _name, item) => (
-                  <div className="flex w-full items-center gap-2">
-                    <span className="text-muted-foreground">
-                      {String(item.dataKey) === "x" ? xLabel : yLabel}
-                    </span>
-                    <span className="ml-auto font-mono font-medium text-foreground tabular-nums">
-                      {model.formatValue(String(item.dataKey), value)}
-                    </span>
-                  </div>
-                )}
-              />
+              hint ? (
+                (tooltipProps) =>
+                  tooltipProps.active && tooltipProps.payload?.length ? (
+                    <div className="grid min-w-[8rem] overflow-hidden rounded-lg border border-border/50 bg-background text-xs shadow-xl">
+                      <ChartTooltipContent
+                        active={tooltipProps.active}
+                        payload={tooltipProps.payload}
+                        label={tooltipProps.label}
+                        hideLabel
+                        className="border-0 bg-transparent shadow-none"
+                        formatter={formatTooltipRow}
+                      />
+                      <p className="border-t border-border/50 px-2.5 py-1 text-[11px] text-muted-foreground">
+                        {hint}
+                      </p>
+                    </div>
+                  ) : null
+              ) : (
+                <ChartTooltipContent hideLabel formatter={formatTooltipRow} />
+              )
             }
           />
           {model.legend === "show" ? (
@@ -126,6 +156,31 @@ export function ScatterCorrelation({
                 const selection = point?.payload ? model.toSelection(point.payload, s.key) : null;
                 if (selection) onSelect?.(selection);
               }}
+              onContextMenu={
+                onMarkContextMenu
+                  ? (
+                      point: { payload?: (typeof model.data)[number] },
+                      index: number,
+                      event: React.MouseEvent,
+                    ) => {
+                      const datum = point?.payload;
+                      if (!datum) return;
+                      const markEvent = buildMarkContextMenuEvent({
+                        model,
+                        dataset,
+                        datum,
+                        index,
+                        seriesKey: s.key,
+                        anchor: { x: event.clientX, y: event.clientY },
+                        trigger: "contextmenu",
+                      });
+                      if (!markEvent) return;
+                      event.preventDefault();
+                      onMarkContextMenu(markEvent);
+                    }
+                  : undefined
+              }
+              className={onSelect || onMarkContextMenu ? "cursor-pointer" : undefined}
               {...reveal}
             />
           ))}

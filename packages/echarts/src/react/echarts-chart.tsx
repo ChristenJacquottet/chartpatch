@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChartDataset } from "@chartpatch/core";
+import { type ChartDataset, formatValue } from "@chartpatch/core";
 import type { EChartsCoreOption } from "echarts/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { compileEChartsOption } from "../compiler/index.js";
@@ -55,6 +55,43 @@ function toSelectionParams(params: unknown): EChartsSelectionEventParams {
     ...(typeof params.dataIndex === "number" ? { dataIndex: params.dataIndex } : {}),
     ...(typeof params.name === "string" ? { name: params.name } : {}),
   };
+}
+
+interface RawContextMenuMouseEvent {
+  preventDefault?: () => void;
+  clientX?: number;
+  clientY?: number;
+}
+
+function extractRawMouseEvent(params: unknown): RawContextMenuMouseEvent | null {
+  if (!isRecord(params) || !isRecord(params.event)) {
+    return null;
+  }
+  const inner = params.event.event;
+  if (typeof inner !== "object" || inner === null) {
+    return null;
+  }
+  return inner as RawContextMenuMouseEvent;
+}
+
+function extractNumericMeasureValue(params: unknown): number | null | undefined {
+  if (!isRecord(params)) {
+    return undefined;
+  }
+  const raw = params.value;
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    return raw;
+  }
+  if (Array.isArray(raw) && raw.length >= 2) {
+    const y = raw[1];
+    if (typeof y === "number" && Number.isFinite(y)) {
+      return y;
+    }
+  }
+  if (raw === null) {
+    return null;
+  }
+  return undefined;
 }
 
 function preserveDataZoomWindow(chart: EChartsType, option: EChartsCoreOption): EChartsCoreOption {
@@ -158,6 +195,7 @@ export function EChartsChart({
   themeTokens,
   formatOptions,
   onSelect,
+  onMarkContextMenu,
   onRenderMetrics,
   showSamplingDisclosure = true,
   className,
@@ -224,6 +262,15 @@ export function EChartsChart({
 
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+
+  const onMarkContextMenuRef = useRef(onMarkContextMenu);
+  onMarkContextMenuRef.current = onMarkContextMenu;
+
+  const datasetRef = useRef(dataset);
+  datasetRef.current = dataset;
+
+  const formatOptionsRef = useRef(formatOptions);
+  formatOptionsRef.current = formatOptions;
 
   const onRenderMetricsRef = useRef(onRenderMetrics);
   onRenderMetricsRef.current = onRenderMetrics;
@@ -329,10 +376,60 @@ export function EChartsChart({
         onSelectRef.current?.(selection);
       }
     };
+    const handleContextMenu = (params: unknown) => {
+      if (!onMarkContextMenuRef.current) {
+        return;
+      }
+      const current = compiledRef.current;
+      if (!current.ok) {
+        return;
+      }
+      const selection = current.resolveSelection(toSelectionParams(params));
+      if (!selection) {
+        return;
+      }
+      const rawEvent = extractRawMouseEvent(params);
+      if (typeof rawEvent?.preventDefault === "function") {
+        rawEvent.preventDefault();
+      }
+      const seriesIdx =
+        isRecord(params) && typeof params.seriesIndex === "number" ? params.seriesIndex : -1;
+      const seriesMeta = seriesIdx >= 0 ? current.series[seriesIdx] : undefined;
+      const measureFieldId = seriesMeta?.fieldId;
+      const measureValue = extractNumericMeasureValue(params);
+      const measureField = measureFieldId
+        ? datasetRef.current.fields.find((f) => f.id === measureFieldId)
+        : undefined;
+      const formattedValue =
+        measureField && measureValue !== undefined && measureValue !== null
+          ? formatValue(measureField, measureValue, formatOptionsRef.current)
+          : undefined;
+      const displayLabel =
+        isRecord(params) && typeof params.name === "string" && params.name.length > 0
+          ? params.name
+          : selection.value === null
+            ? "Null"
+            : String(selection.value);
+
+      onMarkContextMenuRef.current({
+        selection,
+        displayLabel,
+        ...(measureFieldId !== undefined ? { measureFieldId } : {}),
+        ...(measureValue !== undefined ? { measureValue } : {}),
+        ...(formattedValue !== undefined ? { formattedValue } : {}),
+        anchor: {
+          x: typeof rawEvent?.clientX === "number" ? rawEvent.clientX : 0,
+          y: typeof rawEvent?.clientY === "number" ? rawEvent.clientY : 0,
+        },
+        trigger: "contextmenu",
+      });
+    };
     chart.on("click", handleClick);
+    chart.on("contextmenu", handleContextMenu);
 
     return () => {
       chart.off("click", handleClick);
+      chart.off("contextmenu", handleContextMenu);
       chart.dispose();
       if (chartRef.current === chart) {
         chartRef.current = null;

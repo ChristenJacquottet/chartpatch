@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import {
   ActiveFilterBar,
   BiFeaturesProvider,
+  buildPatchboardScopeKey,
   CacheFreshnessBadge,
+  ChartContextMenu,
   CrossFilterProvider,
   createLocalStorageLiveboardStorage,
   DrillBreadcrumb,
@@ -20,12 +22,20 @@ describe("SSR safety", () => {
     expect(storage.load()).toEqual([]);
     expect(() => storage.save([])).not.toThrow();
     expect(() => downloadTextFile("test.csv", "a,b\r\n1,2")).not.toThrow();
+    expect(buildPatchboardScopeKey("tenant-ssr", "read")).toBe('["tenant-ssr","read"]');
 
     const html = renderToString(
       <BiFeaturesProvider>
         <CrossFilterProvider
           initialFilters={[
             { fieldId: "region", label: "Region", value: "East", sourceChartId: "c1" },
+            {
+              fieldId: "region",
+              label: "Region",
+              value: "West",
+              sourceChartId: "c1",
+              operator: "exclude",
+            },
           ]}
         >
           <DrillBreadcrumb
@@ -36,6 +46,13 @@ describe("SSR safety", () => {
           <PinButton pinned={false} onToggle={() => {}} />
           <ActiveFilterBar />
           <CacheFreshnessBadge metadata={{ status: "hit", ageMs: 14000 }} />
+          <ChartContextMenu
+            open={true}
+            anchor={{ x: 100, y: 100 }}
+            header={{ title: "West" }}
+            items={[{ id: "copy", label: "Copy value", onSelect: () => {} }]}
+            onClose={() => {}}
+          />
         </CrossFilterProvider>
       </BiFeaturesProvider>,
     );
@@ -43,6 +60,7 @@ describe("SSR safety", () => {
     expect(html).toContain("Drill-down path");
     expect(html).toContain("Pin");
     expect(html).toContain("Region: East");
+    expect(html).toContain("Region: not West");
     expect(html).toContain("Cached (14s ago)");
   });
 });

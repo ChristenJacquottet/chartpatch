@@ -9,7 +9,12 @@ import {
   readDocumentThemeTokens,
   resolveCssColor,
 } from "../src/theme.js";
-import type { ChartSelection, EChartsRenderer, EChartsRenderMetrics } from "../src/types.js";
+import type {
+  ChartMarkContextMenuEvent,
+  ChartSelection,
+  EChartsRenderer,
+  EChartsRenderMetrics,
+} from "../src/types.js";
 
 interface MockEChartsInstance {
   renderer: EChartsRenderer;
@@ -337,6 +342,7 @@ describe("EChartsChart lifecycle & ResizeObserver guard", () => {
     unmount();
 
     expect(chart.off).toHaveBeenCalledWith("click", expect.any(Function));
+    expect(chart.off).toHaveBeenCalledWith("contextmenu", expect.any(Function));
     expect(chart.dispose).toHaveBeenCalledTimes(1);
     for (const observer of activeObservers) {
       expect(observer.disconnected).toBe(true);
@@ -471,6 +477,80 @@ describe("EChartsChart interactions, renderer switching, dataZoom, brush, and di
       fieldId: "month",
       value: "Feb",
     });
+  });
+
+  it("wires contextmenu listener, prevents default ONLY on resolved marks, and cleans up on unmount", () => {
+    const events: ChartMarkContextMenuEvent[] = [];
+    const { unmount } = render(
+      <EChartsChart
+        dataset={SYNTHETIC_DATASET}
+        spec={SYNTHETIC_BAR_SPEC}
+        onMarkContextMenu={(event) => events.push(event)}
+      />,
+    );
+
+    triggerAllResizeObservers(640, 360);
+    const chart = runtimeMocks.instances[0]!;
+    expect(chart.on).toHaveBeenCalledWith("contextmenu", expect.any(Function));
+
+    // Resolved mark: calls preventDefault() and emits normalized event.
+    const markPreventDefault = vi.fn();
+    act(() => {
+      chart.emit("contextmenu", {
+        seriesIndex: 0,
+        dataIndex: 1,
+        name: "Feb",
+        value: 185,
+        event: { event: { preventDefault: markPreventDefault, clientX: 310, clientY: 195 } },
+      });
+    });
+
+    expect(markPreventDefault).toHaveBeenCalledTimes(1);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      selection: { fieldId: "month", value: "Feb" },
+      displayLabel: "Feb",
+      measureFieldId: "revenue",
+      measureValue: 185,
+      formattedValue: "$185",
+      anchor: { x: 310, y: 195 },
+      trigger: "contextmenu",
+    });
+
+    // Unresolved hit (out-of-bounds index): MUST NOT preventDefault or invoke callback.
+    const blankPreventDefault = vi.fn();
+    act(() => {
+      chart.emit("contextmenu", {
+        seriesIndex: 0,
+        dataIndex: 999,
+        event: { event: { preventDefault: blankPreventDefault, clientX: 20, clientY: 20 } },
+      });
+    });
+    expect(blankPreventDefault).not.toHaveBeenCalled();
+    expect(events).toHaveLength(1);
+
+    unmount();
+    expect(chart.off).toHaveBeenCalledWith("contextmenu", expect.any(Function));
+  });
+
+  it("does not preventDefault on contextmenu when onMarkContextMenu is omitted", () => {
+    render(<EChartsChart dataset={SYNTHETIC_DATASET} spec={SYNTHETIC_BAR_SPEC} />);
+
+    triggerAllResizeObservers(640, 360);
+    const chart = runtimeMocks.instances[0]!;
+    const nativePreventDefault = vi.fn();
+
+    act(() => {
+      chart.emit("contextmenu", {
+        seriesIndex: 0,
+        dataIndex: 0,
+        name: "Jan",
+        value: 120,
+        event: { event: { preventDefault: nativePreventDefault, clientX: 50, clientY: 50 } },
+      });
+    });
+
+    expect(nativePreventDefault).not.toHaveBeenCalled();
   });
 
   it("disposes old instance and initializes a new SVG instance when renderer switches", () => {

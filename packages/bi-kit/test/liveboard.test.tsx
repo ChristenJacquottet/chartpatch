@@ -5,17 +5,22 @@ import {
   BiFeaturesProvider,
   buildLiveboardPartitionKey,
   buildLiveboardScopeKey,
+  buildPatchboardScopeKey,
   CrossFilterProvider,
   createLocalStorageLiveboardStorage,
   createMemoryLiveboardStorage,
   type LiveboardStorageAdapter,
+  type PatchboardItem,
   PinButton,
   type PinnedChartItem,
   type PinnedChartReference,
   toPinnedChartReference,
+  type UsePatchboardOptions,
+  type UsePatchboardReturn,
   useCrossFilter,
   useDrillDown,
   useLiveboard,
+  usePatchboard,
 } from "../src/index.js";
 import {
   MULTI_DIM_DATASET,
@@ -737,5 +742,32 @@ describe("useLiveboard, storage adapters, and PinButton", () => {
     expect(newScopeRequest.filters).toEqual([]);
     expect(newScopeRequest.drill).toEqual([]);
     expect(newScopeRequest.signal.aborted).toBe(false);
+  });
+
+  it("exports canonical Patchboard APIs alongside backward-compatible Liveboard aliases", () => {
+    expect(usePatchboard).toBe(useLiveboard);
+    expect(buildPatchboardScopeKey).toBe(buildLiveboardScopeKey);
+
+    const scopeKey = buildPatchboardScopeKey("tenant-patch", "analytics:read");
+    const options: UsePatchboardOptions = {
+      storage: createMemoryLiveboardStorage(),
+      scopeKey,
+    };
+    const { result } = renderHook<UsePatchboardReturn, void>(() => usePatchboard(options));
+
+    let pinned: PatchboardItem | null = null;
+    act(() => {
+      pinned = result.current.pinChart({
+        sourceId: "region-bar",
+        title: "Regional revenue",
+        spec: REGION_REVENUE_SPEC,
+        dataset: REGION_REVENUE_DATASET,
+        scopeKey,
+      });
+    });
+
+    expect(pinned).not.toBeNull();
+    expect(result.current.items).toHaveLength(1);
+    expect(result.current.isPinned("region-bar")).toBe(true);
   });
 });

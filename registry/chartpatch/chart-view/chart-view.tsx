@@ -1,7 +1,12 @@
 "use client";
 
 import type { ChartDataset, ChartSpec } from "@chartpatch/core";
-import type { ChartSelection } from "@chartpatch/react";
+import type {
+  ChartMarkContextMenuEvent,
+  ChartReferenceLine,
+  ChartSelection,
+  MarkVisualState,
+} from "@chartpatch/react";
 import type * as React from "react";
 import { AreaTimeSeries } from "@/components/chartpatch/area-time-series/area-time-series";
 import { BarBasic } from "@/components/chartpatch/bar-basic/bar-basic";
@@ -30,6 +35,10 @@ export interface ChartViewProps {
   stale?: boolean;
   onRetry?: () => void;
   onSelect?: (selection: ChartSelection) => void;
+  onMarkContextMenu?: (event: ChartMarkContextMenuEvent) => void;
+  getMarkState?: (selection: ChartSelection) => MarkVisualState;
+  referenceLines?: readonly ChartReferenceLine[];
+  tooltipHint?: string;
   actions?: React.ReactNode;
   className?: string;
 }
@@ -38,23 +47,42 @@ export interface ChartViewProps {
  * Render any validated ChartSpec with the block for its type. Install only the blocks you use
  * and delete the other cases; each block validates the spec itself.
  */
-export function ChartView({ block, spec, ...props }: ChartViewProps) {
+export function ChartView({
+  block,
+  spec,
+  onMarkContextMenu,
+  getMarkState,
+  referenceLines,
+  tooltipHint,
+  ...props
+}: ChartViewProps) {
   const name = block ?? defaultBlock(spec);
   // Blocks validate the spec themselves; the casts only pick the component.
   const s = spec as never;
+  const markProps = {
+    ...(onMarkContextMenu ? { onMarkContextMenu } : {}),
+    ...(tooltipHint ? { tooltipHint } : {}),
+  };
+  const markStateProps = getMarkState ? { getMarkState } : {};
+  const refLineProps = referenceLines ? { referenceLines } : {};
+
   switch (name) {
     case "bar-grouped":
-      return <BarGrouped {...props} spec={s} />;
+      return (
+        <BarGrouped {...props} {...markProps} {...markStateProps} {...refLineProps} spec={s} />
+      );
     case "bar-stacked":
-      return <BarStacked {...props} spec={s} />;
+      return (
+        <BarStacked {...props} {...markProps} {...markStateProps} {...refLineProps} spec={s} />
+      );
     case "line-time-series":
-      return <LineTimeSeries {...props} spec={s} />;
+      return <LineTimeSeries {...props} {...markProps} {...refLineProps} spec={s} />;
     case "area-time-series":
-      return <AreaTimeSeries {...props} spec={s} />;
+      return <AreaTimeSeries {...props} {...markProps} {...refLineProps} spec={s} />;
     case "donut-share":
-      return <DonutShare {...props} spec={s} />;
+      return <DonutShare {...props} {...markProps} {...markStateProps} spec={s} />;
     case "scatter-correlation":
-      return <ScatterCorrelation {...props} spec={s} />;
+      return <ScatterCorrelation {...props} {...markProps} spec={s} />;
     case "kpi-single":
       return <KpiSingle {...props} spec={s} />;
     case "kpi-trend":
@@ -62,15 +90,15 @@ export function ChartView({ block, spec, ...props }: ChartViewProps) {
     case "data-table":
       return <DataTable {...props} spec={s} />;
     case "combo-bar-line":
-      return <ComboBarLine {...props} spec={s} />;
+      return <ComboBarLine {...props} {...markProps} spec={s} />;
     case "funnel-conversion":
-      return <FunnelConversion {...props} spec={s} />;
+      return <FunnelConversion {...props} {...markProps} spec={s} />;
     case "waterfall-variance":
-      return <WaterfallVariance {...props} spec={s} />;
+      return <WaterfallVariance {...props} {...markProps} spec={s} />;
     case "heatmap-matrix":
-      return <HeatmapMatrix {...props} spec={s} />;
+      return <HeatmapMatrix {...props} {...markProps} spec={s} />;
     default:
-      return <BarBasic {...props} spec={s} />;
+      return <BarBasic {...props} {...markProps} {...markStateProps} {...refLineProps} spec={s} />;
   }
 }
 

@@ -30,6 +30,23 @@ export interface ChartSelection {
   seriesValue?: Scalar;
 }
 
+export interface ChartContextMenuAnchor {
+  x: number;
+  y: number;
+}
+
+export interface ChartMarkContextMenuEvent {
+  selection: ChartSelection;
+  displayLabel: string;
+  measureFieldId?: string;
+  measureValue?: number | null;
+  formattedValue?: string;
+  share?: string;
+  change?: string;
+  anchor: ChartContextMenuAnchor;
+  trigger: "contextmenu" | "keyboard" | "button";
+}
+
 /** Metadata for one compiled ECharts series. */
 export interface EChartsSeriesMeta {
   key: string;
@@ -182,6 +199,8 @@ export interface EChartsChartProps {
   formatOptions?: FormatOptions;
   /** Normalized selection callback matching `@chartpatch/react`. */
   onSelect?: (selection: ChartSelection) => void;
+  /** Normalized right-click mark callback; only calls `preventDefault()` when a mark resolves. */
+  onMarkContextMenu?: (event: ChartMarkContextMenuEvent) => void;
   /** Telemetry callback emitted after each compile + render pass. */
   onRenderMetrics?: (metrics: EChartsRenderMetrics) => void;
   /** Show the built-in disclosure note when visual downsampling is active (default: `true`). */

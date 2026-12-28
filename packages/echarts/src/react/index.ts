@@ -1,4 +1,6 @@
 export type {
+  ChartContextMenuAnchor,
+  ChartMarkContextMenuEvent,
   ChartSelection,
   EChartsChartProps,
   EChartsRenderer,

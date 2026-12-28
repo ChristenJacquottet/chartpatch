@@ -13,6 +13,8 @@ export {
   usePrefersReducedMotion,
 } from "./theme.js";
 export type {
+  ChartContextMenuAnchor,
+  ChartMarkContextMenuEvent,
   ChartSelection,
   CompiledEChartsFailure,
   CompiledEChartsSuccess,

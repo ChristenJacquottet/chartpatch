@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { ChartDataset, ChartSpec } from "@chartpatch/core";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChartRenderer } from "../src/renderer/index.js";
 
 const load = <T,>(p: string) =>
@@ -11,6 +11,8 @@ const ds = load<ChartDataset>("datasets/revenue-by-region.json");
 const spec = load<ChartSpec>("specs/revenue-by-region-bar.json");
 
 describe("ChartRenderer", () => {
+  afterEach(() => cleanup());
+
   it("names and describes the figure", () => {
     render(<ChartRenderer dataset={ds} spec={spec} />);
     const fig = screen.getByRole("figure", { name: "Revenue by region" });
@@ -49,5 +51,68 @@ describe("ChartRenderer", () => {
       />,
     );
     expect(screen.getAllByText("$125,000").length).toBeGreaterThan(0);
+  });
+
+  it("wires contextmenu and Shift+F10 keyboard trigger on funnel and heatmap marks", () => {
+    const onMarkContextMenu = vi.fn();
+    const funnelDs = load<ChartDataset>("datasets/retail-conversion-funnel.json");
+    const funnelSpec: ChartSpec = {
+      schemaVersion: "1",
+      id: "fn-1",
+      datasetId: funnelDs.id,
+      title: "Conversion Funnel",
+      type: "funnel",
+      stage: "stage",
+      value: "sessions",
+    };
+
+    const { unmount } = render(
+      <ChartRenderer dataset={funnelDs} spec={funnelSpec} onMarkContextMenu={onMarkContextMenu} />,
+    );
+
+    const firstStageBtn = screen.getAllByRole("button")[0]!;
+    fireEvent.contextMenu(firstStageBtn, { clientX: 220, clientY: 140 });
+    expect(onMarkContextMenu).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        selection: { fieldId: "stage", value: funnelDs.rows[0]!.stage },
+        anchor: { x: 220, y: 140 },
+        trigger: "contextmenu",
+      }),
+    );
+
+    fireEvent.keyDown(firstStageBtn, { key: "F10", shiftKey: true });
+    expect(onMarkContextMenu).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        selection: { fieldId: "stage", value: funnelDs.rows[0]!.stage },
+        trigger: "keyboard",
+      }),
+    );
+
+    unmount();
+    onMarkContextMenu.mockClear();
+
+    const hmDs = load<ChartDataset>("datasets/retail-region-quarter-heatmap.json");
+    const hmSpec: ChartSpec = {
+      schemaVersion: "1",
+      id: "hm-1",
+      datasetId: hmDs.id,
+      title: "Region Quarter Heatmap",
+      type: "heatmap",
+      x: "quarter",
+      y: "region",
+      value: "growth_pct",
+    };
+    render(<ChartRenderer dataset={hmDs} spec={hmSpec} onMarkContextMenu={onMarkContextMenu} />);
+    const cellBtn = screen.getAllByRole("button")[0]!;
+    fireEvent.keyDown(cellBtn, { key: "ContextMenu" });
+    expect(onMarkContextMenu).toHaveBeenCalledWith(
+      expect.objectContaining({
+        trigger: "keyboard",
+        selection: expect.objectContaining({
+          fieldId: "quarter",
+          seriesFieldId: "region",
+        }),
+      }),
+    );
   });
 });
