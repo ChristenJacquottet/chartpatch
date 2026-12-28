@@ -1,17 +1,19 @@
 import { type ChartToolResult, ChartToolResultSchema } from "@chartpatch/agent";
-import { type ChartDataset, parseDataset } from "@chartpatch/core";
+import { CHART_TYPES, type ChartDataset, type ChartType, parseDataset } from "@chartpatch/core";
 import { type Tool, tool, type UIMessage } from "ai";
 import { z } from "zod";
 import { type ChartTool, chartTool } from "../src/chart-tool.ts";
-import { invoke, type Model, question, scriptedModel, type Trace } from "./model.ts";
+import { invoke, leakedCells, type Model, question, scriptedModel, type Trace } from "./model.ts";
 
 export const prompts = {
   donut:
     "Show average order value by account as a donut. If refused, compare the averages as bars.",
-  bars: "Compare the same accounts as bars.",
-  repeat: "Try the donut again, even if it fails.",
+  bars: "Compare average order value by account as bars.",
+  repeat: "Make it a donut, even if it gets refused.",
 };
 export type Intent = keyof typeof prompts;
+/** A scripted scenario, or a free question for a live model. */
+export type Ask = Intent | { question: string };
 const captions = ["Average order value, grouped by account.", "Compare account averages."] as const;
 const queryInput = z.strictObject({
   report: z.literal("order-averages"),
@@ -123,8 +125,63 @@ function scriptedTurn(thread: Thread, intent: Intent) {
   }, thread.messages.length);
 }
 
+export type StepKind = "query" | "proposed" | "refused" | "repaired" | "accepted" | "fallback";
+
+/** What happened, in order, so a reader never has to infer it from a later request's history. */
+export interface Step {
+  id: string;
+  kind: StepKind;
+  label: string;
+  /** The type the model proposed, or the one that was accepted. */
+  chartType?: ChartType;
+  issueCode?: string;
+  /** The validator's own words. */
+  issueText?: string;
+  /** Index in `trace`. A refusal points at the request that carried it back to the model, if any. */
+  requestIndex: number;
+  durationMs: number;
+}
+
+export interface RequestCheck {
+  requestIndex: number;
+  tool: string;
+  checked: boolean;
+  cellsFound: number;
+}
+export interface PrivacyCheck {
+  /** True only when every request of the turn was scanned. */
+  checked: boolean;
+  cellsFound: number;
+  checkedRequests: number;
+  totalRequests: number;
+  requests: RequestCheck[];
+}
+
+/**
+ * Scan every request of a finished turn for literal row values. The query request leaves before
+ * any rows exist, so `invoke` cannot check it; it is checked here against the final dataset.
+ */
+export function checkRequests(trace: Trace, dataset?: ChartDataset): PrivacyCheck {
+  const requests = trace.map((request, requestIndex) => ({
+    requestIndex,
+    tool: request.tool,
+    checked: dataset !== undefined,
+    cellsFound: dataset ? leakedCells(dataset, request).length : 0,
+  }));
+  const checkedRequests = requests.filter((r) => r.checked).length;
+  return {
+    checked: requests.length > 0 && checkedRequests === requests.length,
+    cellsFound: requests.reduce((sum, r) => sum + r.cellsFound, 0),
+    checkedRequests,
+    totalRequests: requests.length,
+    requests,
+  };
+}
+
 export interface Turn {
   question: string;
+  steps: Step[];
+  privacy: PrivacyCheck;
   trace: Trace;
   refusals: string[];
   result: ChartToolResult;
@@ -140,27 +197,69 @@ function summary(dataset: ChartDataset) {
   return `Highest account average: ${dollars.format(highest)}`;
 }
 
+function proposedType(input: unknown): ChartType | undefined {
+  const { spec, preferredType } = input as { spec?: { type?: unknown }; preferredType?: unknown };
+  return CHART_TYPES.find((type) => type === (spec?.type ?? preferredType));
+}
+
 export async function runTurn(
   thread: Thread,
   subject: string,
-  intent: Intent,
+  ask: Ask,
   live?: Model,
 ): Promise<Turn> {
   if (!subject || thread.owner !== subject) throw new Error("Access denied.");
-  const tools = starterTools(thread, subject);
-  const model = live ?? scriptedTurn(thread, intent);
+  if (typeof ask !== "string" && !live) throw new Error("A free question needs a live model.");
+  const { query, chart } = starterTools(thread, subject);
+  // Time the check apart from the model's proposal.
+  let checkMs = 0;
+  const tools = {
+    query,
+    chart: {
+      ...chart,
+      execute: async (...args: Parameters<NonNullable<ChartTool["execute"]>>) => {
+        const started = performance.now();
+        try {
+          return await chart.execute!(...args);
+        } finally {
+          checkMs = performance.now() - started;
+        }
+      },
+    },
+  };
+  const model = live ?? scriptedTurn(thread, ask as Intent);
   const trace: Trace = [];
   const refusals: string[] = [];
-  const text = prompts[intent];
+  const steps: Step[] = [];
+  const add = (
+    kind: StepKind,
+    label: string,
+    durationMs: number,
+    detail: Pick<Step, "chartType" | "issueCode" | "issueText"> = {},
+  ) =>
+    steps.push({
+      id: `${steps.length + 1}-${kind}`,
+      kind,
+      label,
+      ...detail,
+      requestIndex: trace.length - 1,
+      durationMs: Math.round(durationMs * 10) / 10,
+    });
+
+  const text = typeof ask === "string" ? prompts[ask] : ask.question;
   thread.messages.push(question(text));
   if (!thread.dataset) {
-    const query = await invoke(model, tools, thread.messages, "query", system, trace);
-    if (!query) throw new Error("No query result.");
+    const started = performance.now();
+    const answer = await invoke(model, tools, thread.messages, "query", system, trace);
+    if (!answer) throw new Error("No query result.");
+    add("query", "Query", performance.now() - started);
   }
 
   // The starter permits one repair. Never retry a denial.
   let result: ChartToolResult | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
+    const started = performance.now();
+    checkMs = 0;
     const call = await invoke(
       model,
       tools,
@@ -174,24 +273,54 @@ export async function runTurn(
         return undefined;
       throw error;
     });
+    const refusal = steps.at(-1);
+    // The request just sent is where the model read the last refusal.
+    if (refusal?.kind === "refused") refusal.requestIndex = trace.length - 1;
     if (!call) break;
+    const took = performance.now() - started;
     result = ChartToolResultSchema.parse(call.output);
-    if (result.status !== "error" || result.error.code !== "CHART_INVALID") break;
-    refusals.push(result.error.issues?.[0]?.message ?? result.error.message);
+    const proposed = proposedType(call.input);
+    if (result.status !== "error") {
+      const label = result.status === "needs-mapping" ? "Needs a mapping" : undefined;
+      const chartType = result.status === "complete" ? result.spec.type : proposed;
+      if (refusals.length > 0) add("repaired", label ?? "Repaired", took, { chartType });
+      else {
+        add("proposed", "Proposed", took - checkMs, { chartType: proposed ?? chartType });
+        add("accepted", label ?? "Accepted", checkMs, { chartType });
+      }
+      break;
+    }
+    const issue = result.error.issues?.[0] ?? result.error;
+    add("proposed", "Proposed", took - checkMs, { chartType: proposed });
+    add("refused", "Refused", checkMs, {
+      chartType: proposed,
+      issueCode: issue.code,
+      issueText: issue.message,
+    });
+    if (result.error.code !== "CHART_INVALID") break;
+    refusals.push(issue.message);
   }
   if (!result) throw new Error("No chart proposal.");
-  const base = { question: text, trace, refusals, result };
+  const base = { question: text, steps, trace, refusals, result };
   if (result.status === "error") {
+    const started = performance.now();
     const fallback =
       result.error.code === "CHART_INVALID" && thread.dataset
         ? lookup(thread, subject, thread.dataset.id)
         : undefined;
+    if (fallback) add("fallback", "Table instead", performance.now() - started);
     return {
       ...base,
+      privacy: checkRequests(trace, thread.dataset),
       fallback,
       narrative: fallback ? "Showing the exact values instead." : result.error.message,
     };
   }
-  // Constrain narration to scope from the model's selected report. Discard ungrounded free text.
-  return { ...base, narrative: thread.caption ?? captions[0], summary: summary(result.dataset) };
+  return {
+    ...base,
+    privacy: checkRequests(trace, thread.dataset),
+    // Constrain narration to scope from the model's selected report. Discard ungrounded free text.
+    narrative: thread.caption ?? captions[0],
+    summary: summary(result.dataset),
+  };
 }
