@@ -22,13 +22,11 @@ export const PROMPTS = {
   stores: "Which stores grew fastest?",
 } as const;
 
-export const STARTER_PROMPTS = [
-  PROMPTS.revenue,
-  PROMPTS.bars,
-  PROMPTS.west,
-  PROMPTS.channels,
-  PROMPTS.stores,
-];
+/** Prompts that work cold before any chart exists in the thread. */
+export const STARTER_PROMPTS = [PROMPTS.revenue, PROMPTS.channels, PROMPTS.stores];
+
+/** Context-aware follow-up prompts shown once a chart is in the thread. */
+export const FOLLOW_UP_PROMPTS = [PROMPTS.bars, PROMPTS.west, PROMPTS.channels];
 
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -212,6 +210,20 @@ export function buildChatScript(): ScriptedTurn[] {
           },
           delayMs: 900,
         },
+      ],
+    },
+    {
+      // Only reached if someone types "Show it as bars" before any chart exists; once a chart is
+      // present, resolveChatEdit updates it locally without running a request.
+      match: PROMPTS.bars,
+      steps: [
+        {
+          event: {
+            type: "text-delta",
+            text: "Ask for a chart first (for example, monthly revenue), then ask to show it as bars without running a new query.",
+          },
+        },
+        { event: { type: "complete" } },
       ],
     },
   ];
