@@ -47,6 +47,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.85,
     },
     {
+      url: `${origin}/examples`,
+      changeFrequency: "weekly",
+      priority: 0.85,
+    },
+    {
       url: `${origin}/examples/workbench`,
       changeFrequency: "weekly",
       priority: 0.85,

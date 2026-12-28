@@ -81,6 +81,7 @@ describe("sitemap", () => {
       ...BLOCKS.map((slug) => `https://chartpatch.dev/charts/${slug}`),
       "https://chartpatch.dev/blocks",
       "https://chartpatch.dev/playground",
+      "https://chartpatch.dev/examples",
       "https://chartpatch.dev/examples/workbench",
       "https://chartpatch.dev/examples/liveboard",
       "https://chartpatch.dev/examples/high-density",

@@ -16,6 +16,21 @@ export interface Destination {
   icon: IconName;
 }
 
+export type ExampleGroupId = "ask" | "explore" | "ship";
+
+export interface ExampleEntry extends Destination {
+  group: ExampleGroupId;
+  /** One-sentence description shown on the /examples index cards. */
+  summary: string;
+}
+
+export interface ExampleGroup {
+  id: ExampleGroupId;
+  label: string;
+  description: string;
+  items: ExampleEntry[];
+}
+
 /** Everything behind the home page, in header order. Header, menus, footer, and home all use it. */
 export const DESTINATIONS: Destination[] = [
   { href: "/docs", label: "Docs", blurb: "Install, adapters, MCP, theming", icon: "docs" },
@@ -27,18 +42,11 @@ export const DESTINATIONS: Destination[] = [
     icon: "blocks",
   },
   { href: "/playground", label: "Studio", blurb: "Map fields and copy the spec", icon: "studio" },
-  { href: "/examples/chat", label: "Chat", blurb: "Ask a question, get a chart", icon: "ask" },
   {
-    href: "/examples/dashboard",
-    label: "Dashboard",
-    blurb: "KPIs, a trend, and a server-side filter",
+    href: "/examples",
+    label: "Examples",
+    blurb: "Six live demos across ask, explore, and ship",
     icon: "dashboard",
-  },
-  {
-    href: "/examples/workbench",
-    label: "Workbench",
-    blurb: "AI + dashboard split view and Prompt Inspector",
-    icon: "restyle",
   },
   {
     href: "/docs/agents",
@@ -48,9 +56,99 @@ export const DESTINATIONS: Destination[] = [
   },
 ];
 
+/** Six interactive examples grouped by job. Shared by the Examples menu, /examples, and footer. */
+export const EXAMPLE_GROUPS: ExampleGroup[] = [
+  {
+    id: "ask",
+    label: "Ask",
+    description: "Natural-language questions backed by validated schemas and zero-row tool calls.",
+    items: [
+      {
+        group: "ask",
+        href: "/examples/chat",
+        label: "Chat",
+        blurb: "Charts as chat answers",
+        summary:
+          "Ask a question in a scripted chat, receive an inline answer card, and restyle the chart without refetching.",
+        icon: "ask",
+      },
+      {
+        group: "ask",
+        href: "/examples/ai-sdk-starter",
+        label: "AI SDK starter",
+        blurb: "Watch a bad chart get refused",
+        summary:
+          "Inspect each model request in a two-tool AI SDK loop as a donut of averages gets refused and repaired.",
+        icon: "no-peeking",
+      },
+    ],
+  },
+  {
+    id: "explore",
+    label: "Explore",
+    description:
+      "Interactive boards for drilling, filtering, and editing charts without seeing rows.",
+    items: [
+      {
+        group: "explore",
+        href: "/examples/liveboard",
+        label: "Liveboard",
+        blurb: "Right-click any mark",
+        summary:
+          "Explore a tenant-scoped board with drill-down, cross-filtering, pinning, underlying data, and formula-safe exports.",
+        icon: "bar",
+      },
+      {
+        group: "explore",
+        href: "/examples/workbench",
+        label: "Workbench",
+        blurb: "Edit a board by asking",
+        summary:
+          "Pair a multi-panel board with a zero-row presentation assistant, 10-step undo, and five live chart crimes.",
+        icon: "restyle",
+      },
+    ],
+  },
+  {
+    id: "ship",
+    label: "Ship",
+    description:
+      "Production patterns for server-enforced viewer access and high-density canvas plots.",
+    items: [
+      {
+        group: "ship",
+        href: "/examples/dashboard",
+        label: "Dashboard",
+        blurb: "One board, different viewers",
+        summary:
+          "Switch demo viewers to see server-side access rules and filters run through a governed query gateway.",
+        icon: "dashboard",
+      },
+      {
+        group: "ship",
+        href: "/examples/high-density",
+        label: "High-density",
+        blurb: "50,000 points on canvas",
+        summary:
+          "Stress-test the opt-in ECharts Canvas and SVG engine with sampling disclosure and an exact-value table.",
+        icon: "scatter",
+      },
+    ],
+  },
+];
+
+export const EXAMPLE_ENTRIES: ExampleEntry[] = EXAMPLE_GROUPS.flatMap((group) => group.items);
+
 /** The destination a path belongs to: the longest match, so /docs/agents is Agents, not Docs. */
 export function currentDestination(pathname: string): Destination | undefined {
   return DESTINATIONS.filter((d) => pathname === d.href || pathname.startsWith(`${d.href}/`)).sort(
     (a, b) => b.href.length - a.href.length,
   )[0];
+}
+
+/** The active example entry, if the path matches one of the six example routes. */
+export function currentExample(pathname: string): ExampleEntry | undefined {
+  return EXAMPLE_ENTRIES.filter(
+    (e) => pathname === e.href || pathname.startsWith(`${e.href}/`),
+  ).sort((a, b) => b.href.length - a.href.length)[0];
 }
