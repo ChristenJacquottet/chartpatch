@@ -18,6 +18,7 @@ import {
   CartesianGrid,
   Cell,
   LabelList,
+  type LabelProps,
   ReferenceLine,
   XAxis,
   YAxis,
@@ -57,6 +58,11 @@ export interface BarBasicProps {
   getMarkState?: (selection: ChartSelection) => MarkVisualState;
   referenceLines?: readonly ChartReferenceLine[];
   tooltipHint?: string;
+  /**
+   * Stacked bars only: write each value in the middle of its segment, in place of the labels that
+   * `presentation.showLabels` puts outside. Zero and cramped segments stay blank. Default `false`.
+   */
+  showSegmentLabels?: boolean;
   actions?: React.ReactNode;
   locale?: string;
   className?: string;
@@ -77,6 +83,7 @@ export function BarBasic({
   getMarkState,
   referenceLines,
   tooltipHint,
+  showSegmentLabels = false,
   className,
   ...card
 }: BarBasicProps) {
@@ -88,6 +95,8 @@ export function BarBasic({
   const dense = model.data.length > 12 || size === "sm";
   const radius = dense ? 4 : 8;
   const stacked = model.spec?.type === "bar" && model.spec.stacking === "normal";
+  const segmentLabels = stacked && showSegmentLabels;
+  const outsideLabels = model.showLabels && !segmentLabels;
   const { hidden, toggle } = useHiddenSeries();
   const paint = useSeriesPaint(model.variant, model.series, horizontal ? "horizontal" : "vertical");
   const validReferenceLines = referenceLines?.filter((line) => Number.isFinite(line.value)) ?? [];
@@ -124,9 +133,9 @@ export function BarBasic({
           data={model.data}
           layout={horizontal ? "vertical" : "horizontal"}
           margin={{
-            top: model.showLabels ? 20 : 8,
+            top: outsideLabels ? 20 : 8,
             // Room for the last value tick so it never touches the card edge.
-            right: model.showLabels && horizontal ? 48 : 20,
+            right: outsideLabels && horizontal ? 48 : 20,
             left: 0,
             bottom: 0,
           }}
@@ -282,7 +291,14 @@ export function BarBasic({
                     );
                   })
                 : null}
-              {model.showLabels ? (
+              {segmentLabels ? (
+                <LabelList
+                  dataKey={s.key}
+                  position="center"
+                  content={(label) => segmentLabel(label, model.formatAxis)}
+                />
+              ) : null}
+              {outsideLabels ? (
                 <LabelList
                   dataKey={s.key}
                   position={horizontal ? "right" : "top"}
@@ -338,6 +354,35 @@ function markCellProps(
         style: transition,
       };
   }
+}
+
+/** Rough width of one tabular 11px character, and the room a label needs around it. */
+const LABEL_CHAR_WIDTH = 6.5;
+const LABEL_PADDING = 2;
+const LABEL_MIN_HEIGHT = 13;
+
+/** A value centered in its segment; nothing when it is zero or its text would not fit. */
+function segmentLabel(
+  { x, y, width, height, value }: LabelProps,
+  format: (value: unknown) => string,
+): React.ReactElement | null {
+  const [left, top, w, h] = [x, y, width, height].map(Number) as [number, number, number, number];
+  const text = format(value);
+  if (!Number(value)) return null;
+  // Written so that a missing size (NaN) counts as no room.
+  if (!(w >= text.length * LABEL_CHAR_WIDTH + LABEL_PADDING && h >= LABEL_MIN_HEIGHT)) return null;
+  return (
+    <text
+      x={left + w / 2}
+      y={top + h / 2}
+      textAnchor="middle"
+      dominantBaseline="central"
+      // The outline in the card color keeps the text readable on every series color and pattern.
+      className="pointer-events-none fill-foreground stroke-card text-[11px] [paint-order:stroke] [stroke-width:3px]"
+    >
+      {text}
+    </text>
+  );
 }
 
 /** Round only the outer end of a bar; in a stack, only the last segment. */
