@@ -5,17 +5,16 @@ import { Studio } from "./studio";
 export const metadata: Metadata = {
   title: "Studio · Chartpatch",
   description:
-    "Map fields, switch chart types and variants, and export a validated ChartSpec or an install command.",
+    "Paste your own CSV or JSON in your browser, map fields instantly, and export a validated ChartSpec, React snippet, or install command.",
 };
 
 export default function PlaygroundPage() {
   return (
     <main>
-      <PageHeader title="Studio" icon="studio">
-        Edit a validated configuration over sample data. Nothing here runs code; every change is a
-        ChartSpec that is validated before it renders.
+      <PageHeader title="Studio" icon="studio" variant="compact">
+        Paste your own CSV or JSON — stays 100% in your browser.
       </PageHeader>
-      <div className="mx-auto max-w-7xl px-4 py-8">
+      <div className="mx-auto max-w-7xl px-4 py-3">
         <Studio />
       </div>
     </main>

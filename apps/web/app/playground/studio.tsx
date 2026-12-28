@@ -3,32 +3,45 @@
 import {
   type ChartDataset,
   type ChartSpec,
+  type ChartType,
   type DataWarning,
   type Field,
   type Issue,
+  PALETTES,
   type Palette,
+  SUPPORTED_VARIANTS,
   suggestCharts,
   type Variant,
   validateChart,
 } from "@chartpatch/core";
 import { useChartEditor } from "@chartpatch/react";
-import { Check, Link2, ShieldAlert, ShieldCheck, Upload } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Link2,
+  RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
+  Star,
+  Undo2,
+  Upload,
+} from "lucide-react";
 import * as React from "react";
-import { ChartToolbar } from "@/components/chartpatch/chart-toolbar/chart-toolbar";
 import {
   ChartView as BlockView,
   defaultBlock,
 } from "@/components/chartpatch/chart-view/chart-view";
-import { FieldMappingPanel } from "@/components/chartpatch/field-mapping/field-mapping";
 import { CodeBlock } from "@/components/code-block";
-import { CopyButton } from "@/components/copy-button";
+import type { InstallCopyTrack } from "@/components/copy-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { captureEvent } from "@/lib/analytics";
 import { cue } from "@/lib/brand/cue";
 import { DATASETS } from "@/lib/datasets";
 import { EXAMPLES } from "@/lib/examples";
 import {
-  auditDatasetChartTypes,
   buildPastedDataset,
   type DeclaredAggregation,
   type DeclaredCompleteness,
@@ -41,8 +54,12 @@ import {
   type ParsedTabular,
   type PastedDatasetOverrides,
   parseTabular,
-  type ValidatorAuditEntry,
 } from "@/lib/parse-tabular";
+import { GITHUB_URL } from "@/lib/site";
+import { cn } from "@/lib/utils";
+import { auditAllStudioChartTypes } from "./audit";
+import { STUDIO_DEFAULT_DATASET, STUDIO_DEFAULT_SPEC } from "./default-dataset";
+import { StudioFieldMapping } from "./field-mapping";
 import {
   buildCliInstallCommand,
   buildSharedSchemaDataset,
@@ -56,14 +73,21 @@ import {
 
 type PreviewState = "ready" | "loading" | "empty" | "error" | "stale";
 type StudioMode = "sample" | "paste";
+type ExportTab = "react" | "cli" | "spec" | "dataset";
 
-const AUDIT_TYPE_LABELS: Record<ValidatorAuditEntry["type"], string> = {
+const STUDIO_DATASETS: Record<string, ChartDataset> = {
+  [STUDIO_DEFAULT_DATASET.id]: STUDIO_DEFAULT_DATASET,
+  ...DATASETS,
+};
+
+const TYPE_LABELS: Record<ChartType, string> = {
   bar: "Bar",
   line: "Line",
   area: "Area",
   donut: "Donut",
   scatter: "Scatter",
   kpi: "KPI",
+  table: "Table",
   combo: "Combo",
   funnel: "Funnel",
   waterfall: "Waterfall",
@@ -73,9 +97,10 @@ const AUDIT_TYPE_LABELS: Record<ValidatorAuditEntry["type"], string> = {
 const DEFAULT_PRESET = PASTE_PRESETS[0]!;
 
 function initialSpec(datasetId: string): ChartSpec {
+  if (datasetId === STUDIO_DEFAULT_DATASET.id) return STUDIO_DEFAULT_SPEC;
   const example = Object.values(EXAMPLES).find((e) => e.dataset.id === datasetId);
   if (example) return example.spec;
-  const ds = DATASETS[datasetId]!;
+  const ds = STUDIO_DATASETS[datasetId]!;
   return suggestCharts(ds)[0]!.spec;
 }
 
@@ -121,8 +146,10 @@ function overridesFromFields(
 
 export function Studio() {
   const [mode, setMode] = React.useState<StudioMode>("sample");
-  const [datasetId, setDatasetId] = React.useState("retail-monthly-revenue-by-region");
-  const [sampleStart, setSampleStart] = React.useState(() => initialSpec(datasetId));
+  const [datasetId, setDatasetId] = React.useState(STUDIO_DEFAULT_DATASET.id);
+  const [sampleStart, setSampleStart] = React.useState(() =>
+    initialSpec(STUDIO_DEFAULT_DATASET.id),
+  );
   const [initialSize, setInitialSize] = React.useState<StudioSize>("md");
   const [hydrationRevision, setHydrationRevision] = React.useState(0);
 
@@ -138,7 +165,8 @@ export function Studio() {
     spec: ChartSpec;
   } | null>(null);
   const [fileError, setFileError] = React.useState<string | null>(null);
-  const [isDragging, setIsDragging] = React.useState(false);
+  const [isDraggingPage, setIsDraggingPage] = React.useState(false);
+  const dragDepthRef = React.useRef(0);
   // Separate, explicit opt-in flags — both reset synchronously whenever data or mode changes.
   const [includePastedRowsInShare, setIncludePastedRowsInShare] = React.useState(false);
   const [includePastedRowsInReact, setIncludePastedRowsInReact] = React.useState(false);
@@ -157,8 +185,8 @@ export function Studio() {
       if (!decoded) return;
 
       if (decoded.source === "sample") {
-        const ds = Object.hasOwn(DATASETS, decoded.fixtureId)
-          ? DATASETS[decoded.fixtureId]
+        const ds = Object.hasOwn(STUDIO_DATASETS, decoded.fixtureId)
+          ? STUDIO_DATASETS[decoded.fixtureId]
           : undefined;
         if (!ds) return;
         const checked = validateChart(ds, decoded.spec);
@@ -249,6 +277,7 @@ export function Studio() {
     async (file: File | null | undefined) => {
       if (!file) return;
       resetPastedRowConsent();
+      setMode("paste");
       if (file.size > MAX_TABULAR_BYTES) {
         setFileError(
           `File "${file.name}" exceeds the ${Math.round(MAX_TABULAR_BYTES / (1024 * 1024))} MB browser limit.`,
@@ -319,6 +348,43 @@ export function Studio() {
     setOverrides((prev) => ({ ...prev, completeness: status }));
   }, []);
 
+  React.useEffect(() => {
+    const onDragEnter = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      dragDepthRef.current += 1;
+      setIsDraggingPage(true);
+    };
+    const onDragOver = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    };
+    const onDragLeave = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) setIsDraggingPage(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!e.dataTransfer?.files?.length) return;
+      e.preventDefault();
+      dragDepthRef.current = 0;
+      setIsDraggingPage(false);
+      void handleLoadLocalFile(e.dataTransfer.files[0]);
+    };
+    window.addEventListener("dragenter", onDragEnter);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragenter", onDragEnter);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, [handleLoadLocalFile]);
+
   const pasteIssues: Issue[] = React.useMemo(() => {
     if (sharedSchemaOnly) return [];
     const out: Issue[] = [];
@@ -335,7 +401,7 @@ export function Studio() {
 
   const activeDataset: ChartDataset | null =
     mode === "sample"
-      ? DATASETS[datasetId]!
+      ? STUDIO_DATASETS[datasetId]!
       : sharedSchemaOnly
         ? sharedSchemaOnly.dataset
         : builtPasted?.ok
@@ -356,9 +422,9 @@ export function Studio() {
     <>
       {mode === "sample" ? (
         <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Sample dataset</span>
+          <span className="text-xs font-medium text-muted-foreground">Sample dataset</span>
           <select
-            className="h-9 w-full min-w-0 rounded-md border bg-background px-2"
+            className="h-9 w-full min-w-0 rounded-md border bg-background px-2 text-xs"
             value={datasetId}
             onChange={(e) => {
               resetPastedRowConsent();
@@ -366,7 +432,7 @@ export function Studio() {
               setSampleStart(initialSpec(e.target.value));
             }}
           >
-            {Object.values(DATASETS).map((d) => (
+            {Object.values(STUDIO_DATASETS).map((d) => (
               <option key={d.id} value={d.id}>
                 {d.source.resourceLabel ?? d.id}
               </option>
@@ -374,15 +440,15 @@ export function Studio() {
           </select>
         </label>
       ) : (
-        <div className="flex min-w-0 flex-col gap-4">
-          <section className="flex min-w-0 flex-col gap-2" aria-label="Synthetic paste presets">
+        <div className="flex min-w-0 flex-col gap-3">
+          <section className="flex min-w-0 flex-col gap-1.5" aria-label="Synthetic paste presets">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-medium">Synthetic presets</h2>
+              <h2 className="text-xs font-medium text-muted-foreground">Synthetic presets</h2>
               <Button type="button" size="xs" variant="ghost" onClick={() => applyManualInput("")}>
                 Clear
               </Button>
             </div>
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1">
               {PASTE_PRESETS.map((preset) => (
                 <Button
                   key={preset.id}
@@ -400,25 +466,13 @@ export function Studio() {
           </section>
 
           <section
-            className={`flex min-w-0 flex-col gap-2 rounded-md border p-2.5 transition-colors ${
-              isDragging ? "border-primary bg-accent/40" : "border-border bg-card"
-            }`}
+            className="flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-2.5"
             aria-label="Paste or load local data"
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragging(true);
-            }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setIsDragging(false);
-              void handleLoadLocalFile(e.dataTransfer.files?.[0]);
-            }}
           >
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium">Paste CSV, TSV, or JSON</span>
+            <label className="flex flex-col gap-1 text-xs">
+              <span className="font-medium text-foreground">Paste CSV, TSV, or JSON</span>
               <textarea
-                rows={6}
+                rows={5}
                 spellCheck={false}
                 className="w-full min-w-0 max-w-full resize-y rounded-md border bg-background p-2 font-mono text-xs text-foreground"
                 placeholder={"account,avg_order_value\nNorthwind,412.50\nContoso,285.00"}
@@ -448,7 +502,7 @@ export function Studio() {
                 <Upload aria-hidden="true" />
                 Load local file
               </Button>
-              <span className="text-xs text-muted-foreground">.csv, .tsv, or .json</span>
+              <span className="text-[11px] text-muted-foreground">or drop anywhere</span>
             </div>
           </section>
 
@@ -485,30 +539,54 @@ export function Studio() {
   );
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2.5">
-        <fieldset className="m-0 flex flex-wrap items-center gap-1.5 border-0 p-0">
+    <div className="relative flex min-w-0 flex-col gap-3">
+      {isDraggingPage ? (
+        <div
+          data-testid="studio-drop-overlay"
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/85 p-6 backdrop-blur-xs"
+        >
+          <div className="flex max-w-md flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-card px-8 py-10 text-center shadow-lg">
+            <Upload className="size-8 text-primary" aria-hidden="true" />
+            <p className="text-base font-semibold text-foreground">Drop file to preview</p>
+            <p className="text-xs text-muted-foreground">
+              Stays in your browser (0 uploads) · .csv, .tsv, or .json
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Compact source bar */}
+      <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-xl border bg-card px-2.5 py-1 sm:min-h-11 sm:px-3">
+        <fieldset className="m-0 inline-flex items-center rounded-lg border bg-muted/50 p-0.5">
           <legend className="sr-only">Data source</legend>
-          <Button
+          <button
             type="button"
-            size="sm"
-            variant={mode === "sample" ? "secondary" : "ghost"}
             aria-pressed={mode === "sample"}
             onClick={() => handleSwitchMode("sample")}
+            className={cn(
+              "min-h-7 cursor-pointer rounded-md px-2.5 text-xs font-medium transition-colors sm:min-h-8",
+              mode === "sample"
+                ? "bg-secondary text-secondary-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground",
+            )}
           >
             Sample datasets
-          </Button>
-          <Button
+          </button>
+          <button
             type="button"
-            size="sm"
-            variant={mode === "paste" ? "secondary" : "ghost"}
             aria-pressed={mode === "paste"}
             onClick={() => handleSwitchMode("paste")}
+            className={cn(
+              "min-h-7 cursor-pointer rounded-md px-2.5 text-xs font-medium transition-colors sm:min-h-8",
+              mode === "paste"
+                ? "bg-secondary text-secondary-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground",
+            )}
           >
             Paste your data (browser only)
-          </Button>
+          </button>
         </fieldset>
-        <p className="text-xs text-muted-foreground">
+        <p className={cn("text-xs text-muted-foreground", mode === "sample" && "hidden sm:block")}>
           Parsed locally in your browser. Nothing is uploaded or stored.
         </p>
       </div>
@@ -532,22 +610,22 @@ export function Studio() {
           onIncludePastedRowsInReactChange={setIncludePastedRowsInReact}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[290px_minmax(0,1fr)_minmax(0,320px)]">
-          <aside className="flex min-w-0 flex-col gap-6" aria-label="Data and mapping">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)_minmax(0,340px)]">
+          <aside className="flex min-w-0 flex-col gap-4" aria-label="Data and mapping">
             {leftSidebarContent}
           </aside>
           <section
-            className="flex min-w-0 flex-col items-start justify-center gap-2 rounded-lg border border-dashed p-6 text-sm"
+            className="flex min-w-0 flex-col items-start justify-center gap-2 rounded-xl border border-dashed p-6 text-sm"
             aria-label="Preview"
           >
             <h2 className="font-medium">No validated dataset yet</h2>
             <p className="text-muted-foreground">
-              Paste CSV, TSV, or a flat JSON array — or choose one of the synthetic presets — to
+              Paste CSV, TSV, or a flat JSON array — or drop a file anywhere on this page — to
               validate your data and preview charts locally.
             </p>
           </section>
-          <aside className="flex min-w-0 flex-col gap-4" aria-label="Export">
-            <section className="flex flex-col gap-2">
+          <aside className="flex min-w-0 flex-col gap-3" aria-label="Export">
+            <section className="flex flex-col gap-1.5 rounded-xl border bg-card p-3">
               <h2 className="text-sm font-medium">Export</h2>
               <p className="text-xs text-muted-foreground">
                 Fix the input issues to generate a validated ChartSpec and ChartDataset.
@@ -574,10 +652,10 @@ function SemanticsPanel({
   const completeness = overrides.completeness ?? "complete";
 
   return (
-    <section className="flex min-w-0 flex-col gap-3" aria-label="Semantics declarations">
+    <section className="flex min-w-0 flex-col gap-2.5" aria-label="Semantics declarations">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-medium">Semantics declarations</h2>
-        <span className="text-xs text-muted-foreground">
+        <h2 className="text-xs font-medium text-muted-foreground">Semantics declarations</h2>
+        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
           {parsed.rows.length} {parsed.rows.length === 1 ? "row" : "rows"} ·{" "}
           {parsed.format.toUpperCase()}
         </span>
@@ -595,7 +673,7 @@ function SemanticsPanel({
         </select>
       </label>
 
-      <div className="flex min-w-0 flex-col gap-2.5">
+      <div className="flex min-w-0 flex-col gap-2">
         {parsed.fields.map((field) => {
           const ov = overrides.fields?.[field.id];
           const role: DeclaredRole = ov?.role ?? field.role;
@@ -609,7 +687,7 @@ function SemanticsPanel({
           return (
             <div
               key={field.id}
-              className="flex min-w-0 flex-col gap-2 rounded-md border bg-card p-2.5 text-xs"
+              className="flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-2.5 text-xs"
             >
               <div className="flex flex-wrap items-center justify-between gap-1">
                 <span className="truncate font-medium" title={field.label}>
@@ -749,7 +827,19 @@ function StudioWorkspace({
   const [size, setSize] = React.useState<StudioSize>(initialSize);
   const [state, setState] = React.useState<PreviewState>("ready");
   const [shareStatus, setShareStatus] = React.useState<"idle" | "copied" | "error">("idle");
+  const [exportTab, setExportTab] = React.useState<ExportTab>("react");
+  const [showStarNudge, setShowStarNudge] = React.useState(false);
+  const [unsupportedOpen, setUnsupportedOpen] = React.useState(mode === "paste");
   const shareTimerRef = React.useRef<number | null>(null);
+  const exportTabRefs = React.useRef<(HTMLButtonElement | null)[]>([]);
+  const exportTabsId = React.useId();
+
+  React.useEffect(() => {
+    setUnsupportedOpen(mode === "paste");
+    if (mode === "sample" && exportTab === "dataset") {
+      setExportTab("react");
+    }
+  }, [mode, exportTab]);
 
   React.useEffect(
     () => () => {
@@ -760,6 +850,7 @@ function StudioWorkspace({
 
   const spec = editor.spec;
   const block = defaultBlock(spec);
+  const variants = SUPPORTED_VARIANTS[spec.type];
   const shown =
     state === "empty"
       ? {
@@ -831,6 +922,7 @@ function StudioWorkspace({
     try {
       await navigator.clipboard.writeText(shareUrl);
       setShareStatus("copied");
+      setShowStarNudge(true);
       cue("wink");
       if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
       shareTimerRef.current = window.setTimeout(() => setShareStatus("idle"), 2000);
@@ -839,37 +931,53 @@ function StudioWorkspace({
     }
   };
 
-  const auditEntries = React.useMemo(
-    () => auditDatasetChartTypes(dataset, editor.typeOptions),
+  const supportedOptions = React.useMemo(
+    () => editor.typeOptions.filter((o) => o.spec !== null),
+    [editor.typeOptions],
+  );
+  const unsupportedOptions = React.useMemo(
+    () => editor.typeOptions.filter((o) => o.spec === null),
+    [editor.typeOptions],
+  );
+  const auditByType = React.useMemo(
+    () => auditAllStudioChartTypes(dataset, editor.typeOptions),
     [dataset, editor.typeOptions],
   );
+
+  const exportTabs: { id: ExportTab; label: string }[] = React.useMemo(
+    () => [
+      { id: "react", label: "React (.tsx)" },
+      { id: "cli", label: "Install CLI" },
+      { id: "spec", label: "ChartSpec" },
+      ...(mode === "paste" ? [{ id: "dataset" as const, label: "ChartDataset" }] : []),
+    ],
+    [mode],
+  );
+
+  const handleExportTabKeyDown = (event: React.KeyboardEvent, index: number) => {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const next = (index + step + exportTabs.length) % exportTabs.length;
+    setExportTab(exportTabs[next]!.id);
+    exportTabRefs.current[next]?.focus();
+  };
 
   return (
     <div
       className={
         mode === "paste"
-          ? "grid grid-cols-1 gap-6 lg:grid-cols-[290px_minmax(0,1fr)_minmax(0,320px)]"
-          : "grid grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)_minmax(0,340px)]"
+          ? "grid grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)_minmax(0,340px)]"
+          : "grid grid-cols-1 gap-4 lg:grid-cols-[248px_minmax(0,1fr)_minmax(0,340px)]"
       }
     >
-      <aside className="flex min-w-0 flex-col gap-6" aria-label="Data and mapping">
-        {sidebar}
-        <section className="flex min-w-0 flex-col gap-2">
-          <h2 className="text-sm font-medium">Field mapping</h2>
-          <FieldMappingPanel
-            dataset={dataset}
-            spec={spec}
-            onApply={(next) => editor.apply({ op: "replaceSpec", value: next })}
-          />
-        </section>
-      </aside>
-
-      <section className="flex min-w-0 flex-col gap-4" aria-label="Preview">
+      {/* Preview first on mobile (order-1 lg:order-2) so first plot starts <= 420px on mobile & desktop */}
+      <section className="order-1 flex min-w-0 flex-col gap-3 lg:order-2" aria-label="Preview">
         {sharedSchemaNotice ? (
           <div
             role="status"
             data-testid="shared-schema-notice"
-            className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-xs text-foreground"
+            className="flex items-start gap-2 rounded-lg border bg-muted/40 p-2.5 text-xs text-foreground"
           >
             <ShieldCheck
               aria-hidden="true"
@@ -881,43 +989,120 @@ function StudioWorkspace({
             </p>
           </div>
         ) : null}
-        <ChartToolbar
-          spec={spec}
-          typeOptions={editor.typeOptions}
-          onEdit={editor.apply}
-          canUndo={editor.canUndo}
-          onUndo={editor.undo}
-          onReset={() => editor.reset(start)}
-          issues={editor.issues}
-        />
-        <div className="flex flex-wrap gap-4 text-sm">
-          <label className="flex items-center gap-2">
-            <span className="text-muted-foreground">Size</span>
-            <select
-              className="h-8 rounded-md border bg-background px-2"
-              value={size}
-              onChange={(e) => setSize(e.target.value as StudioSize)}
-            >
-              <option value="sm">sm (chat)</option>
-              <option value="md">md (dashboard)</option>
-              <option value="lg">lg (detail)</option>
-            </select>
-          </label>
-          <label className="flex items-center gap-2">
-            <span className="text-muted-foreground">State</span>
-            <select
-              className="h-8 rounded-md border bg-background px-2"
-              value={state}
-              onChange={(e) => setState(e.target.value as PreviewState)}
-            >
-              <option value="ready">Ready</option>
-              <option value="loading">Loading</option>
-              <option value="empty">No rows</option>
-              <option value="error">Failed</option>
-              <option value="stale">Stale after failed refresh</option>
-            </select>
-          </label>
+
+        {/* Unified chart-type picker + inline style controls */}
+        <div className="flex flex-col gap-1.5">
+          <fieldset
+            aria-label="Chart type"
+            className="m-0 flex min-w-0 flex-nowrap items-center gap-0.5 overflow-x-auto border-0 p-0"
+          >
+            <legend className="sr-only">Chart type</legend>
+            {supportedOptions.map((o) => {
+              const active = o.type === spec.type;
+              return (
+                <Button
+                  key={o.type}
+                  type="button"
+                  size="sm"
+                  variant={active ? "secondary" : "ghost"}
+                  aria-pressed={active}
+                  onClick={() => o.spec && editor.apply({ op: "replaceSpec", value: o.spec })}
+                  className="h-7 shrink-0 px-2 text-xs"
+                >
+                  {TYPE_LABELS[o.type]}
+                </Button>
+              );
+            })}
+          </fieldset>
+
+          <div className="flex flex-nowrap items-center gap-x-2.5 gap-y-1.5 overflow-x-auto text-xs sm:flex-wrap">
+            <label className="flex shrink-0 items-center gap-1.5">
+              <span className="text-muted-foreground">Palette</span>
+              <select
+                className="h-7 rounded-md border bg-background px-1.5 text-xs"
+                value={activePalette}
+                onChange={(e) => editor.apply({ op: "setPalette", value: e.target.value })}
+              >
+                {PALETTES.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex shrink-0 items-center gap-1.5">
+              <span className="text-muted-foreground">Variant</span>
+              <select
+                className="h-7 rounded-md border bg-background px-1.5 text-xs"
+                value={activeVariant}
+                onChange={(e) => editor.apply({ op: "setVariant", value: e.target.value })}
+                disabled={variants.length < 2}
+              >
+                {variants.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex shrink-0 items-center gap-1.5">
+              <span className="text-muted-foreground">Size</span>
+              <select
+                className="h-7 rounded-md border bg-background px-1.5 text-xs"
+                value={size}
+                onChange={(e) => setSize(e.target.value as StudioSize)}
+              >
+                <option value="sm">sm (chat)</option>
+                <option value="md">md (dashboard)</option>
+                <option value="lg">lg (detail)</option>
+              </select>
+            </label>
+            <label className="flex shrink-0 items-center gap-1.5">
+              <span className="text-muted-foreground">State</span>
+              <select
+                className="h-7 rounded-md border bg-background px-1.5 text-xs"
+                value={state}
+                onChange={(e) => setState(e.target.value as PreviewState)}
+              >
+                <option value="ready">Ready</option>
+                <option value="loading">Loading</option>
+                <option value="empty">No rows</option>
+                <option value="error">Failed</option>
+                <option value="stale">Stale</option>
+              </select>
+            </label>
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={editor.undo}
+                disabled={!editor.canUndo}
+                className="h-7 px-2 text-xs"
+              >
+                <Undo2 className="size-3.5" aria-hidden="true" />
+                Undo
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => editor.reset(start)}
+                className="h-7 px-2 text-xs"
+              >
+                <RotateCcw className="size-3.5" aria-hidden="true" />
+                Reset
+              </Button>
+            </div>
+          </div>
+
+          {editor.issues.length > 0 ? (
+            <p role="alert" className="text-xs text-destructive">
+              {editor.issues[0]?.message} The previous chart is unchanged.
+            </p>
+          ) : null}
         </div>
+
         <BlockView
           key={`${dataset.id}-${block}`}
           dataset={shown}
@@ -940,6 +1125,77 @@ function StudioWorkspace({
             : {})}
         />
 
+        {/* Single unified disclosure for refused/incompatible chart types (zero duplication!) */}
+        <section
+          aria-label="Validator audit"
+          data-testid="validator-audit"
+          className="rounded-xl border bg-card"
+        >
+          {unsupportedOptions.length === 0 ? (
+            <p className="px-3 py-2 text-xs text-muted-foreground">
+              Every chart type fits this dataset.
+            </p>
+          ) : (
+            <>
+              <button
+                type="button"
+                aria-expanded={unsupportedOpen}
+                onClick={() => setUnsupportedOpen((prev) => !prev)}
+                className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-muted/40"
+              >
+                <span className="flex items-center gap-1.5">
+                  <ShieldAlert
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 text-muted-foreground"
+                  />
+                  <span>Doesn&apos;t fit this data ({unsupportedOptions.length})</span>
+                </span>
+                {unsupportedOpen ? (
+                  <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                )}
+              </button>
+
+              {unsupportedOpen ? (
+                <ul className="flex flex-col gap-1.5 border-t px-3 py-2.5">
+                  {unsupportedOptions.map((o) => {
+                    const audit = auditByType.get(o.type);
+                    const verbatimMessage =
+                      audit?.message ?? o.reason ?? "Not valid for this data.";
+                    const code = audit?.code ?? "unavailable";
+                    return (
+                      <li
+                        key={o.type}
+                        className="flex min-w-0 flex-col gap-1 rounded-md border bg-muted/30 px-2.5 py-2 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled
+                            aria-describedby={`unsupported-reason-${o.type}`}
+                            className="cursor-not-allowed font-medium text-muted-foreground"
+                          >
+                            {TYPE_LABELS[o.type]}
+                            <span id={`unsupported-reason-${o.type}`} className="sr-only">
+                              {" "}
+                              Unavailable: {verbatimMessage}
+                            </span>
+                          </button>
+                          <Badge variant="outline" className="font-mono text-[11px]">
+                            <code>{code}</code>
+                          </Badge>
+                        </div>
+                        <p className="break-words text-muted-foreground">{verbatimMessage}</p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </>
+          )}
+        </section>
+
         {warnings.length > 0 ? (
           <section
             aria-label="Parsing notes"
@@ -958,13 +1214,31 @@ function StudioWorkspace({
             </ul>
           </section>
         ) : null}
-
-        <ValidatorAudit entries={auditEntries} />
       </section>
 
-      <aside className="flex min-w-0 flex-col gap-4" aria-label="Export">
+      {/* Left sidebar: data source + instant field mapping (no duplicate chart-type selector!) */}
+      <aside
+        className="order-2 flex min-w-0 flex-col gap-4 lg:order-1"
+        aria-label="Data and mapping"
+      >
+        {sidebar}
+        <section className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-medium text-muted-foreground">Field mapping</h2>
+            <span className="text-[11px] text-muted-foreground">Instant · Undoable</span>
+          </div>
+          <StudioFieldMapping
+            dataset={dataset}
+            spec={spec}
+            onApply={(next) => editor.apply({ op: "replaceSpec", value: next })}
+          />
+        </section>
+      </aside>
+
+      {/* Right rail: pinned Share link + tabbed Code Panel (-65% height!) */}
+      <aside className="order-3 flex min-w-0 flex-col gap-3" aria-label="Export">
         <section
-          className="flex min-w-0 flex-col gap-2.5 rounded-lg border bg-card p-3"
+          className="flex min-w-0 flex-col gap-2.5 rounded-xl border bg-card p-3"
           aria-label="Share link"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -975,11 +1249,12 @@ function StudioWorkspace({
               variant="secondary"
               disabled={shareResult.tooLarge || !shareResult.hash}
               onClick={() => void handleCopyShareLink()}
+              className="h-8 text-xs"
             >
               {shareStatus === "copied" ? (
-                <Check aria-hidden="true" />
+                <Check className="size-3.5" aria-hidden="true" />
               ) : (
-                <Link2 aria-hidden="true" />
+                <Link2 className="size-3.5" aria-hidden="true" />
               )}
               <span>{shareStatus === "copied" ? "Link copied" : "Copy Share Link"}</span>
             </Button>
@@ -1055,123 +1330,236 @@ function StudioWorkspace({
           </p>
         </section>
 
-        <section className="flex min-w-0 flex-col gap-2" aria-label="React component">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-medium">React component</h2>
-            <CopyButton text={reactComponentCode} label="Copy React Component" />
+        {/* Tabbed Code Panel: React (.tsx) | Install CLI | ChartSpec | ChartDataset */}
+        <section
+          aria-label="Export code"
+          className="flex min-w-0 flex-col rounded-xl border bg-card"
+        >
+          <div
+            role="tablist"
+            aria-label="Export format"
+            className="flex flex-wrap items-center gap-1 border-b p-2"
+          >
+            {exportTabs.map((tab, index) => {
+              const selected = exportTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  ref={(el) => {
+                    exportTabRefs.current[index] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  id={`${exportTabsId}-tab-${tab.id}`}
+                  aria-selected={selected}
+                  aria-controls={`${exportTabsId}-panel-${tab.id}`}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => setExportTab(tab.id)}
+                  onKeyDown={(e) => handleExportTabKeyDown(e, index)}
+                  className={cn(
+                    "cursor-pointer rounded-md px-2 py-1 text-xs font-medium transition-colors",
+                    selected
+                      ? "bg-secondary text-secondary-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
-          {mode === "paste" ? (
-            <label className="flex min-w-0 cursor-pointer items-start gap-2 text-xs text-foreground">
-              <input
-                type="checkbox"
-                className="mt-0.5 size-4 shrink-0 rounded border border-input accent-primary"
-                checked={includePastedRowsInReact}
-                onChange={(e) => onIncludePastedRowsInReactChange(e.target.checked)}
-              />
-              <span className="min-w-0 break-words leading-relaxed">
-                Include pasted rows in React snippet{" "}
-                <span className="text-muted-foreground">
-                  (off by default — snippet keeps only the typed schema until you opt in)
+
+          <div className="flex min-w-0 flex-col gap-2.5 p-3">
+            {/* React (.tsx) panel */}
+            <div
+              role="tabpanel"
+              id={`${exportTabsId}-panel-react`}
+              aria-labelledby={`${exportTabsId}-tab-react`}
+              hidden={exportTab !== "react"}
+              className="flex min-w-0 flex-col gap-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="truncate font-mono text-xs text-muted-foreground">
+                  {componentNameFromBlock(block)}.tsx
                 </span>
-              </span>
-            </label>
-          ) : null}
-          <details className="min-w-0 rounded-md border bg-card">
-            <summary className="cursor-pointer select-none rounded-md px-3 py-2 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              Preview {componentNameFromBlock(block)}.tsx
-            </summary>
-            <div className="border-t p-2">
+                <StudioCopyButton
+                  text={reactComponentCode}
+                  label="Copy React Component"
+                  onCopied={() => setShowStarNudge(true)}
+                />
+              </div>
+              {mode === "paste" ? (
+                <label className="flex min-w-0 cursor-pointer items-start gap-2 text-xs text-foreground">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 shrink-0 rounded border border-input accent-primary"
+                    checked={includePastedRowsInReact}
+                    onChange={(e) => onIncludePastedRowsInReactChange(e.target.checked)}
+                  />
+                  <span className="min-w-0 break-words leading-relaxed">
+                    Include pasted rows in React snippet{" "}
+                    <span className="text-muted-foreground">
+                      (off by default — snippet keeps only the typed schema until you opt in)
+                    </span>
+                  </span>
+                </label>
+              ) : null}
               <CodeBlock
-                className="max-h-[320px] overflow-auto rounded-md bg-muted p-3 text-xs"
+                className="max-h-[340px] overflow-auto rounded-md border bg-muted p-3 text-xs break-words whitespace-pre-wrap"
                 data-testid="react-component-code"
               >
                 <code>{reactComponentCode}</code>
               </CodeBlock>
             </div>
-          </details>
-        </section>
 
-        <section className="flex min-w-0 flex-col gap-2" aria-label="Install CLI">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-medium">Install CLI</h2>
-            <CopyButton
-              text={cliCommand}
-              label="Copy shadcn add CLI"
-              trackInstallCopy={{ item: block, surface: "studio" }}
-            />
-          </div>
-          <CodeBlock
-            className="overflow-x-auto rounded-md border bg-muted p-3 text-xs"
-            data-testid="cli-install-command"
-          >
-            <code>{cliCommand}</code>
-          </CodeBlock>
-        </section>
-
-        <section className="flex min-w-0 flex-col gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-medium">ChartSpec</h2>
-            <CopyButton text={specJson} label="Copy ChartSpec" />
-          </div>
-          <CodeBlock
-            className="max-h-[420px] overflow-auto rounded-md border bg-muted p-3 text-xs"
-            data-testid="spec-json"
-          >
-            <code>{specJson}</code>
-          </CodeBlock>
-        </section>
-        {mode === "paste" ? (
-          <section className="flex min-w-0 flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-medium">ChartDataset</h2>
-              <CopyButton text={datasetJson} label="Copy ChartDataset" />
-            </div>
-            <CodeBlock
-              className="max-h-[320px] overflow-auto rounded-md border bg-muted p-3 text-xs"
-              data-testid="dataset-json"
+            {/* Install CLI panel */}
+            <div
+              role="tabpanel"
+              id={`${exportTabsId}-panel-cli`}
+              aria-labelledby={`${exportTabsId}-tab-cli`}
+              hidden={exportTab !== "cli"}
+              className="flex min-w-0 flex-col gap-2"
             >
-              <code>{datasetJson}</code>
-            </CodeBlock>
-          </section>
-        ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-xs text-muted-foreground">shadcn CLI</span>
+                <StudioCopyButton
+                  text={cliCommand}
+                  label="Copy shadcn add CLI"
+                  trackInstallCopy={{ item: block, surface: "studio" }}
+                  onCopied={() => setShowStarNudge(true)}
+                />
+              </div>
+              <CodeBlock
+                className="rounded-md border bg-muted p-3 text-xs break-all whitespace-pre-wrap"
+                data-testid="cli-install-command"
+              >
+                <code>{cliCommand}</code>
+              </CodeBlock>
+            </div>
+
+            {/* ChartSpec panel */}
+            <div
+              role="tabpanel"
+              id={`${exportTabsId}-panel-spec`}
+              aria-labelledby={`${exportTabsId}-tab-spec`}
+              hidden={exportTab !== "spec"}
+              className="flex min-w-0 flex-col gap-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-xs text-muted-foreground">ChartSpec JSON</span>
+                <StudioCopyButton
+                  text={specJson}
+                  label="Copy ChartSpec"
+                  onCopied={() => setShowStarNudge(true)}
+                />
+              </div>
+              <CodeBlock
+                className="max-h-[360px] overflow-auto rounded-md border bg-muted p-3 text-xs break-words whitespace-pre-wrap"
+                data-testid="spec-json"
+              >
+                <code>{specJson}</code>
+              </CodeBlock>
+            </div>
+
+            {/* ChartDataset panel (paste mode) */}
+            {mode === "paste" ? (
+              <div
+                role="tabpanel"
+                id={`${exportTabsId}-panel-dataset`}
+                aria-labelledby={`${exportTabsId}-tab-dataset`}
+                hidden={exportTab !== "dataset"}
+                className="flex min-w-0 flex-col gap-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-xs text-muted-foreground">ChartDataset JSON</span>
+                  <StudioCopyButton
+                    text={datasetJson}
+                    label="Copy ChartDataset"
+                    onCopied={() => setShowStarNudge(true)}
+                  />
+                </div>
+                <CodeBlock
+                  className="max-h-[360px] overflow-auto rounded-md border bg-muted p-3 text-xs break-words whitespace-pre-wrap"
+                  data-testid="dataset-json"
+                >
+                  <code>{datasetJson}</code>
+                </CodeBlock>
+              </div>
+            ) : null}
+
+            {showStarNudge ? (
+              <p
+                data-testid="post-copy-star-nudge"
+                className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-xs text-muted-foreground"
+              >
+                <span>Like Chartpatch?</span>
+                <a
+                  href={GITHUB_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4 hover:no-underline"
+                >
+                  <Star className="size-3.5" aria-hidden="true" />
+                  <span>Star on GitHub</span>
+                </a>
+              </p>
+            ) : null}
+          </div>
+        </section>
       </aside>
     </div>
   );
 }
 
-function ValidatorAudit({ entries }: { entries: ValidatorAuditEntry[] }) {
+function StudioCopyButton({
+  text,
+  label,
+  trackInstallCopy,
+  onCopied,
+}: {
+  text: string;
+  label: string;
+  trackInstallCopy?: InstallCopyTrack;
+  onCopied?: () => void;
+}) {
+  const [copied, setCopied] = React.useState(false);
+  const timerRef = React.useRef<number | null>(null);
+
+  React.useEffect(
+    () => () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    },
+    [],
+  );
+
   return (
-    <section
-      aria-label="Validator audit"
-      data-testid="validator-audit"
-      className="flex min-w-0 flex-col gap-2.5 rounded-lg border bg-card p-3.5"
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      className="h-7 px-2 text-xs"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          cue("wink");
+          if (trackInstallCopy) {
+            captureEvent("install_command_copied", trackInstallCopy);
+          }
+          onCopied?.();
+          if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+          timerRef.current = window.setTimeout(() => setCopied(false), 1800);
+        } catch {
+          setCopied(false);
+        }
+      }}
     >
-      <div className="flex items-center gap-2">
-        <ShieldAlert aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        <h2 className="text-sm font-medium">Validator audit — what your data rules out</h2>
-      </div>
-      {entries.length === 0 ? (
-        <p className="text-xs text-muted-foreground">
-          Every chart type passes validation for this dataset.
-        </p>
+      {copied ? (
+        <Check className="size-3.5" aria-hidden="true" />
       ) : (
-        <ul className="flex min-w-0 flex-col gap-2">
-          {entries.map((entry) => (
-            <li
-              key={entry.type}
-              className="flex min-w-0 flex-col gap-1 rounded-md border bg-muted/30 px-2.5 py-2 text-xs"
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium text-foreground">{AUDIT_TYPE_LABELS[entry.type]}</span>
-                <Badge variant="outline" className="font-mono text-[11px]">
-                  <code>{entry.code}</code>
-                </Badge>
-              </div>
-              <p className="break-words text-muted-foreground">{entry.message}</p>
-            </li>
-          ))}
-        </ul>
+        <Copy className="size-3.5" aria-hidden="true" />
       )}
-    </section>
+      <span>{copied ? "Copied" : label}</span>
+    </Button>
   );
 }

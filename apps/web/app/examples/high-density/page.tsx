@@ -3,21 +3,18 @@ import { PageHeader } from "@/components/page-header";
 import { HighDensityDemo } from "./demo";
 
 export const metadata: Metadata = {
-  title: "High-density Canvas · Chartpatch",
+  title: "High-density · Chartpatch",
   description:
-    "Interactive 50,000-point showcase running the opt-in @chartpatch/echarts Canvas and SVG engine over deterministic synthetic telemetry.",
+    "50,000 points, still smooth on canvas. Interactive @chartpatch/echarts Canvas and SVG engine with live render timing, side-by-side comparison, and an exact-value table.",
 };
 
 export default function HighDensityPage() {
   return (
     <main>
-      <PageHeader title="High-density Canvas" icon="line">
-        Opt-in <code className="font-mono text-[0.92em]">@chartpatch/echarts</code> Canvas and SVG
-        engine over deterministic synthetic telemetry (up to 50,000 points), compiling the same
-        validated <code className="font-mono text-[0.92em]">ChartSpec</code> contract with
-        zero-remount theme syncing and an exact-value table.
+      <PageHeader title="High-density" icon="scatter" variant="compact">
+        50,000 points, still smooth on canvas.
       </PageHeader>
-      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8">
+      <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3">
         <HighDensityDemo />
       </div>
     </main>
