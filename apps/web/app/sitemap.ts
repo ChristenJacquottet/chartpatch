@@ -57,7 +57,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.85,
     },
     {
-      url: `${origin}/examples/liveboard`,
+      url: `${origin}/examples/patchboard`,
       changeFrequency: "weekly",
       priority: 0.8,
     },

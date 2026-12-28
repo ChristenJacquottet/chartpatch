@@ -30,7 +30,7 @@ describe("site navigation data", () => {
     expect(EXAMPLE_ENTRIES.map((e) => [e.group, e.label, e.href])).toEqual([
       ["ask", "Chat", "/examples/chat"],
       ["ask", "AI SDK starter", "/examples/ai-sdk-starter"],
-      ["explore", "Liveboard", "/examples/liveboard"],
+      ["explore", "Patchboard", "/examples/patchboard"],
       ["explore", "Workbench", "/examples/workbench"],
       ["ship", "Dashboard", "/examples/dashboard"],
       ["ship", "High-density", "/examples/high-density"],
@@ -52,13 +52,13 @@ describe("site navigation data", () => {
     expect(currentDestination("/docs/theming")?.label).toBe("Docs");
     expect(currentDestination("/docs/agents")?.label).toBe("Agents");
     expect(currentDestination("/examples")?.label).toBe("Examples");
-    expect(currentDestination("/examples/liveboard")?.label).toBe("Examples");
+    expect(currentDestination("/examples/patchboard")?.label).toBe("Examples");
     expect(currentDestination("/examples/high-density")?.label).toBe("Examples");
     expect(currentDestination("/examples/ai-sdk-starter")?.label).toBe("Examples");
     expect(currentDestination("/")?.label).toBeUndefined();
 
     expect(currentExample("/examples")).toBeUndefined();
-    expect(currentExample("/examples/liveboard")?.label).toBe("Liveboard");
+    expect(currentExample("/examples/patchboard")?.label).toBe("Patchboard");
     expect(currentExample("/examples/ai-sdk-starter")?.label).toBe("AI SDK starter");
     expect(currentExample("/examples/high-density")?.label).toBe("High-density");
   });

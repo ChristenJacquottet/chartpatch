@@ -83,7 +83,7 @@ describe("sitemap", () => {
       "https://chartpatch.dev/playground",
       "https://chartpatch.dev/examples",
       "https://chartpatch.dev/examples/workbench",
-      "https://chartpatch.dev/examples/liveboard",
+      "https://chartpatch.dev/examples/patchboard",
       "https://chartpatch.dev/examples/high-density",
       "https://chartpatch.dev/examples/chat",
       "https://chartpatch.dev/examples/dashboard",
