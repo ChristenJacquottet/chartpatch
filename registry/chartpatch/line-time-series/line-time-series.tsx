@@ -30,6 +30,9 @@ import {
 
 export const LINE_TIME_SERIES_VARIANTS = ["default", "dashed", "glow"] as const;
 
+/** `showDots="auto"` marks every point while the chart has fewer rows than this. */
+const AUTO_DOTS_MAX_ROWS = 12;
+
 export interface LineTimeSeriesProps {
   dataset: ChartDataset;
   /** A line ChartSpec over a date field; one or several series. */
@@ -43,14 +46,16 @@ export interface LineTimeSeriesProps {
   onMarkContextMenu?: (event: ChartMarkContextMenuEvent) => void;
   referenceLines?: readonly ChartReferenceLine[];
   tooltipHint?: string;
+  /** Mark every point with a dot. `"auto"` does so for charts with fewer than 12 rows. Default `false`. */
+  showDots?: boolean | "auto";
   actions?: React.ReactNode;
   locale?: string;
   className?: string;
 }
 
 /**
- * One or several temporal series in time order. Points stay hidden until hover; missing
- * values leave gaps (v0.1 never connects nulls).
+ * One or several temporal series in time order. Points stay hidden until hover unless
+ * `showDots` is set; missing values leave gaps (v0.1 never connects nulls).
  */
 export function LineTimeSeries({
   dataset,
@@ -61,6 +66,7 @@ export function LineTimeSeries({
   onMarkContextMenu,
   referenceLines,
   tooltipHint,
+  showDots = false,
   className,
   ...card
 }: LineTimeSeriesProps) {
@@ -69,6 +75,7 @@ export function LineTimeSeries({
   const { hidden, toggle } = useHiddenSeries();
   const paint = useSeriesPaint(model.variant, model.series);
   const validReferenceLines = referenceLines?.filter((line) => Number.isFinite(line.value)) ?? [];
+  const dots = showDots === "auto" ? model.data.length < AUTO_DOTS_MAX_ROWS : showDots;
   const hint = tooltipHint?.trim() || undefined;
 
   const formatTooltipRow = (value: unknown, _name: unknown, item: { dataKey?: unknown }) => (
@@ -217,7 +224,11 @@ export function LineTimeSeries({
               strokeWidth={2}
               strokeDasharray={paint.strokeDasharray}
               filter={paint.filter}
-              dot={false}
+              dot={
+                dots
+                  ? { r: 3, strokeWidth: 0, fill: paint.stroke(s.key), fillOpacity: s.opacity }
+                  : false
+              }
               activeDot={{ r: 4, strokeWidth: 0 }}
               connectNulls={false}
               {...reveal}
