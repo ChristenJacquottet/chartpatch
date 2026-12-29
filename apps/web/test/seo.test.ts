@@ -5,7 +5,13 @@ import robots from "../app/robots";
 import sitemap from "../app/sitemap";
 import { serializeJsonLd } from "../components/json-ld";
 import { BLOG_SLUGS, getBlogPost } from "../lib/blog";
-import { buildVideoObjectSchema, getBlogVideos, WATCH_PATCH_VIDEOS_SLUG } from "../lib/blog-videos";
+import {
+  buildVideoObjectSchema,
+  getBlogVideos,
+  postText,
+  shareHref,
+  WATCH_PATCH_VIDEOS_SLUG,
+} from "../lib/blog-videos";
 import { DOC_ORDER } from "../lib/docs";
 import { BLOCKS } from "../lib/examples";
 
@@ -207,6 +213,31 @@ describe("blog video showcase", () => {
       expect(Math.max(...ends), video.captions).toBeLessThanOrEqual(
         Number.parseFloat(video.duration),
       );
+    }
+  });
+
+  it("gives each platform one post that fits and one honest way to share it", () => {
+    const videos = getBlogVideos(WATCH_PATCH_VIDEOS_SLUG) ?? [];
+    expect(videos.map((v) => v.platform)).toEqual(["demo", "x", "shorts", "linkedin"]);
+    const pageUrl = `https://chartpatch.dev/blog/${WATCH_PATCH_VIDEOS_SLUG}`;
+
+    for (const video of videos) {
+      const post = postText(video);
+      expect(post.startsWith(`${video.title}\n\n`), video.id).toBe(true);
+      expect(post.endsWith("\n\nchartpatch.dev"), video.id).toBe(true);
+      // docs/brand.md: Patch never quotes a value, and nothing claims what we cannot show.
+      expect(post, video.id).not.toMatch(/[$€£]\d|\b100%|\bfirst\b|\bofficial\b/i);
+
+      const share = shareHref(video, pageUrl);
+      if (video.platform === "x") {
+        // X counts every address as 23 characters.
+        expect(post.replace("chartpatch.dev", "x".repeat(23)).length).toBeLessThanOrEqual(280);
+        expect(new URL(share!).searchParams.get("text")).toBe(post);
+      } else if (video.platform === "linkedin") {
+        expect(new URL(share!).searchParams.get("url")).toBe(pageUrl);
+      } else {
+        expect(share, video.id).toBeNull();
+      }
     }
   });
 

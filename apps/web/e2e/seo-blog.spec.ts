@@ -156,7 +156,7 @@ test.describe("technical SEO & blog", () => {
     });
   }
 
-  test("video showcase post renders 4 MP4 videos, posters, downloads, VideoObject JSON-LD, and /md route", async ({
+  test("video showcase post renders 4 MP4 videos, posters, players, downloads, VideoObject JSON-LD, and /md route", async ({
     page,
     request,
   }) => {
@@ -215,7 +215,6 @@ test.describe("technical SEO & blog", () => {
         const video = node as HTMLVideoElement;
         const source = video.querySelector("source");
         return {
-          controls: video.controls,
           muted: video.muted,
           captions: video.querySelector("track[kind=captions]")?.getAttribute("src"),
           playsInline: video.playsInline,
@@ -230,7 +229,6 @@ test.describe("technical SEO & blog", () => {
     );
 
     for (const meta of videoMeta) {
-      expect(meta.controls).toBe(true);
       expect(meta.muted, "Play must be heard").toBe(false);
       expect(meta.playsInline).toBe(true);
       expect(meta.preload).toBe("metadata");
@@ -270,6 +268,40 @@ test.describe("technical SEO & blog", () => {
         .toBe(true);
     }
 
+    // The browser's own controls are off, so every clip needs a deck that does their job.
+    const players = page.getByRole("group", { name: /^Player:/ });
+    await expect(players).toHaveCount(4);
+    for (let i = 0; i < 4; i++) {
+      const deck = players.nth(i);
+      for (const name of ["Play", "Captions", "Mute", "Full screen"]) {
+        await expect(deck.getByRole("button", { name, exact: true })).toBeVisible();
+      }
+      await expect(deck.getByRole("slider", { name: "Seek" })).toBeVisible();
+    }
+    const deck = players.first();
+    await deck.getByRole("button", { name: "Mute" }).click();
+    await expect(deck.getByRole("button", { name: "Mute" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(await videos.first().evaluate((v: HTMLVideoElement) => v.muted)).toBe(true);
+    await deck.getByRole("button", { name: "Captions" }).click();
+    expect(await videos.first().evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode)).toBe(
+      "showing",
+    );
+
+    // They all talk, so starting one stops the one before it. Chromium without H.264 says so.
+    await deck.getByRole("button", { name: "Play" }).click();
+    if (videoMeta.every((m) => m.canPlayMp4 !== "")) {
+      await expect(deck.getByRole("button", { name: "Pause" })).toBeVisible();
+      await players.nth(1).getByRole("button", { name: "Play" }).click();
+      await expect(players.nth(1).getByRole("button", { name: "Pause" })).toBeVisible();
+      await expect(deck.getByRole("button", { name: "Play" })).toBeVisible();
+      await players.nth(1).getByRole("button", { name: "Pause" }).click();
+    } else {
+      await expect(deck.getByRole("alert")).toContainText("Download the MP4 instead");
+    }
+
     const downloadLinks = page.getByRole("link", { name: /^Download MP4:/ });
     await expect(downloadLinks).toHaveCount(4);
     for (let i = 0; i < 4; i++) {
@@ -280,6 +312,48 @@ test.describe("technical SEO & blog", () => {
 
     expect(consoleErrors, "console errors").toEqual([]);
     expect(pageErrors, "page errors").toEqual([]);
+  });
+
+  test("each video card copies the post it shows and opens the right composer", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      navigator.clipboard.writeText = async (text) => {
+        document.documentElement.dataset.copied = text;
+      };
+    });
+    await page.goto(`/blog/${VIDEO_SHOWCASE_SLUG}`);
+    const copied = () => page.evaluate(() => document.documentElement.dataset.copied ?? "");
+    const cards = page.locator("article[id]");
+    await expect(cards).toHaveCount(4);
+
+    for (const [i, platform] of [
+      "Product demo · 16:9",
+      "X / Twitter · 1:1",
+      "Shorts / Reels · 9:16",
+      "LinkedIn · 9:16",
+    ].entries()) {
+      const card = cards.nth(i);
+      await expect(card.locator("header")).toContainText(platform);
+      await card.getByRole("button", { name: "Copy post" }).click();
+      await expect(card.getByRole("button", { name: "Copied" })).toBeVisible();
+      const post = await copied();
+      expect(post.endsWith("chartpatch.dev")).toBe(true);
+      const shown = ((await card.textContent()) ?? "").replace(/\s+/g, " ");
+      for (const line of post.split("\n").filter(Boolean)) expect(shown).toContain(line);
+    }
+
+    await cards.first().getByRole("button", { name: "Copy link" }).click();
+    await expect.poll(copied).toMatch(/\/blog\/watch-patch-catch-chart-crimes#launch-hero-16x9$/);
+
+    await expect(page.getByRole("link", { name: /Share on X/ })).toHaveAttribute(
+      "href",
+      /^https:\/\/x\.com\/intent\/post\?text=/,
+    );
+    await expect(page.getByRole("link", { name: /Share on LinkedIn/ })).toHaveAttribute(
+      "href",
+      /^https:\/\/www\.linkedin\.com\/sharing\/share-offsite\/\?url=https/,
+    );
   });
 
   test("privacy doc renders transparently with 0 overflow, axe clean in light/dark, and 0 PostHog requests", async ({

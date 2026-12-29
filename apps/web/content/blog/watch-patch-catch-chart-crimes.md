@@ -1,66 +1,86 @@
 ---
-title: "Watch Patch Catch Chart Crimes: Launch Videos & Animated Reels"
-description: Watch and download four animated shorts in which Patch, our mascot, does the talking—zero-row privacy, donut-of-averages refusals, five AI chart crimes, and the full chartpatch.dev launch trailer—rendered frame by frame from Patch's real 2D SVG rig.
+title: Watch Patch Catch Chart Crimes
+description: The model picks the chart and never sees a row. Your server checks it, and sends a misleading one back to be fixed. The code lands in your repo. Four short films show how.
 publishedAt: 2026-12-27
 author: Christen Jacquottet
-readingTime: 5 min read
-tags: Launch, Patch Mascot, Chart Crimes, Zero-Row Architecture
+readingTime: 3 min read
+tags: Launch, Zero-Row Architecture, Chart Crimes, Patch Mascot
 ---
 
-# Watch Patch Catch Chart Crimes: Launch Videos & Animated Reels
+# Watch Patch Catch Chart Crimes
 
-Charts that lie rarely throw an exception. They just render a clean donut of regional averages, stack percentages past 100%, or quietly copy customer rows into a third-party LLM prompt.
+The usual way to get a chart out of an AI chat is to paste the query result into the prompt and hope. Chartpatch works differently in three ways:
 
-To show how Chartpatch stops those failures before a pixel renders, we rendered four short animated films starring **Patch**—our bar-chart mascot who wears an eyepatch so the model draws your charts without ever seeing your rows. Turn your sound on: Patch tells the story in its own voice. All four MP4s are embedded above for instant playback and one-click download in widescreen (`16:9`), square (`1:1`), and vertical (`9:16`) formats.
+1. **The model never sees a row.** It gets a dataset ID, column names, types, and a row count. Your server keeps the data and draws the chart from it.
+2. **Misleading charts get refused.** A validator on your server checks every proposed chart against the real dataset. A bad one goes back with the reason, and the model fixes its own spec.
+3. **The code is yours.** The shadcn CLI copies the chart into your repo. It is React and Recharts, in your theme.
 
-## How we rendered them from Patch's real 2D SVG rig
+Patch is our mascot: a bar chart with an eyepatch, because it draws your data without looking at it.
 
-None of these videos are screen recordings or hand-keyframed motion graphics. Every clip is generated deterministically in code by [`scripts/render-patch-videos.ts`](https://github.com/ChristenJacquottet/chartpatch/blob/main/scripts/render-patch-videos.ts):
+## One bad chart, start to finish
 
-- **Pure function of time.** Each frame at time `t` is computed analytically—damped springs, eased tracks, and Patch's live 2D SVG rig from `apps/web/lib/brand`—with zero browser clocks and zero randomness. Recorded sounds are kept on disk, so running the script twice produces identical frames.
-- **Real validator refusals and insights.** Before rendering a single frame, the script runs our synthetic datasets (`fixtures/datasets/`) through `validateDataset()`, `validateChart()`, and `summarizeInsights()` from `@chartpatch/core`. Every `CHART_INVALID` code and error message stamped on screen (`donut-not-additive`, `stack-not-additive`, `duplicate-keys`, `waterfall-role-required`) comes straight from the real validator—if a bad chart ever passed, the render aborts.
-- **Self-hosted typography and platform safe areas.** Headless Playwright Chromium loads the site's exact self-hosted fonts (`Dela Gothic One`, `Instrument Sans`, `Geist Mono`, and `Pixelify Sans` strictly for what the model sees), checks that settled captions stay inside mobile safe areas, and pipes raw PNG frames in strict order into FFmpeg at 30 fps (`libx264` High, `yuv420p`, BT.709 color tags so Lilac stays Lilac everywhere, `-movflags +faststart`).
-- **A voice made for Patch.** Patch speaks in the first person with a synthetic character voice we designed for the mascot in ElevenLabs: small, quick, and a little too pleased with itself. We recorded several takes of every line and kept the ones with the best timing.
-- **Lip-sync from the recording itself.** Each recording comes back with a timestamp for every character. The script turns those into lip shapes—closed on *m* and *p*, wide on *ee*, round on *oo*—and scales them by how loud Patch is at that moment, 30 times a second. When the line ends, the mouth settles back into Patch's mood.
-- **Effects on the exact frame.** The stamp, the buzzer, the whooshes, the keystrokes, and the chime at `rows: 0` are generated once, then placed by the same timeline that draws the picture, so a stamp is heard on the frame where it lands.
-- **Music that knows when to be quiet.** Each film has its own instrumental, and its scenes are counted in beats, so the cuts land on them. Sidechain compression ducks the music whenever Patch talks. The final mix is 48 kHz stereo AAC, mastered to about −14 LUFS with true peaks below −1.5 dBTP.
-- **Still clear on mute.** The big on-screen type carries each story by itself, and every player above has captions.
+Someone asks for average revenue by region as a donut. The model proposes one. Averages don't add up to a whole, so the slices would mean nothing. This is what the model gets back instead of a chart:
 
-## Inside the four cuts
+```json
+{
+  "code": "donut-not-additive",
+  "message": "Field \"avg_revenue\" is not additive, so it cannot be shown as parts of a whole.",
+  "path": ["value"]
+}
+```
 
-### 1. The Launch Trailer (`16:9` · `1920×1080` · `29.4s`)
+That is enough to act on. The model changes the donut to bars and calls the tool again. Your user gets the chart with every number. The model gets this about the data:
 
-Built for LinkedIn, X, and YouTube. Patch introduces the zero-row boundary—your user sees a full year of revenue (`$4,406,860`) down to the dollar while the model receives only field metadata and `rowCount: 36` (`rows sent to the model: 0`). From there it tours a live `donut-not-additive` refusal and repair, four analytical chart blocks (`combo-bar-line`, `funnel-conversion`, `waterfall-variance`, `heatmap-matrix`), zero-refetch presentation edits, and the opt-in 50,000-point Apache ECharts Canvas preview.
+```json
+{
+  "id": "ds_9f2a",
+  "fields": [
+    { "id": "region", "type": "string", "role": "dimension", "nullable": false },
+    {
+      "id": "avg_revenue",
+      "type": "number",
+      "role": "measure",
+      "nullable": false,
+      "unit": "currency",
+      "currency": "USD",
+      "aggregation": "avg"
+    }
+  ],
+  "rowCount": 4
+}
+```
 
-### 2. Five Chart Crimes Your AI Keeps Committing (`1:1` · `1080×1080` · `20.1s`)
+You decide how many tries it gets. If they run out, show the exact values in a table.
 
-Built for square social feeds. A fast line-up of five real failures stopped at the contract boundary:
+## The four films
 
-1. **A donut of averages** — refused with `donut-not-additive`.
-2. **Stacked percentages** — refused with `stack-not-additive`.
-3. **Two Easts, silently summed** — refused with `duplicate-keys`.
-4. **Totals counted twice in a waterfall** — refused with `waterfall-role-required`.
-5. **Customer rows in the prompt** — blocked by `chartTool()`, keeping `rows sent to the model: 0`.
+- [**The model wears the patch**](/videos/03-linkedin-x-launch-hero-16x9.mp4) (16:9, 29 seconds). The whole idea in one trailer: what your user sees, what the model sees, a refusal, a repair, and the install.
+- [**5 chart crimes your AI keeps committing**](/videos/04-social-five-chart-crimes-1x1.mp4) (1:1, 20 seconds). A donut of averages, stacked percentages, two Easts added together in silence, totals counted twice in a waterfall, and customer rows in the prompt.
+- [**Your AI just lied on your revenue chart**](/videos/01-tiktok-donut-of-averages-9x16.mp4) (9:16, 20 seconds). The donut above, refused and repaired.
+- [**Stop sending database rows to the model**](/videos/02-tiktok-zero-row-privacy-9x16.mp4) (9:16, 19 seconds). What the model sees next to what your user sees.
 
-### 3. Donut of Averages Refusal (`9:16` · `1080×1920` · `20s`)
+## What it can't catch
 
-Built for TikTok, Reels, and YouTube Shorts. A user asks for average revenue by region as a donut. The model proposes `type: "donut"` on `avg_revenue`, Patch stamps `REFUSED` (`donut-not-additive`), and the model repairs the spec to `type: "bar"` on the very next turn—without seeing a single row of revenue data.
+The validator checks whether a chart is honest about its data, not whether it is the chart you meant. Ask for revenue, and a chart of cost still passes if it is well formed.
 
-### 4. Zero-Row Privacy Boundary (`9:16` · `1080×1920` · `19.2s`)
+Zero rows also covers Chartpatch's own tool, not your whole app. Keep row values out of your other tools, your column names, and your system prompt too. [Why we stopped sending database rows to LLMs](/blog/why-we-stopped-sending-database-rows-to-llms-for-charts) covers the traps, including the one that leaks rows on a follow-up question.
 
-Built for TikTok, Reels, and YouTube Shorts. A side-by-side split between **What the model sees** (`datasetId`, field schema, `rowCount: 36`, `rows: 0`) and **What your user sees** (the multi-region line chart, deterministic insight pills like `Trend +13.6%`, and exact rows), paired with the SDKs and data sources Chartpatch plugs into—Vercel AI SDK, assistant-ui, OpenAI, Anthropic, Gemini, MCP Apps, Postgres, Drizzle, Prisma, DuckDB, Cube, and Metabase.
+## How we made the films
 
-## Try what Patch just showed you
+No screen recording and no keyframes. [One script](https://github.com/ChristenJacquottet/chartpatch/blob/main/scripts/render-patch-videos.ts) draws every frame from the same artwork as this site.
 
-Copy a chart block directly into your React project with the shadcn CLI—no runtime theme lock-in, full code ownership:
+- **The refusals are real.** Before it draws anything, the script runs each bad chart through the validator. If one passed, the render would stop.
+- **The mouth follows the voice.** Patch has a synthetic voice made for it in ElevenLabs. The timing and loudness of each recording set the shape of its mouth, 30 times a second.
+- **The stamp lands on its frame.** One timeline places the picture and the sound effects, and the music drops whenever Patch talks.
+- **They work on mute.** The big type tells the story by itself, and every film has captions.
+
+## Try it
 
 ```bash
 npx shadcn@4.23.0 add https://chartpatch.dev/r/bar-basic.json
 ```
 
-Or explore the interactive demos behind every clip right in your browser:
-
-- Trigger all five live validator refusals and inspect the row-free model payload in the [Analytics Workbench](/examples/workbench).
-- Paste your own browser-only CSV or JSON data, switch chart types, and test `validateChart()` live in [Studio](/playground).
-- Test drill-down, cross-filtering, pinning, underlying data drawers, and formula-safe exports in the [BI Liveboard](/examples/liveboard).
-- Dive deeper into the validator rules in [Seven chart crimes LLMs commit (and how to catch them before a pixel renders)](/blog/seven-chart-crimes-llms-commit-and-how-to-catch-them).
+- [AI SDK starter](/examples/ai-sdk-starter): run the donut above and read each request the model got.
+- [Workbench](/examples/workbench): open the Prompt Inspector, then try to break the validator.
+- [Patchboard](/examples/patchboard): right-click any mark to drill in, exclude it, or see its rows.
+- [Seven chart crimes LLMs commit](/blog/seven-chart-crimes-llms-commit-and-how-to-catch-them): the rules behind each refusal.

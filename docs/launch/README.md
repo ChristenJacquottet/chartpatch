@@ -17,6 +17,7 @@ Prepared for SPEC.md §22.2. Every item is a draft for the owner. Nothing has be
 | "Connect ThoughtSpot" guide | `docs/thoughtspot-integration.md` and `/docs/thoughtspot` | — |
 | Embedded UI versus Chartpatch comparison | `/docs/thoughtspot` ("Embedded UI versus Chartpatch rendering") | — |
 | Contribution guide and issue templates | `CONTRIBUTING.md`, `.github/ISSUE_TEMPLATE/` | — |
+| Flagship film (58 s), 15 s hook, and launch posts for Hacker News, X, and LinkedIn | Shot list, captions, corner stills, and drafts written. Not recorded, not posted. The Hacker News comment must be rewritten by the owner | [SCREEN_STUDIO_AND_SOCIAL_KIT.md](SCREEN_STUDIO_AND_SOCIAL_KIT.md) |
 | Release notes | Changesets; first entry written at the release candidate (Phase 5) | — |
 
-No testimonials, adoption counts, sponsorships, or performance claims appear in these drafts. Performance figures in the README come only from `docs/performance.md`.
+No testimonials, adoption counts, sponsorships, or performance claims appear in these drafts. Performance figures in the README come only from `docs/performance.md`. The social kit quotes the scripted benchmark and labels it as scripted each time.

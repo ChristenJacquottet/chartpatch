@@ -4,6 +4,19 @@ Update this file at the end of every phase or meaningful slice (SPEC.md §24). R
 
 _Last updated: 2026-12-28_
 
+## Launch video post and social kit — 2026-12-28
+
+- **Blog post:** `/blog/watch-patch-catch-chart-crimes` shows the four launch films as platform cards (product demo, X, Shorts and Reels, LinkedIn) at their true ratios, next to three tiles that state what Chartpatch does. Each card copies its post, shares or copies a link, and downloads the MP4. The players have their own controls, and starting one pauses the others. The copy is shorter.
+- **Launch kit:** [`docs/launch/SCREEN_STUDIO_AND_SOCIAL_KIT.md`](launch/SCREEN_STUDIO_AND_SOCIAL_KIT.md) has a shot list for a 58-second film and a 15-second hook, corner stills of Patch, captions, and drafts for Hacker News, X and LinkedIn. Nothing is recorded or posted.
+
+Gates run on this branch:
+
+- `pnpm lint`, `pnpm typecheck` and `pnpm check:secrets` passed. `pnpm test` passed 1,024 tests across the workspace.
+- `pnpm build:site` passed. All 179 Chromium tests passed against that production build with eight workers.
+- `pnpm benchmark` and `pnpm eval:recovery` (13 tests) passed. Both use scripted models, so no real model was measured.
+- `npx shadcn@4.23.0 add https://chartpatch.dev/r/bar-basic.json` added 10 files to an empty project from the live registry. That project was not built.
+- Playback, captions and full screen were checked by hand in desktop Chrome only. Safari, Firefox and phones were not checked.
+
 ## Wave 1 interface upgrades (#32, #33, #34, #35) — 2026-12-28
 
 - **Navigation (#32):** a compact 56 px `PageHeader`, an Examples menu in the header, and an `/examples` index. The chart type picker names combo, funnel, waterfall and heatmap charts.

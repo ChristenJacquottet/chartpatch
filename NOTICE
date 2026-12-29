@@ -34,6 +34,9 @@ Reference app only (not part of any published package or registry block):
   ai-sdk.dev), and assistant-ui (apps/docs/public/brand/logotype.svg in its
   repository) to name what Chartpatch works with. They are trademarks of their
   owners, who do not endorse Chartpatch.
+- The launch video post shows the logos of X, LinkedIn, and YouTube Shorts
+  (paths from Simple Icons, CC0-1.0) to say which platform each cut is sized
+  for. They are trademarks of their owners, who do not endorse Chartpatch.
 
 All datasets under fixtures/ are synthetic and generated for this project.
 

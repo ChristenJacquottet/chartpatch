@@ -15,12 +15,16 @@ export function CopyButton({
   text,
   label,
   compact = false,
+  variant = "ghost",
+  className,
   trackInstallCopy,
 }: {
   text: string | (() => string);
   label: string;
   /** Icon only; the label stays available to assistive technology. */
   compact?: boolean;
+  variant?: React.ComponentProps<typeof Button>["variant"];
+  className?: string;
   /** Optional cookieless install-copy analytics metadata (serializable from RSC). */
   trackInstallCopy?: InstallCopyTrack;
 }) {
@@ -29,7 +33,8 @@ export function CopyButton({
     <Button
       type="button"
       size="sm"
-      variant="ghost"
+      variant={variant}
+      className={className}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(typeof text === "function" ? text() : text);
