@@ -218,25 +218,30 @@ function convertBigQueryCell(
 ): unknown {
   if (value === null || value === undefined) return null;
 
+  if (isStrictInteger) {
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      const normalized = /^\+(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed) ? trimmed.slice(1) : trimmed;
+      if (normalized.includes(".")) {
+        return { __invalidInteger: true };
+      }
+      if (targetType === "decimal" || targetType === "number") {
+        return normalized;
+      }
+      return value;
+    }
+    if (typeof value === "number" && Number.isFinite(value) && !Number.isInteger(value)) {
+      return { __invalidInteger: true };
+    }
+  }
+
   if (
     (kind === "numeric" || kind === "int64") &&
     (targetType === "decimal" || targetType === "number")
   ) {
     if (typeof value === "string") {
       const trimmed = value.trim();
-      const normalized = /^\+(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed) ? trimmed.slice(1) : trimmed;
-      if (isStrictInteger && normalized.includes(".")) {
-        return { __invalidInteger: true };
-      }
-      return normalized;
-    }
-    if (
-      typeof value === "number" &&
-      isStrictInteger &&
-      Number.isFinite(value) &&
-      !Number.isInteger(value)
-    ) {
-      return { __invalidInteger: true };
+      return /^\+(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed) ? trimmed.slice(1) : trimmed;
     }
     return value;
   }
@@ -691,7 +696,8 @@ export function fromBigQueryResult(
     const declaredType = override?.type ?? mappedFieldType(kind);
     const effectiveTimeZone = override?.timeZone;
 
-    const isStrictInteger = kind === "int64" && override?.type === undefined;
+    // Enforce wire-level integer strictness before any options.fields type override.
+    const isStrictInteger = kind === "int64";
     const rawValues: unknown[] = new Array(rows.length);
     let colIntegerIssues = 0;
     for (let r = 0; r < rows.length; r++) {

@@ -2206,4 +2206,174 @@ describe("PR #53 review regressions (B1-B6 and nits)", () => {
     expect(invalidOffsetCal.ok).toBe(false);
     expect(issueCodes(invalidOffsetCal)).toContain("invalid-value");
   });
+
+  it("Round 3 #1: enforces conservative identifier allowlist on Snowflake column names (blocking COUNT_IF(PHONE IN (...)))", () => {
+    const res = fromSnowflakeResult(
+      {
+        resultSetMetaData: {
+          numRows: 1,
+          rowType: [
+            { name: "Order Date", type: "date" },
+            { name: "COUNT_IF(PHONE IN (15550100123))", type: "fixed", scale: 0 },
+            { name: "End Date", type: "date" },
+          ],
+        },
+        data: [["2026-01-01", "4", "2026-01-31"]],
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(validateDataset(res.value).ok).toBe(true);
+    // Normal human aliases stay untouched.
+    expect(res.value.fields[0]).toMatchObject({
+      id: "Order_Date",
+      label: "Order Date",
+      originalColumnId: "Order Date",
+    });
+    expect(res.value.fields[2]).toMatchObject({
+      id: "End_Date",
+      label: "End Date",
+      originalColumnId: "End Date",
+    });
+    // Expression column is replaced with safe positional placeholder with zero literal leakage.
+    expect(res.value.fields[1]).toMatchObject({
+      id: "col_2",
+      label: "Column 2",
+      type: "number",
+      role: "measure",
+    });
+    expect(res.value.fields[1]?.originalColumnId).toBeUndefined();
+    expect(res.value.rows).toEqual([
+      { Order_Date: "2026-01-01", col_2: 4, End_Date: "2026-01-31" },
+    ]);
+    expect(res.value.warnings.map((w) => w.code)).toContain("sanitized-expression-column");
+    const serialized = JSON.stringify(res.value);
+    expect(serialized).not.toContain("15550100123");
+    expect(serialized).not.toContain("COUNT_IF");
+    expect(serialized).not.toContain("PHONE");
+  });
+
+  it("Round 3 #2: rejects contradictory mixed Databricks disposition (inline data_array + non-empty external_links)", () => {
+    const mixed = fromDatabricksGenieResult(
+      {
+        status: { state: "SUCCEEDED" },
+        manifest: {
+          total_row_count: 1,
+          truncated: false,
+          schema: { columns: [{ name: "x", type_name: "LONG" }] },
+        },
+        result: {
+          data_array: [["42"]],
+          external_links: [{ chunk_index: 1, external_link: "https://example.invalid/chunk-1" }],
+        },
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+
+    expect(mixed.ok).toBe(false);
+    expect(issueCodes(mixed)).toEqual(["unsupported-disposition"]);
+    if (!mixed.ok) {
+      expect(mixed.issues[0]?.path).toEqual(["result", "external_links"]);
+    }
+  });
+
+  it("Round 3 #3: enforces wire-level integer strictness before options.fields numeric/decimal overrides across all 3 adapters", () => {
+    for (const overrideType of ["number", "decimal"] as const) {
+      const sf = fromSnowflakeResult(
+        {
+          resultSetMetaData: { numRows: 1, rowType: [{ name: "cnt", type: "fixed", scale: 0 }] },
+          data: [["1.5"]],
+        },
+        { fields: { cnt: { type: overrideType } }, retrievedAt: FIXED_TIME },
+      );
+      expect(sf.ok).toBe(false);
+      expect(issueCodes(sf)).toContain("invalid-value");
+
+      const dbx = fromDatabricksGenieResult(
+        {
+          manifest: {
+            total_row_count: 1,
+            schema: { columns: [{ name: "cnt", type_name: "BIGINT" }] },
+          },
+          result: { data_array: [["1.5"]] },
+        },
+        { fields: { cnt: { type: overrideType } }, retrievedAt: FIXED_TIME },
+      );
+      expect(dbx.ok).toBe(false);
+      expect(issueCodes(dbx)).toContain("invalid-value");
+
+      const bq = fromBigQueryResult(
+        {
+          jobComplete: true,
+          totalRows: "1",
+          schema: { fields: [{ name: "cnt", type: "INT64" }] },
+          rows: [{ f: [{ v: "1.5" }] }],
+        },
+        { fields: { cnt: { type: overrideType } }, retrievedAt: FIXED_TIME },
+      );
+      expect(bq.ok).toBe(false);
+      expect(issueCodes(bq)).toContain("invalid-value");
+    }
+  });
+
+  it("Round 3 #4: uses pure proleptic Gregorian leap-year math (accepts 0000-02-29T00:00:00Z, rejects 1900/2026-02-29 and 2026-13-40T25:00:00)", () => {
+    const yearZeroLeap = fromBigQueryResult(
+      {
+        jobComplete: true,
+        totalRows: "2",
+        schema: {
+          fields: [
+            { name: "d", type: "DATE" },
+            { name: "ts", type: "TIMESTAMP" },
+          ],
+        },
+        rows: [
+          { f: [{ v: "0000-02-29" }, { v: "0000-02-29T00:00:00Z" }] },
+          { f: [{ v: "2000-02-29" }, { v: "2000-02-29T00:00:00Z" }] },
+        ],
+      },
+      { timestampOutputFormat: "ISO8601_STRING", retrievedAt: FIXED_TIME },
+    );
+    expect(yearZeroLeap.ok).toBe(true);
+    if (!yearZeroLeap.ok) return;
+    expect(validateDataset(yearZeroLeap.value).ok).toBe(true);
+    expect(yearZeroLeap.value.rows[0]).toEqual({
+      d: "0000-02-29",
+      ts: "0000-02-29T00:00:00Z",
+    });
+
+    for (const invalidDt of [
+      "1900-02-29T00:00:00Z",
+      "2026-02-29T00:00:00Z",
+      "2026-13-40T25:00:00Z",
+    ]) {
+      const bad = fromBigQueryResult(
+        {
+          jobComplete: true,
+          totalRows: "1",
+          schema: { fields: [{ name: "ts", type: "TIMESTAMP" }] },
+          rows: [{ f: [{ v: invalidDt }] }],
+        },
+        { timestampOutputFormat: "ISO8601_STRING", retrievedAt: FIXED_TIME },
+      );
+      expect(bad.ok).toBe(false);
+      expect(issueCodes(bad)).toContain("invalid-value");
+    }
+
+    for (const invalidNaive of ["2026-02-29T00:00:00", "2026-13-40T25:00:00"]) {
+      const badNaive = fromBigQueryResult(
+        {
+          jobComplete: true,
+          totalRows: "1",
+          schema: { fields: [{ name: "dt", type: "DATETIME" }] },
+          rows: [{ f: [{ v: invalidNaive }] }],
+        },
+        { fields: { dt: { timeZone: "UTC" } }, retrievedAt: FIXED_TIME },
+      );
+      expect(badNaive.ok).toBe(false);
+      expect(issueCodes(badNaive)).toContain("invalid-value");
+    }
+  });
 });

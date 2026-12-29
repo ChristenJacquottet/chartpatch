@@ -44,16 +44,21 @@ const SNOWFLAKE_MAX_TZ_OFFSET = 2160;
 const MAX_TZ_OFFSET_MINUTES = 720;
 
 const SAFE_OPAQUE_REF = /^[A-Za-z0-9._:-]+$/;
-const EXPRESSION_COLUMN_PATTERNS = [
-  /['`;]/,
-  /--|\/\*/,
-  /[=<>]/,
-  /\b(?:CASE\s+WHEN|SELECT\s+|FROM\s+|WHERE\s+|HAVING\s+|GROUP\s+BY|ORDER\s+BY|UNION\s+)\b/i,
-  /[^\s@]+@[^\s@]+\.[^\s@]+/,
-];
+/**
+ * Conservative allowlist for untrusted upstream column names: letters, digits,
+ * spaces, underscores, dots, and hyphens starting with a letter or underscore
+ * (forbids parentheses, quotes, commas, comparison/math operators, `@`, etc.).
+ */
+const SAFE_COLUMN_NAME = /^[A-Za-z_][A-Za-z0-9_ .-]{0,127}$/;
+const SQL_CLAUSE_PATTERN =
+  /\b(?:CASE\s+WHEN|SELECT\s+\S+\s+FROM|WHERE\s+\S|GROUP\s+BY|ORDER\s+BY|UNION\s+(?:ALL\s+)?SELECT)\b/i;
 
-function isExpressionDerivedColumnName(name: string): boolean {
-  return EXPRESSION_COLUMN_PATTERNS.some((pattern) => pattern.test(name));
+function isSafeColumnName(name: string): boolean {
+  const trimmed = name.trim();
+  if (!SAFE_COLUMN_NAME.test(trimmed)) return false;
+  if (trimmed.includes("--")) return false;
+  if (SQL_CLAUSE_PATTERN.test(trimmed)) return false;
+  return true;
 }
 
 type SnowflakeKind =
@@ -211,23 +216,29 @@ function convertSnowflakeCell(
 ): unknown {
   if (value === null || value === undefined) return null;
 
-  if (kind === "fixed" && (targetType === "number" || targetType === "decimal")) {
+  if (isStrictInteger) {
     if (typeof value === "string") {
       const trimmed = value.trim();
       const normalized = /^\+(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed) ? trimmed.slice(1) : trimmed;
-      if (isStrictInteger && normalized.includes(".")) {
-        // Reject fractional strings (e.g. "1.5") on integer wire columns (scale === 0).
+      if (normalized.includes(".")) {
+        // Reject fractional strings (e.g. "1.5") on integer wire columns (scale === 0)
+        // regardless of options.fields type overrides.
         return { __invalidInteger: true };
       }
-      return normalized;
+      if (targetType === "number" || targetType === "decimal") {
+        return normalized;
+      }
+      return value;
     }
-    if (
-      typeof value === "number" &&
-      isStrictInteger &&
-      Number.isFinite(value) &&
-      !Number.isInteger(value)
-    ) {
+    if (typeof value === "number" && Number.isFinite(value) && !Number.isInteger(value)) {
       return { __invalidInteger: true };
+    }
+  }
+
+  if (kind === "fixed" && (targetType === "number" || targetType === "decimal")) {
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      return /^\+(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed) ? trimmed.slice(1) : trimmed;
     }
     return value;
   }
@@ -676,7 +687,7 @@ export function fromSnowflakeResult(
   }
   if (rowShapeIssues.length > 0) return fail(rowShapeIssues);
 
-  const isExpressionCol = rowType.map((c) => isExpressionDerivedColumnName(c.name));
+  const isExpressionCol = rowType.map((c) => !isSafeColumnName(c.name));
   const allocated = allocateColumns(
     rowType.map((c, idx) =>
       isExpressionCol[idx]
@@ -702,7 +713,8 @@ export function fromSnowflakeResult(
     const mapped = mappedFieldType(kind, colMeta);
     const declaredType = override?.type ?? mapped;
     const effectiveTimeZone = override?.timeZone;
-    const isStrictInteger = kind === "fixed" && colMeta.scale === 0 && override?.type === undefined;
+    // Enforce wire-level integer strictness on FIXED(scale === 0) before any options.fields type override.
+    const isStrictInteger = kind === "fixed" && colMeta.scale === 0;
 
     if (sanitizedExpr) {
       adapterWarnings.push({

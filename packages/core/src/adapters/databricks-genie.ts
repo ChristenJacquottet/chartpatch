@@ -118,25 +118,30 @@ function convertDatabricksCell(
 ): unknown {
   if (value === null || value === undefined) return null;
 
+  if (isStrictInteger) {
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      const normalized = /^\+(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed) ? trimmed.slice(1) : trimmed;
+      if (normalized.includes(".")) {
+        return { __invalidInteger: true };
+      }
+      if (targetType === "decimal" || targetType === "number") {
+        return normalized;
+      }
+      return value;
+    }
+    if (typeof value === "number" && Number.isFinite(value) && !Number.isInteger(value)) {
+      return { __invalidInteger: true };
+    }
+  }
+
   if (
     (kind === "decimal" || kind === "integer") &&
     (targetType === "decimal" || targetType === "number")
   ) {
     if (typeof value === "string") {
       const trimmed = value.trim();
-      const normalized = /^\+(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed) ? trimmed.slice(1) : trimmed;
-      if (isStrictInteger && normalized.includes(".")) {
-        return { __invalidInteger: true };
-      }
-      return normalized;
-    }
-    if (
-      typeof value === "number" &&
-      isStrictInteger &&
-      Number.isFinite(value) &&
-      !Number.isInteger(value)
-    ) {
-      return { __invalidInteger: true };
+      return /^\+(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed) ? trimmed.slice(1) : trimmed;
     }
     return value;
   }
@@ -532,18 +537,34 @@ export function fromDatabricksGenieResult(
       }
     }
 
+    if (resObj.external_links !== undefined && resObj.external_links !== null) {
+      if (!Array.isArray(resObj.external_links)) {
+        resultMetaIssues.push(
+          issue("invalid-metadata", "Databricks `result.external_links` must be an array.", {
+            path: [...pathPrefix, "result", "external_links"],
+          }),
+        );
+      }
+    }
+
     if (resultMetaIssues.length > 0) return fail(resultMetaIssues);
 
+    const hasExternalLinks =
+      Array.isArray(resObj.external_links) && resObj.external_links.length > 0;
+    if (hasExternalLinks) {
+      const hasInlineData = resObj.data_array !== undefined && resObj.data_array !== null;
+      return fail([
+        issue(
+          "unsupported-disposition",
+          hasInlineData
+            ? "Databricks result mixes inline `data_array` with non-empty `external_links`; fetch a single consistent disposition."
+            : "Databricks result uses EXTERNAL_LINKS without inline `data_array`; fetch inline JSON_ARRAY data first.",
+          { path: [...pathPrefix, "result", "external_links"] },
+        ),
+      ]);
+    }
+
     if (resObj.data_array === undefined || resObj.data_array === null) {
-      if (Array.isArray(resObj.external_links) && resObj.external_links.length > 0) {
-        return fail([
-          issue(
-            "unsupported-disposition",
-            "Databricks result uses EXTERNAL_LINKS without inline `data_array`; fetch inline JSON_ARRAY data first.",
-            { path: [...pathPrefix, "result", "external_links"] },
-          ),
-        ]);
-      }
       if (resObj.row_count === 0 || manifest.total_row_count === 0) {
         rows = [];
       } else {
@@ -627,7 +648,8 @@ export function fromDatabricksGenieResult(
     const declaredType = override?.type ?? mappedFieldType(kind);
     const effectiveTimeZone = override?.timeZone;
 
-    const isStrictInteger = kind === "integer" && override?.type === undefined;
+    // Enforce wire-level integer strictness before any options.fields type override.
+    const isStrictInteger = kind === "integer";
     const rawValues: unknown[] = new Array(rows.length);
     let colIntegerIssues = 0;
     for (let r = 0; r < rows.length; r++) {
