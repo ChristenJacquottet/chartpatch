@@ -295,6 +295,16 @@ export interface BigQueryQueryResultsPayload {
   jobComplete?: boolean;
   cacheHit?: boolean;
   errors?: readonly BigQueryErrorProto[];
+  error?: {
+    code?: number;
+    message?: string;
+    errors?: readonly BigQueryErrorProto[];
+  };
+  status?: {
+    state?: string;
+    errorResult?: BigQueryErrorProto;
+    errors?: readonly BigQueryErrorProto[];
+  };
 }
 
 export type BigQueryTimestampFormat = "FLOAT64" | "INT64" | "ISO8601_STRING";

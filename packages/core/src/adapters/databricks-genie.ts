@@ -114,6 +114,7 @@ function convertDatabricksCell(
   value: unknown,
   kind: DatabricksKind,
   targetType: FieldType | undefined,
+  isStrictInteger: boolean,
 ): unknown {
   if (value === null || value === undefined) return null;
 
@@ -123,10 +124,19 @@ function convertDatabricksCell(
   ) {
     if (typeof value === "string") {
       const trimmed = value.trim();
-      if (/^\+(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed)) {
-        return trimmed.slice(1);
+      const normalized = /^\+(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed) ? trimmed.slice(1) : trimmed;
+      if (isStrictInteger && normalized.includes(".")) {
+        return { __invalidInteger: true };
       }
-      return trimmed;
+      return normalized;
+    }
+    if (
+      typeof value === "number" &&
+      isStrictInteger &&
+      Number.isFinite(value) &&
+      !Number.isInteger(value)
+    ) {
+      return { __invalidInteger: true };
     }
     return value;
   }
@@ -316,6 +326,18 @@ export function fromDatabricksGenieResult(
           );
           continue;
         }
+        const chunkIdxErr = validateNonNegativeInt(
+          chunk.chunk_index,
+          [...pathPrefix, "manifest", "chunks", i, "chunk_index"],
+          `Databricks \`manifest.chunks[${i}].chunk_index\``,
+        );
+        if (chunkIdxErr) manifestIssues.push(chunkIdxErr);
+        const chunkOffsetErr = validateNonNegativeInt(
+          chunk.row_offset,
+          [...pathPrefix, "manifest", "chunks", i, "row_offset"],
+          `Databricks \`manifest.chunks[${i}].row_offset\``,
+        );
+        if (chunkOffsetErr) manifestIssues.push(chunkOffsetErr);
         const chunkRowErr = validateNonNegativeInt(
           chunk.row_count,
           [...pathPrefix, "manifest", "chunks", i, "row_count"],
@@ -605,10 +627,27 @@ export function fromDatabricksGenieResult(
     const declaredType = override?.type ?? mappedFieldType(kind);
     const effectiveTimeZone = override?.timeZone;
 
+    const isStrictInteger = kind === "integer" && override?.type === undefined;
     const rawValues: unknown[] = new Array(rows.length);
+    let colIntegerIssues = 0;
     for (let r = 0; r < rows.length; r++) {
-      rawValues[r] = convertDatabricksCell(rows[r]![c], kind, declaredType);
+      const converted = convertDatabricksCell(rows[r]![c], kind, declaredType, isStrictInteger);
+      if (typeof converted === "object" && converted !== null && "__invalidInteger" in converted) {
+        if (colIntegerIssues < 10) {
+          normIssues.push(
+            issue("invalid-value", `Row ${r}, field "${col.id}" must be an integer value.`, {
+              path: ["rows", r, col.id],
+              fieldId: col.id,
+            }),
+          );
+          colIntegerIssues++;
+        }
+        rawValues[r] = null;
+      } else {
+        rawValues[r] = converted;
+      }
     }
+    if (colIntegerIssues > 0) continue;
 
     const isId = keyIds.has(col.id) || isDeclaredIdName(col.rawName);
 
@@ -654,7 +693,7 @@ export function fromDatabricksGenieResult(
 
   if (normIssues.length > 0) return fail(normIssues);
 
-  // Detect truncation / multi-chunk completeness honestly.
+  // Detect truncation / multi-chunk completeness honestly and reject contradictions.
   const returnedRows = rows.length;
   const totalRowCount = manifest.total_row_count;
   if (typeof totalRowCount === "number" && totalRowCount < returnedRows) {
@@ -666,45 +705,155 @@ export function fromDatabricksGenieResult(
       ),
     ]);
   }
+  if (typeof manifest.total_chunk_count === "number") {
+    if (manifest.total_chunk_count === 0 && returnedRows > 0) {
+      return fail([
+        issue(
+          "invalid-metadata",
+          `Databricks \`manifest.total_chunk_count\` is 0 but ${returnedRows} row(s) were returned.`,
+          { path: [...pathPrefix, "manifest", "total_chunk_count"] },
+        ),
+      ]);
+    }
+    if (Array.isArray(manifest.chunks) && manifest.total_chunk_count < manifest.chunks.length) {
+      return fail([
+        issue(
+          "invalid-metadata",
+          `Databricks \`manifest.total_chunk_count\` (${manifest.total_chunk_count}) cannot be smaller than \`manifest.chunks.length\` (${manifest.chunks.length}).`,
+          { path: [...pathPrefix, "manifest", "total_chunk_count"] },
+        ),
+      ]);
+    }
+  }
+
+  let hasMidStreamManifestChunk = false;
+  let manifestChunksRowSum: number | undefined;
+  let singleChunkValidComplete = false;
+
+  if (Array.isArray(manifest.chunks)) {
+    if (manifest.chunks.length === 0 && returnedRows > 0) {
+      return fail([
+        issue(
+          "invalid-metadata",
+          `Databricks \`manifest.chunks\` is empty but ${returnedRows} row(s) were returned.`,
+          { path: [...pathPrefix, "manifest", "chunks"] },
+        ),
+      ]);
+    }
+    if (manifest.chunks.length > 0) {
+      const allChunksHaveRowCount = manifest.chunks.every((ch) => typeof ch.row_count === "number");
+      if (allChunksHaveRowCount) {
+        const sum = manifest.chunks.reduce((acc, ch) => acc + (ch.row_count ?? 0), 0);
+        manifestChunksRowSum = sum;
+        if (typeof totalRowCount === "number" && totalRowCount !== sum) {
+          return fail([
+            issue(
+              "invalid-metadata",
+              `Databricks \`manifest.total_row_count\` (${totalRowCount}) disagrees with \`manifest.chunks\` row counts (${sum}).`,
+              { path: [...pathPrefix, "manifest", "chunks"] },
+            ),
+          ]);
+        }
+        if (sum < returnedRows) {
+          return fail([
+            issue(
+              "invalid-metadata",
+              `Databricks \`manifest.chunks\` total row_count (${sum}) cannot be smaller than returned rows (${returnedRows}).`,
+              { path: [...pathPrefix, "manifest", "chunks"] },
+            ),
+          ]);
+        }
+      }
+
+      if (manifest.chunks.length === 1) {
+        const only = manifest.chunks[0]!;
+        const onlyIdx = only.chunk_index ?? 0;
+        const onlyOffset = only.row_offset ?? 0;
+        if (onlyIdx > 0 || onlyOffset > 0) {
+          hasMidStreamManifestChunk = true;
+        }
+        if (
+          typeof totalRowCount === "number" &&
+          onlyOffset + (only.row_count ?? returnedRows) > totalRowCount
+        ) {
+          return fail([
+            issue(
+              "invalid-metadata",
+              `Databricks \`manifest.chunks[0]\` offset + row_count exceeds \`manifest.total_row_count\` (${totalRowCount}).`,
+              { path: [...pathPrefix, "manifest", "chunks", 0] },
+            ),
+          ]);
+        }
+        if (
+          typeof only.row_count === "number" &&
+          only.row_count !== returnedRows &&
+          !hasMidStreamManifestChunk
+        ) {
+          return fail([
+            issue(
+              "invalid-metadata",
+              `Databricks \`manifest.chunks[0].row_count\` (${only.row_count}) disagrees with returned rows (${returnedRows}).`,
+              { path: [...pathPrefix, "manifest", "chunks", 0, "row_count"] },
+            ),
+          ]);
+        }
+        if (
+          !hasMidStreamManifestChunk &&
+          typeof only.row_count === "number" &&
+          only.row_count === returnedRows
+        ) {
+          singleChunkValidComplete = true;
+        }
+      } else {
+        const matchingChunk = manifest.chunks.find((ch) => (ch.chunk_index ?? -1) === chunkIndex);
+        if (
+          matchingChunk &&
+          typeof matchingChunk.row_count === "number" &&
+          matchingChunk.row_count !== returnedRows
+        ) {
+          return fail([
+            issue(
+              "invalid-metadata",
+              `Databricks chunk ${chunkIndex} \`row_count\` (${matchingChunk.row_count}) disagrees with returned rows (${returnedRows}).`,
+              { path: [...pathPrefix, "manifest", "chunks"] },
+            ),
+          ]);
+        }
+      }
+    }
+  }
 
   const truncated = manifest.truncated === true;
   const hasMoreChunks =
     hasNextChunk ||
     hasNextChunkLink ||
+    hasMidStreamManifestChunk ||
     chunkIndex > 0 ||
     rowOffset > 0 ||
     (typeof manifest.total_chunk_count === "number" && manifest.total_chunk_count > 1) ||
     (Array.isArray(manifest.chunks) && manifest.chunks.length > 1);
-  const singleChunkRowCount =
-    Array.isArray(manifest.chunks) &&
-    manifest.chunks.length === 1 &&
-    typeof manifest.chunks[0]?.row_count === "number"
-      ? manifest.chunks[0].row_count
-      : undefined;
+  const declaredTotal = totalRowCount ?? manifestChunksRowSum;
   const hasCompleteEvidence =
     (typeof totalRowCount === "number" && totalRowCount === returnedRows) ||
     (manifest.truncated === false &&
-      ((manifest.total_chunk_count === 1 &&
-        (singleChunkRowCount === undefined || singleChunkRowCount === returnedRows)) ||
-        (Array.isArray(manifest.chunks) &&
-          manifest.chunks.length === 1 &&
-          singleChunkRowCount === returnedRows)));
+      ((manifest.total_chunk_count === 1 && !hasMidStreamManifestChunk) ||
+        singleChunkValidComplete));
 
   let defaultCompleteness: ChartDataset["completeness"];
   if (
     truncated ||
-    (typeof totalRowCount === "number" && totalRowCount > returnedRows) ||
+    (typeof declaredTotal === "number" && declaredTotal > returnedRows) ||
     hasMoreChunks
   ) {
-    const includeTotal = typeof totalRowCount === "number" && totalRowCount > returnedRows;
+    const includeTotal = typeof declaredTotal === "number" && declaredTotal > returnedRows;
     const reason =
-      truncated || (typeof totalRowCount === "number" && totalRowCount > returnedRows)
+      truncated || (typeof declaredTotal === "number" && declaredTotal > returnedRows)
         ? "limit"
         : "pagination";
     defaultCompleteness = {
       status: "partial",
       returnedRows,
-      ...(includeTotal ? { totalRows: totalRowCount } : {}),
+      ...(includeTotal ? { totalRows: declaredTotal } : {}),
       reason,
     };
   } else if (hasCompleteEvidence) {

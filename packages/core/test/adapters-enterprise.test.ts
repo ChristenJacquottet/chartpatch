@@ -194,12 +194,12 @@ describe("fromSnowflakeResult", () => {
       CUSTOMER_ID: 10003,
     });
 
-    // Cortex Analyst provenance preserved cleanly without leaking raw SQL into resourceLabel.
+    // Cortex Analyst provenance preserved cleanly with closed constant labels (no SQL/PII leakage).
     expect(res.value.source).toEqual({
       provider: "custom",
       retrievedAt: FIXED_TIME,
       resourceRef: "cortex-req-75d343ee-699c-483f",
-      modelLabel: "Snowflake Cortex Analyst (verified: Regional Revenue Summary)",
+      modelLabel: "Snowflake Cortex Analyst (verified)",
       resourceLabel: "Snowflake Cortex Analyst",
     });
     expect(JSON.stringify(res.value)).not.toContain("SELECT region");
@@ -1826,9 +1826,16 @@ describe("PR #53 review regressions (B1-B6 and nits)", () => {
     expect(JSON.stringify(withAuthLabel.value)).not.toContain("alice@example.invalid");
   });
 
-  it("Nits 1-4: validates Snowflake TZ offset range, BigQuery own cell.v, contradictory declared totals, and partial Databricks positions", () => {
-    // Nit 1: Snowflake TIMESTAMP_TZ rejects out-of-range offsets like 60 (-23:00), 599, 2281, and bare epoch.
-    for (const badTz of ["0.000000000 60", "0.000000000 599", "0.000000000 2281", "0.000000000"]) {
+  it("Nits 1-4: validates Snowflake 720-2160 TZ offset range, BigQuery own cell.v, contradictory declared totals, and partial Databricks positions", () => {
+    // Nit 1 / R2-4B: Snowflake TIMESTAMP_TZ enforces documented encoded offset range [720, 2160] (-12:00..+12:00).
+    for (const badTz of [
+      "0.000000000 60",
+      "0.000000000 600",
+      "0.000000000 719",
+      "0.000000000 2161",
+      "0.000000000 2280",
+      "0.000000000",
+    ]) {
       const r = fromSnowflakeResult({
         resultSetMetaData: { numRows: 1, rowType: [{ name: "TS", type: "timestamp_tz" }] },
         data: [[badTz]],
@@ -1836,19 +1843,19 @@ describe("PR #53 review regressions (B1-B6 and nits)", () => {
       expect(r.ok).toBe(false);
       expect(issueCodes(r)).toContain("invalid-value");
     }
-    // Boundary offsets 600 (-14:00) and 2280 (+14:00) succeed.
+    // Documented boundary offsets 720 (-12:00) and 2160 (+12:00) succeed.
     const validTzBounds = fromSnowflakeResult(
       {
         resultSetMetaData: { numRows: 2, rowType: [{ name: "TS", type: "timestamp_tz" }] },
-        data: [["0.000000000 600"], ["0.000000000 2280"]],
+        data: [["0.000000000 720"], ["0.000000000 2160"]],
       },
       { retrievedAt: FIXED_TIME },
     );
     expect(validTzBounds.ok).toBe(true);
     if (!validTzBounds.ok) return;
     expect(validTzBounds.value.rows).toEqual([
-      { TS: "1969-12-31T10:00:00-14:00" },
-      { TS: "1970-01-01T14:00:00+14:00" },
+      { TS: "1969-12-31T12:00:00-12:00" },
+      { TS: "1970-01-01T12:00:00+12:00" },
     ]);
 
     // Nit 2: BigQuery `{ f: [{}] }` (missing `v`) is rejected; explicit `{ f: [{ v: null }] }` passes.
@@ -1928,5 +1935,275 @@ describe("PR #53 review regressions (B1-B6 and nits)", () => {
     if (!partialPositions.ok) {
       expect(partialPositions.issues[0]?.path).toEqual(["manifest", "schema", "columns"]);
     }
+  });
+
+  it("Round 2 #1: checks BigQuery upstream errors before applying options.schema fallback", () => {
+    const fallbackSchema = [{ name: "a", type: "STRING" }] as const;
+
+    const errorsWithSchemaOpt = fromBigQueryResult(
+      {
+        jobComplete: true,
+        errors: [{ reason: "invalidQuery", message: "Syntax error" }],
+      },
+      { schema: fallbackSchema, retrievedAt: FIXED_TIME },
+    );
+    expect(errorsWithSchemaOpt.ok).toBe(false);
+    expect(issueCodes(errorsWithSchemaOpt)).toEqual(["upstream-error"]);
+
+    const restErrorWithSchemaOpt = fromBigQueryResult(
+      {
+        error: { code: 400, message: "Invalid query" },
+      },
+      { schema: fallbackSchema, retrievedAt: FIXED_TIME },
+    );
+    expect(restErrorWithSchemaOpt.ok).toBe(false);
+    expect(issueCodes(restErrorWithSchemaOpt)).toEqual(["upstream-error"]);
+
+    const statusErrorResultWithSchemaOpt = fromBigQueryResult(
+      {
+        status: { state: "DONE", errorResult: { reason: "invalidQuery", message: "Failed" } },
+      },
+      { schema: fallbackSchema, retrievedAt: FIXED_TIME },
+    );
+    expect(statusErrorResultWithSchemaOpt.ok).toBe(false);
+    expect(issueCodes(statusErrorResultWithSchemaOpt)).toEqual(["upstream-error"]);
+  });
+
+  it("Round 2 #2: never certifies contradictory Databricks or Snowflake completeness metadata as complete", () => {
+    // 1. Databricks mid-stream single chunk (`chunk_index: 1, row_offset: 1, row_count: 1`) with `truncated: false` must be partial.
+    const dbxMidStream = fromDatabricksGenieResult(
+      {
+        manifest: {
+          truncated: false,
+          chunks: [{ chunk_index: 1, row_offset: 1, row_count: 1 }],
+          schema: { columns: [{ name: "x", type_name: "LONG" }] },
+        },
+        result: { data_array: [["42"]] },
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+    expect(dbxMidStream.ok).toBe(true);
+    if (!dbxMidStream.ok) return;
+    expect(dbxMidStream.value.completeness).toEqual({
+      status: "partial",
+      returnedRows: 1,
+      reason: "pagination",
+    });
+
+    // 2. Databricks `total_row_count: 1` disagreeing with `chunks: [{ row_count: 2 }]` fails with invalid-metadata.
+    const dbxChunkDisagree = fromDatabricksGenieResult(
+      {
+        manifest: {
+          total_row_count: 1,
+          chunks: [{ row_count: 2 }],
+          schema: { columns: [{ name: "x", type_name: "LONG" }] },
+        },
+        result: { data_array: [["42"]] },
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+    expect(dbxChunkDisagree.ok).toBe(false);
+    expect(issueCodes(dbxChunkDisagree)).toEqual(["invalid-metadata"]);
+    if (!dbxChunkDisagree.ok) {
+      expect(dbxChunkDisagree.issues[0]?.path).toEqual(["manifest", "chunks"]);
+    }
+
+    // 3. Snowflake `numRows: 1` disagreeing with `partitionInfo: [{ rowCount: 2 }]` fails with invalid-metadata.
+    const sfPartitionDisagree = fromSnowflakeResult(
+      {
+        resultSetMetaData: {
+          numRows: 1,
+          partitionInfo: [{ rowCount: 2 }],
+          rowType: [{ name: "REGION", type: "text" }],
+        },
+        data: [["East"]],
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+    expect(sfPartitionDisagree.ok).toBe(false);
+    expect(issueCodes(sfPartitionDisagree)).toEqual(["invalid-metadata"]);
+    if (!sfPartitionDisagree.ok) {
+      expect(sfPartitionDisagree.issues[0]?.path).toEqual(["resultSetMetaData", "partitionInfo"]);
+    }
+  });
+
+  it("Round 2 #3: prevents SQL/PII leakage via Cortex verifiedQueryUsed strings/names and unaliased expression column names", () => {
+    const piiEmail = "alice@example.invalid";
+
+    // 1. verifiedQueryUsed as a raw string containing SQL/email must never flow into source.modelLabel.
+    const vqString = fromSnowflakeResult(
+      {
+        verifiedQueryUsed: `SELECT COUNT(*) FROM orders WHERE email='${piiEmail}'`,
+        requestId: `bad ${piiEmail}`,
+        resultSetMetaData: {
+          numRows: 1,
+          rowType: [
+            { name: "REGION", type: "text" },
+            {
+              name: `COUNT(CASE WHEN email='${piiEmail}' THEN 1 END)`,
+              type: "fixed",
+              scale: 0,
+            },
+          ],
+        },
+        data: [["East", "7"]],
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+    expect(vqString.ok).toBe(true);
+    if (!vqString.ok) return;
+    expect(validateDataset(vqString.value).ok).toBe(true);
+    expect(vqString.value.source).toEqual({
+      provider: "custom",
+      retrievedAt: FIXED_TIME,
+      modelLabel: "Snowflake Cortex Analyst (verified)",
+      resourceLabel: "Snowflake Cortex Analyst",
+    });
+    expect(vqString.value.fields[0]).toMatchObject({
+      id: "REGION",
+      label: "REGION",
+      originalColumnId: "REGION",
+    });
+    expect(vqString.value.fields[1]).toMatchObject({
+      id: "col_2",
+      label: "Column 2",
+      type: "number",
+      role: "measure",
+    });
+    expect(vqString.value.fields[1]?.originalColumnId).toBeUndefined();
+    expect(vqString.value.rows).toEqual([{ REGION: "East", col_2: 7 }]);
+    expect(vqString.value.warnings.map((w) => w.code)).toContain("sanitized-expression-column");
+    expect(JSON.stringify(vqString.value)).not.toContain(piiEmail);
+    expect(JSON.stringify(vqString.value)).not.toContain("CASE WHEN");
+
+    // 2. verifiedQueryUsed.name containing email must never flow into source.modelLabel; explicit options still override.
+    const vqObject = fromSnowflakeResult(
+      {
+        verifiedQueryUsed: {
+          name: `Orders for ${piiEmail}`,
+          sql: `SELECT 1 WHERE email='${piiEmail}'`,
+        },
+        resultSetMetaData: {
+          numRows: 1,
+          rowType: [{ name: "ORDER_COUNT", type: "fixed", scale: 0 }],
+        },
+        data: [["3"]],
+      },
+      {
+        source: { modelLabel: "Authorized Sales Model", resourceLabel: "Sales Metric" },
+        retrievedAt: FIXED_TIME,
+      },
+    );
+    expect(vqObject.ok).toBe(true);
+    if (!vqObject.ok) return;
+    expect(vqObject.value.source).toEqual({
+      provider: "custom",
+      retrievedAt: FIXED_TIME,
+      modelLabel: "Authorized Sales Model",
+      resourceLabel: "Sales Metric",
+    });
+    expect(JSON.stringify(vqObject.value)).not.toContain(piiEmail);
+  });
+
+  it("Round 2 #4: enforces integer strictness ('1.5' rejected across all 3 adapters) and strict wall-clock calendar/time validation", () => {
+    // 1. Integer strictness across Snowflake (FIXED scale: 0), Databricks (TINYINT/SMALLINT/INT/BIGINT/LONG), BigQuery (INT64/INTEGER).
+    const sfFracInt = fromSnowflakeResult({
+      resultSetMetaData: { numRows: 1, rowType: [{ name: "CNT", type: "fixed", scale: 0 }] },
+      data: [["1.5"]],
+    });
+    expect(sfFracInt.ok).toBe(false);
+    expect(issueCodes(sfFracInt)).toContain("invalid-value");
+
+    for (const dbxType of ["TINYINT", "SMALLINT", "INT", "BIGINT", "LONG"]) {
+      const dbxFracInt = fromDatabricksGenieResult({
+        manifest: {
+          total_row_count: 1,
+          schema: { columns: [{ name: "cnt", type_name: dbxType }] },
+        },
+        result: { data_array: [["1.5"]] },
+      });
+      expect(dbxFracInt.ok).toBe(false);
+      expect(issueCodes(dbxFracInt)).toContain("invalid-value");
+    }
+
+    for (const bqType of ["INT64", "INTEGER"]) {
+      const bqFracInt = fromBigQueryResult({
+        jobComplete: true,
+        totalRows: "1",
+        schema: { fields: [{ name: "cnt", type: bqType }] },
+        rows: [{ f: [{ v: "1.5" }] }],
+      });
+      expect(bqFracInt.ok).toBe(false);
+      expect(issueCodes(bqFracInt)).toContain("invalid-value");
+    }
+
+    // 2. Impossible naive wall-clock datetimes rejected even when an explicit field timeZone is provided.
+    const invalidWallClocks = [
+      "2026-13-40T25:00:00",
+      "2026-02-29T12:00:00", // non-leap year
+      "2026-01-01T24:00:00",
+      "2026-01-01T12:60:00",
+      "2026-01-01T12:00:60",
+    ];
+    for (const badDt of invalidWallClocks) {
+      const bqBad = fromBigQueryResult(
+        {
+          jobComplete: true,
+          totalRows: "1",
+          schema: { fields: [{ name: "dt", type: "DATETIME" }] },
+          rows: [{ f: [{ v: badDt }] }],
+        },
+        { fields: { dt: { timeZone: "UTC" } }, retrievedAt: FIXED_TIME },
+      );
+      expect(bqBad.ok).toBe(false);
+      expect(issueCodes(bqBad)).toContain("invalid-value");
+
+      const dbxBad = fromDatabricksGenieResult(
+        {
+          manifest: {
+            total_row_count: 1,
+            schema: { columns: [{ name: "dt", type_name: "TIMESTAMP_NTZ" }] },
+          },
+          result: { data_array: [[badDt]] },
+        },
+        { fields: { dt: { timeZone: "America/New_York" } }, retrievedAt: FIXED_TIME },
+      );
+      expect(dbxBad.ok).toBe(false);
+      expect(issueCodes(dbxBad)).toContain("invalid-value");
+
+      const sfBad = fromSnowflakeResult(
+        {
+          resultSetMetaData: { numRows: 1, rowType: [{ name: "DT", type: "timestamp_ntz" }] },
+          data: [[badDt]],
+        },
+        { fields: { DT: { timeZone: "Europe/London" } }, retrievedAt: FIXED_TIME },
+      );
+      expect(sfBad.ok).toBe(false);
+      expect(issueCodes(sfBad)).toContain("invalid-value");
+    }
+
+    // Valid leap-year wall-clock datetime passes with explicit timeZone; invalid offset calendar date fails.
+    const validLeap = fromBigQueryResult(
+      {
+        jobComplete: true,
+        totalRows: "1",
+        schema: { fields: [{ name: "dt", type: "DATETIME" }] },
+        rows: [{ f: [{ v: "2024-02-29T23:59:59" }] }],
+      },
+      { fields: { dt: { timeZone: "UTC" } }, retrievedAt: FIXED_TIME },
+    );
+    expect(validLeap.ok).toBe(true);
+
+    const invalidOffsetCal = fromBigQueryResult(
+      {
+        jobComplete: true,
+        totalRows: "1",
+        schema: { fields: [{ name: "ts", type: "TIMESTAMP" }] },
+        rows: [{ f: [{ v: "2026-02-30T10:00:00Z" }] }],
+      },
+      { timestampOutputFormat: "ISO8601_STRING", retrievedAt: FIXED_TIME },
+    );
+    expect(invalidOffsetCal.ok).toBe(false);
+    expect(issueCodes(invalidOffsetCal)).toContain("invalid-value");
   });
 });

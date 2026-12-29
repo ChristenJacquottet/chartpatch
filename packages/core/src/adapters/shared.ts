@@ -13,14 +13,18 @@ import type {
   TimeGrain,
 } from "../schemas/dataset.js";
 import { validateDataset } from "../validate/dataset.js";
-import { isCalendarDate, isDecimalString } from "../validate/values.js";
+import {
+  isCalendarDate,
+  isDecimalString,
+  isIsoNaiveDatetime,
+  isIsoOffsetDatetime,
+} from "../validate/values.js";
 import type { AdapterOptions, AdapterResult, FieldOverride } from "./types.js";
 
-const DATETIME_OFFSET =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
-const DATETIME_NAIVE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?$/;
 const ISO_MIDNIGHT = /^(\d{4}-\d{2}-\d{2})T00:00(?::00(?:\.0{1,9})?)?(?:Z|[+-]\d{2}:\d{2})?$/;
 const ISO_CURRENCY = /^[A-Z]{3}$/;
+
+export { isIsoNaiveDatetime, isIsoOffsetDatetime };
 
 export const TIME_GRAINS = new Set<TimeGrain>(["day", "week", "month", "quarter", "year"]);
 
@@ -53,14 +57,6 @@ export function isValidIanaTimeZone(timeZone: unknown): timeZone is string {
   } catch {
     return false;
   }
-}
-
-export function isIsoOffsetDatetime(value: string): boolean {
-  return DATETIME_OFFSET.test(value) && !Number.isNaN(Date.parse(value));
-}
-
-export function isIsoNaiveDatetime(value: string): boolean {
-  return DATETIME_NAIVE.test(value) && isCalendarDate(value.slice(0, 10));
 }
 
 export function isIsoMidnightDatetime(value: string): boolean {

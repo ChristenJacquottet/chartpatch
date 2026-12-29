@@ -214,6 +214,7 @@ function convertBigQueryCell(
   kind: BigQueryKind,
   targetType: FieldType | undefined,
   timestampFormat: BigQueryTimestampFormat,
+  isStrictInteger: boolean,
 ): unknown {
   if (value === null || value === undefined) return null;
 
@@ -223,10 +224,19 @@ function convertBigQueryCell(
   ) {
     if (typeof value === "string") {
       const trimmed = value.trim();
-      if (/^\+(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed)) {
-        return trimmed.slice(1);
+      const normalized = /^\+(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed) ? trimmed.slice(1) : trimmed;
+      if (isStrictInteger && normalized.includes(".")) {
+        return { __invalidInteger: true };
       }
-      return trimmed;
+      return normalized;
+    }
+    if (
+      typeof value === "number" &&
+      isStrictInteger &&
+      Number.isFinite(value) &&
+      !Number.isInteger(value)
+    ) {
+      return { __invalidInteger: true };
     }
     return value;
   }
@@ -401,11 +411,34 @@ export function fromBigQueryResult(
   }
   if (metaIssues.length > 0) return fail(metaIssues);
 
-  // Reject incomplete BigQuery jobs cleanly.
+  // Reject incomplete BigQuery jobs and upstream failure envelopes BEFORE options.schema fallback.
   if (payload.jobComplete === false) {
     return fail([
       issue("upstream-pending", "BigQuery query job is not complete (`jobComplete: false`).", {
         path: ["jobComplete"],
+      }),
+    ]);
+  }
+  if (payload.error !== undefined && payload.error !== null) {
+    return fail([
+      issue("upstream-error", "BigQuery returned an error response.", { path: ["error"] }),
+    ]);
+  }
+  if (
+    isPlainObject(payload.status) &&
+    payload.status.errorResult !== undefined &&
+    payload.status.errorResult !== null
+  ) {
+    return fail([
+      issue("upstream-error", "BigQuery job status reported an errorResult.", {
+        path: ["status", "errorResult"],
+      }),
+    ]);
+  }
+  if (payload.schema === undefined && Array.isArray(payload.errors) && payload.errors.length > 0) {
+    return fail([
+      issue("upstream-error", "BigQuery query returned errors without a schema.", {
+        path: ["errors"],
       }),
     ]);
   }
@@ -493,13 +526,6 @@ export function fromBigQueryResult(
   } else if (optionSchemaFields !== undefined) {
     schemaFields = optionSchemaFields;
   } else {
-    if (Array.isArray(payload.errors) && payload.errors.length > 0) {
-      return fail([
-        issue("upstream-error", "BigQuery query returned errors without a schema.", {
-          path: ["errors"],
-        }),
-      ]);
-    }
     return fail([
       issue(
         "invalid-input",
@@ -665,10 +691,33 @@ export function fromBigQueryResult(
     const declaredType = override?.type ?? mappedFieldType(kind);
     const effectiveTimeZone = override?.timeZone;
 
+    const isStrictInteger = kind === "int64" && override?.type === undefined;
     const rawValues: unknown[] = new Array(rows.length);
+    let colIntegerIssues = 0;
     for (let r = 0; r < rows.length; r++) {
-      rawValues[r] = convertBigQueryCell(rows[r]!.f[c]!.v, kind, declaredType, timestampFormat);
+      const converted = convertBigQueryCell(
+        rows[r]!.f[c]!.v,
+        kind,
+        declaredType,
+        timestampFormat,
+        isStrictInteger,
+      );
+      if (typeof converted === "object" && converted !== null && "__invalidInteger" in converted) {
+        if (colIntegerIssues < 10) {
+          normIssues.push(
+            issue("invalid-value", `Row ${r}, field "${col.id}" must be an integer value.`, {
+              path: ["rows", r, col.id],
+              fieldId: col.id,
+            }),
+          );
+          colIntegerIssues++;
+        }
+        rawValues[r] = null;
+      } else {
+        rawValues[r] = converted;
+      }
     }
+    if (colIntegerIssues > 0) continue;
 
     const isId = keyIds.has(col.id) || isDeclaredIdName(col.rawName);
 

@@ -8,7 +8,6 @@ import {
   assembleAndValidate,
   buildField,
   buildRowsFromColumns,
-  clipText,
   fail,
   inferAndNormalizeColumn,
   inferRole,
@@ -24,7 +23,6 @@ import {
 import type {
   AdapterOptions,
   AdapterResult,
-  SnowflakeCortexVerifiedQuery,
   SnowflakeRowType,
   SnowflakeSqlResult,
 } from "./types.js";
@@ -37,10 +35,26 @@ const MAX_EPOCH_SEC = 253_402_300_799n; // 9999-12-31T23:59:59Z
 const NS_PER_SEC = 1_000_000_000n;
 
 const SNOWFLAKE_EPOCH_TZ_OFFSET_BASE = 1440;
-/** Snowflake TIMESTAMP_TZ supports offsets from -14:00 (600) to +14:00 (2280). */
-const SNOWFLAKE_MIN_TZ_OFFSET = 600;
-const SNOWFLAKE_MAX_TZ_OFFSET = 2280;
-const MAX_TZ_OFFSET_MINUTES = 840;
+/**
+ * Snowflake SQL REST API documents TIMESTAMP_TZ encoded offsets in [720, 2160]
+ * (-12:00 to +12:00, computed as offsetMinutes + 1440).
+ */
+const SNOWFLAKE_MIN_TZ_OFFSET = 720;
+const SNOWFLAKE_MAX_TZ_OFFSET = 2160;
+const MAX_TZ_OFFSET_MINUTES = 720;
+
+const SAFE_OPAQUE_REF = /^[A-Za-z0-9._:-]+$/;
+const EXPRESSION_COLUMN_PATTERNS = [
+  /['`;]/,
+  /--|\/\*/,
+  /[=<>]/,
+  /\b(?:CASE\s+WHEN|SELECT\s+|FROM\s+|WHERE\s+|HAVING\s+|GROUP\s+BY|ORDER\s+BY|UNION\s+)\b/i,
+  /[^\s@]+@[^\s@]+\.[^\s@]+/,
+];
+
+function isExpressionDerivedColumnName(name: string): boolean {
+  return EXPRESSION_COLUMN_PATTERNS.some((pattern) => pattern.test(name));
+}
 
 type SnowflakeKind =
   | "fixed"
@@ -193,16 +207,27 @@ function convertSnowflakeCell(
   value: unknown,
   kind: SnowflakeKind,
   targetType: FieldType | undefined,
+  isStrictInteger: boolean,
 ): unknown {
   if (value === null || value === undefined) return null;
 
   if (kind === "fixed" && (targetType === "number" || targetType === "decimal")) {
     if (typeof value === "string") {
       const trimmed = value.trim();
-      if (/^\+(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed)) {
-        return trimmed.slice(1);
+      const normalized = /^\+(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed) ? trimmed.slice(1) : trimmed;
+      if (isStrictInteger && normalized.includes(".")) {
+        // Reject fractional strings (e.g. "1.5") on integer wire columns (scale === 0).
+        return { __invalidInteger: true };
       }
-      return trimmed;
+      return normalized;
+    }
+    if (
+      typeof value === "number" &&
+      isStrictInteger &&
+      Number.isFinite(value) &&
+      !Number.isInteger(value)
+    ) {
+      return { __invalidInteger: true };
     }
     return value;
   }
@@ -277,7 +302,7 @@ function convertSnowflakeCell(
 
     if (kind === "timestamp_tz") {
       // Snowflake SQL API encodes TIMESTAMP_TZ as "<epochSec>[.<frac>] <offsetMinutes + 1440>"
-      // with encoded offsets in [600, 2280] (-14:00 to +14:00).
+      // with encoded offsets in [720, 2160] (-12:00 to +12:00).
       const tzMatch = /^(-?\d+(?:\.\d{1,9})?)\s+(\d+)$/.exec(trimmed);
       if (tzMatch?.[1] && tzMatch[2]) {
         const ns = parseEpochSecondsToNs(tzMatch[1]);
@@ -319,33 +344,32 @@ function buildSnowflakeDefaultSource(payload: SnowflakeSqlResult): Partial<Chart
   const source: Partial<ChartDataset["source"]> = {};
   const requestId =
     typeof payload.requestId === "string" && payload.requestId.trim().length > 0
-      ? payload.requestId
+      ? payload.requestId.trim()
       : typeof payload.request_id === "string" && payload.request_id.trim().length > 0
-        ? payload.request_id
+        ? payload.request_id.trim()
         : undefined;
   const statementHandle =
     typeof payload.statementHandle === "string" && payload.statementHandle.trim().length > 0
-      ? payload.statementHandle
+      ? payload.statementHandle.trim()
       : undefined;
 
   const ref = requestId ?? statementHandle;
-  if (ref) source.resourceRef = clipId(ref);
+  if (ref && SAFE_OPAQUE_REF.test(ref)) {
+    source.resourceRef = clipId(ref);
+  }
 
   const verifiedQuery = payload.verifiedQueryUsed ?? payload.verified_query_used;
   const hasCortexContext =
     payload.sql !== undefined || requestId !== undefined || verifiedQuery !== undefined;
+  const hasVerifiedQuery =
+    verifiedQuery === true ||
+    (typeof verifiedQuery === "string" && verifiedQuery.trim().length > 0) ||
+    isPlainObject(verifiedQuery);
 
-  if (verifiedQuery && typeof verifiedQuery === "object") {
-    const vq = verifiedQuery as SnowflakeCortexVerifiedQuery;
-    const vqName = typeof vq.name === "string" && vq.name.trim().length > 0 ? vq.name.trim() : null;
-    source.modelLabel = clipText(
-      vqName
-        ? `Snowflake Cortex Analyst (verified: ${vqName})`
-        : "Snowflake Cortex Analyst (verified)",
-    );
-  } else if (typeof verifiedQuery === "string" && verifiedQuery.trim().length > 0) {
-    source.modelLabel = clipText(`Snowflake Cortex Analyst (verified: ${verifiedQuery.trim()})`);
-  } else if (verifiedQuery === true) {
+  // Use closed constant provenance labels so untrusted Cortex metadata (raw SQL,
+  // `verifiedQueryUsed` string, or `verifiedQueryUsed.name`) can never inject PII/SQL
+  // into client-facing labels. Callers may supply authorized labels via `options.source`.
+  if (hasVerifiedQuery) {
     source.modelLabel = "Snowflake Cortex Analyst (verified)";
   } else if (hasCortexContext) {
     source.modelLabel = "Snowflake Cortex Analyst";
@@ -353,8 +377,6 @@ function buildSnowflakeDefaultSource(payload: SnowflakeSqlResult): Partial<Chart
     source.modelLabel = "Snowflake SQL";
   }
 
-  // Never copy raw SQL into client-facing `resourceLabel` (it may contain PII literals).
-  // Callers can pass an explicitly authorized display label via `options.source.resourceLabel`.
   source.resourceLabel = hasCortexContext ? "Snowflake Cortex Analyst" : "Snowflake query";
 
   return source;
@@ -654,7 +676,14 @@ export function fromSnowflakeResult(
   }
   if (rowShapeIssues.length > 0) return fail(rowShapeIssues);
 
-  const allocated = allocateColumns(rowType.map((c) => ({ rawName: c.name })));
+  const isExpressionCol = rowType.map((c) => isExpressionDerivedColumnName(c.name));
+  const allocated = allocateColumns(
+    rowType.map((c, idx) =>
+      isExpressionCol[idx]
+        ? { rawName: `col_${idx + 1}`, defaultLabel: `Column ${idx + 1}` }
+        : { rawName: c.name },
+    ),
+  );
   const { resolved: primaryKey, keyIds } = resolvePrimaryKey(options.primaryKey, allocated);
 
   const fields: Field[] = [];
@@ -665,18 +694,46 @@ export function fromSnowflakeResult(
   for (let c = 0; c < rowType.length; c++) {
     const colMeta = rowType[c]!;
     const col = allocated[c]!;
-    const override = resolveFieldOverride(overrides, col);
+    const sanitizedExpr = isExpressionCol[c] === true;
+    const override =
+      resolveFieldOverride(overrides, col) ??
+      (sanitizedExpr ? overrides.get(colMeta.name) : undefined);
     const kind = classifySnowflakeType(colMeta.type);
     const mapped = mappedFieldType(kind, colMeta);
     const declaredType = override?.type ?? mapped;
     const effectiveTimeZone = override?.timeZone;
+    const isStrictInteger = kind === "fixed" && colMeta.scale === 0 && override?.type === undefined;
 
-    const rawValues: unknown[] = new Array(rawData.length);
-    for (let r = 0; r < rawData.length; r++) {
-      rawValues[r] = convertSnowflakeCell(rawData[r]![c], kind, declaredType);
+    if (sanitizedExpr) {
+      adapterWarnings.push({
+        code: "sanitized-expression-column",
+        message: `Column ${c + 1} had an unaliased expression name and was assigned positional id "${col.id}"; alias the column in SQL or set options.fields["${col.id}"].label.`,
+        fieldId: col.id,
+      });
     }
 
-    const isId = keyIds.has(col.id) || isDeclaredIdName(col.rawName);
+    const rawValues: unknown[] = new Array(rawData.length);
+    let colIntegerIssues = 0;
+    for (let r = 0; r < rawData.length; r++) {
+      const converted = convertSnowflakeCell(rawData[r]![c], kind, declaredType, isStrictInteger);
+      if (typeof converted === "object" && converted !== null && "__invalidInteger" in converted) {
+        if (colIntegerIssues < 10) {
+          normIssues.push(
+            issue("invalid-value", `Row ${r}, field "${col.id}" must be an integer value.`, {
+              path: ["rows", r, col.id],
+              fieldId: col.id,
+            }),
+          );
+          colIntegerIssues++;
+        }
+        rawValues[r] = null;
+      } else {
+        rawValues[r] = converted;
+      }
+    }
+    if (colIntegerIssues > 0) continue;
+
+    const isId = keyIds.has(col.id) || (!sanitizedExpr && isDeclaredIdName(col.rawName));
 
     const norm = inferAndNormalizeColumn({
       id: col.id,
@@ -709,7 +766,7 @@ export function fromSnowflakeResult(
         type: norm.type,
         role,
         nullable: Boolean(colMeta.nullable) || norm.hasNull,
-        originalColumnId: col.rawName,
+        originalColumnId: sanitizedExpr ? undefined : col.rawName,
         timeZone: norm.type === "datetime" ? effectiveTimeZone : undefined,
         override,
       }),
@@ -722,6 +779,15 @@ export function fromSnowflakeResult(
   // Detect completeness from multi-partition responses and `resultSetMetaData.numRows`.
   const returnedRows = rawData.length;
   const partitionInfo = meta.partitionInfo;
+  if (Array.isArray(partitionInfo) && partitionInfo.length === 0 && returnedRows > 0) {
+    return fail([
+      issue(
+        "invalid-metadata",
+        `Snowflake \`resultSetMetaData.partitionInfo\` is empty but ${returnedRows} row(s) were returned.`,
+        { path: ["resultSetMetaData", "partitionInfo"] },
+      ),
+    ]);
+  }
   const partitionRowSum =
     Array.isArray(partitionInfo) && partitionInfo.length > 0
       ? partitionInfo.reduce((acc, p) => acc + p.rowCount, 0)
@@ -744,6 +810,36 @@ export function fromSnowflakeResult(
         { path: ["resultSetMetaData", "partitionInfo"] },
       ),
     ]);
+  }
+  if (
+    typeof meta.numRows === "number" &&
+    typeof partitionRowSum === "number" &&
+    meta.numRows !== partitionRowSum
+  ) {
+    return fail([
+      issue(
+        "invalid-metadata",
+        `Snowflake \`resultSetMetaData.numRows\` (${meta.numRows}) disagrees with \`resultSetMetaData.partitionInfo\` total rowCount (${partitionRowSum}).`,
+        { path: ["resultSetMetaData", "partitionInfo"] },
+      ),
+    ]);
+  }
+  if (
+    Array.isArray(partitionInfo) &&
+    partitionInfo.length > 0 &&
+    partitionInfo[0]!.rowCount !== returnedRows
+  ) {
+    if (partitionInfo.length === 1 && partitionInfo[0]!.rowCount > returnedRows) {
+      // Single partition declares more rows than returned in `data`; mark partial below.
+    } else {
+      return fail([
+        issue(
+          "invalid-metadata",
+          `Snowflake \`resultSetMetaData.partitionInfo[0].rowCount\` (${partitionInfo[0]!.rowCount}) disagrees with returned rows (${returnedRows}).`,
+          { path: ["resultSetMetaData", "partitionInfo", 0, "rowCount"] },
+        ),
+      ]);
+    }
   }
 
   const declaredTotalRows = typeof meta.numRows === "number" ? meta.numRows : partitionRowSum;
