@@ -96,11 +96,15 @@ function toolPrivacyLine(privacyMode: PrivacyMode, tokenPrefix: string | undefin
 /**
  * The chart tool description (SPEC.md §14.6), generated from core's constants and schemas.
  */
-export function chartToolDescription(options: ChartToolDescriptionOptions = {}): string {
-  const privacyMode = options.privacyMode ?? "strict-zero-row";
+export function chartToolDescription(): string;
+export function chartToolDescription(options?: ChartToolDescriptionOptions): string;
+export function chartToolDescription(options?: ChartToolDescriptionOptions): string {
+  const opts: ChartToolDescriptionOptions =
+    options !== null && typeof options === "object" && !Array.isArray(options) ? options : {};
+  const privacyMode = opts.privacyMode ?? "strict-zero-row";
   return [
     'Render a chart of a dataset the application already holds. Pass `datasetId` and either a `spec` (ChartSpec, schemaVersion "1") or nothing to get ranked suggestions; `preferredType` biases suggestions.',
-    toolPrivacyLine(privacyMode, options.tokenPrefix),
+    toolPrivacyLine(privacyMode, opts.tokenPrefix),
     "",
     "Chart types:",
     ...typeLines(),

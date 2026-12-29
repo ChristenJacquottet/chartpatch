@@ -1,4 +1,4 @@
-import type { ChartDataset } from "@chartpatch/core";
+import { type ChartDataset, validateDataset } from "@chartpatch/core";
 import { describe, expect, it } from "vitest";
 import {
   buildChartToolResult,
@@ -485,6 +485,131 @@ describe("createPrivacyVault — tokenizeDataset & magnitude normalization", () 
     expect(summary.rows[0]?.ledger).toEqual({ index: null, rank: null });
     expect(summary.rows[0]?.ledger).not.toHaveProperty("sharePct");
     expect(summary.rows[1]?.ledger).toBeNull();
+  });
+
+  it("suppresses relative metrics for subnormal, underflowing, and overflowing decimal/numeric values", () => {
+    const expanded3eNeg324 = `0.${"0".repeat(323)}3`;
+    const expanded7eNeg324 = `0.${"0".repeat(323)}7`;
+    const expandedUnderflowZero = `0.${"0".repeat(325)}1`;
+
+    // Expanded decimal strings representing 3e-324 and 7e-324 are valid ChartDataset decimals,
+    // yet both coerce to IEEE-754 subnormal 5e-324 (Number.MIN_VALUE).
+    const subnormalDataset: ChartDataset = {
+      schemaVersion: "1",
+      id: "subnormal-decimals",
+      grain: "aggregated",
+      fields: [
+        { id: "month", label: "Month", type: "date", role: "dimension", nullable: false },
+        {
+          id: "ledger",
+          label: "Ledger",
+          type: "decimal",
+          role: "measure",
+          nullable: false,
+          aggregation: "sum",
+        },
+      ],
+      rows: [
+        { month: "2026-01-01", ledger: expanded3eNeg324 },
+        { month: "2026-02-01", ledger: expanded7eNeg324 },
+      ],
+      completeness: { status: "complete", returnedRows: 2, totalRows: 2 },
+      source: { provider: "custom", retrievedAt: "2026-12-28T12:00:00Z" },
+      warnings: [],
+    };
+    expect(validateDataset(subnormalDataset).ok).toBe(true);
+
+    const subnormalSummary = createPrivacyVault().tokenizeDataset(subnormalDataset);
+    expect(JSON.stringify(subnormalSummary)).not.toContain(expanded3eNeg324);
+    expect(JSON.stringify(subnormalSummary)).not.toContain(expanded7eNeg324);
+    // Must be suppressed (null), NEVER bogus 50%/50% shares, tied rank 1, or 0% growth.
+    expect(subnormalSummary.rows[0]?.ledger).toBeNull();
+    expect(subnormalSummary.rows[1]?.ledger).toBeNull();
+
+    // Scientific notation strings ("3e-324", "7e-324") are equally suppressed if supplied directly.
+    const sciSummary = createPrivacyVault().tokenizeDataset({
+      ...subnormalDataset,
+      id: "subnormal-sci",
+      rows: [
+        { month: "2026-01-01", ledger: "3e-324" },
+        { month: "2026-02-01", ledger: "7e-324" },
+      ],
+    });
+    expect(sciSummary.rows[0]?.ledger).toBeNull();
+    expect(sciSummary.rows[1]?.ledger).toBeNull();
+
+    // Mixed normal + subnormal or underflow-to-zero decimals suppress all relative metrics and deltas.
+    const mixedSubnormal: ChartDataset = {
+      ...subnormalDataset,
+      id: "mixed-subnormal",
+      rows: [
+        { month: "2026-01-01", ledger: "10" },
+        { month: "2026-02-01", ledger: "20" },
+        { month: "2026-03-01", ledger: expanded3eNeg324 },
+        { month: "2026-04-01", ledger: expandedUnderflowZero },
+      ],
+      completeness: { status: "complete", returnedRows: 4, totalRows: 4 },
+    };
+    expect(validateDataset(mixedSubnormal).ok).toBe(true);
+
+    const mixedSummary = createPrivacyVault().tokenizeDataset(mixedSubnormal);
+    expect(mixedSummary.rows[0]?.ledger).toEqual({ index: null, rank: null, deltaPct: null });
+    expect(mixedSummary.rows[0]?.ledger).not.toHaveProperty("sharePct");
+    expect(mixedSummary.rows[1]?.ledger).toEqual({ index: null, rank: null, deltaPct: null });
+    expect(mixedSummary.rows[1]?.ledger).not.toHaveProperty("sharePct");
+    expect(mixedSummary.rows[2]?.ledger).toBeNull();
+    expect(mixedSummary.rows[3]?.ledger).toBeNull();
+
+    // Overflowing sums and period deltas (non-finite intermediates) are suppressed rather than producing 0/Infinity/NaN.
+    const overflowDataset: ChartDataset = {
+      schemaVersion: "1",
+      id: "overflow-numbers",
+      grain: "aggregated",
+      fields: [
+        { id: "month", label: "Month", type: "date", role: "dimension", nullable: false },
+        {
+          id: "sum_overflow",
+          label: "Sum Overflow",
+          type: "number",
+          role: "measure",
+          nullable: false,
+          aggregation: "sum",
+        },
+        {
+          id: "delta_overflow",
+          label: "Delta Overflow",
+          type: "number",
+          role: "measure",
+          nullable: false,
+          aggregation: "sum",
+        },
+      ],
+      rows: [
+        { month: "2026-01-01", sum_overflow: 1e308, delta_overflow: -1e308 },
+        { month: "2026-02-01", sum_overflow: 1e308, delta_overflow: 1e308 },
+      ],
+      completeness: { status: "complete", returnedRows: 2, totalRows: 2 },
+      source: { provider: "custom", retrievedAt: "2026-12-28T12:00:00Z" },
+      warnings: [],
+    };
+    const overflowSummary = createPrivacyVault().tokenizeDataset(overflowDataset);
+    expect(overflowSummary.rows[0]?.sum_overflow).toEqual({
+      index: null,
+      deltaPct: null,
+      rank: 1,
+    });
+    expect(overflowSummary.rows[0]?.sum_overflow).not.toHaveProperty("sharePct");
+    expect(overflowSummary.rows[1]?.sum_overflow).toEqual({
+      index: null,
+      deltaPct: 0,
+      rank: 1,
+    });
+    expect(overflowSummary.rows[1]?.sum_overflow).not.toHaveProperty("sharePct");
+    expect(overflowSummary.rows[1]?.delta_overflow).toEqual({
+      index: null,
+      deltaPct: null,
+      rank: 1,
+    });
   });
 
   it("suppresses order-dependent period deltas on duplicate temporal buckets and groups consistently across unknown-role categorical fields", () => {
@@ -974,5 +1099,14 @@ describe("chartSystemPrompt & chartToolDescription privacy modes", () => {
     const aggDesc = chartToolDescription({ privacyMode: "aggregated-only" });
     expect(aggDesc).toMatch(/PII-stripped aggregated summary rows/i);
     expect(aggDesc).toMatch(/Never supply, invent, or copy data rows/);
+
+    // Regression: zero-arg overload preserves assignability to `(datasetId: string) => string`
+    // and runtime guard falls back safely on non-object arguments.
+    const defaultDesc = chartToolDescription();
+    const describeTool: (datasetId: string) => string = chartToolDescription;
+    expect(describeTool("ds_123")).toBe(defaultDesc);
+    expect(describeTool("ds_123")).toContain("You see field metadata only.");
+    expect(chartToolDescription(null as never)).toBe(defaultDesc);
+    expect(chartToolDescription([] as never)).toBe(defaultDesc);
   });
 });

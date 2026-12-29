@@ -16,9 +16,65 @@ const NON_ADDITIVE_WARNING_CODES: ReadonlySet<string> = new Set([
   "conflicting-field-metadata",
 ]);
 
-function round2(value: number): number {
-  const rounded = Math.round(value * 100) / 100;
+/**
+ * Smallest positive normal IEEE-754 binary64 number (`2^-1022`).
+ * Any non-zero number below this magnitude is subnormal and loses mantissa precision.
+ */
+const MIN_NORMAL_NUMBER = 2.2250738585072014e-308;
+
+function isSubnormal(value: number): boolean {
+  return value !== 0 && Math.abs(value) < MIN_NORMAL_NUMBER;
+}
+
+function isSafeFiniteNumber(value: number): boolean {
+  return Number.isFinite(value) && !isSubnormal(value);
+}
+
+/**
+ * True when a decimal string's significand contains a non-zero digit, used to detect
+ * tiny non-zero decimals (e.g. `1e-325` or `0.000...001`) that underflow to `0` under `Number()`.
+ */
+function isNonZeroDecimalString(value: string): boolean {
+  const significand = value.split(/[eE]/, 1)[0] ?? "";
+  return /[1-9]/.test(significand);
+}
+
+function toSafePlotNumber(field: Field, raw: unknown): number | null {
+  if (field.type === "decimal" && typeof raw === "string" && raw.trim().length === 0) {
+    return null;
+  }
+  const num = toPlotNumber(field, raw);
+  if (num === null || !isSafeFiniteNumber(num)) return null;
+  if (
+    field.type === "decimal" &&
+    typeof raw === "string" &&
+    num === 0 &&
+    isNonZeroDecimalString(raw)
+  ) {
+    return null;
+  }
+  return num === 0 ? 0 : num;
+}
+
+function safeRound2(value: number): number | null {
+  if (!Number.isFinite(value)) return null;
+  const scaled = value * 100;
+  if (!Number.isFinite(scaled)) return null;
+  const rounded = Math.round(scaled) / 100;
+  if (!Number.isFinite(rounded)) return null;
   return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function safePercentRatio(numerator: number, denominator: number): number | null {
+  if (!isSafeFiniteNumber(numerator) || !isSafeFiniteNumber(denominator) || denominator === 0) {
+    return null;
+  }
+  if (numerator === 0) return 0;
+  const ratio = numerator / denominator;
+  if (!isSafeFiniteNumber(ratio) || ratio === 0) return null;
+  const pct = ratio * 100;
+  if (!isSafeFiniteNumber(pct) || pct === 0) return null;
+  return safeRound2(pct);
 }
 
 function isAdditiveInDataset(dataset: ChartDataset, field: Field): boolean {
@@ -56,9 +112,13 @@ interface TemporalBucket {
  * and exact raw measure magnitudes never leave the server.
  *
  * Integrity guards:
- * - If any non-null value in a measure cannot be represented safely as a plottable number (such as
- *   a >15-significant-digit decimal), dataset-relative metrics (`index`, `sharePct`, `rank`) are
- *   suppressed for that measure so omitted values never distort denominators or rankings.
+ * - If any non-null value in a measure cannot be represented safely as a normal finite IEEE-754
+ *   number (such as a >15-significant-digit decimal, a subnormal `< 2^-1022`, a non-zero decimal
+ *   underflowing to `0`, or a non-finite number), dataset-relative metrics (`index`, `sharePct`,
+ *   `rank`, `deltaPct`) are suppressed for that measure so imprecise or omitted values never
+ *   distort denominators, rankings, or period growth.
+ * - Any intermediate sum, mean, ratio, or delta that overflows to non-finite or underflows to
+ *   subnormal/zero from non-zero inputs is also suppressed.
  * - Period-over-period `deltaPct` groups by all eligible non-temporal categorical/dimension fields
  *   and suppresses ambiguous deltas whenever the current or preceding temporal bucket contains
  *   multiple rows (avoiding row-order-dependent growth figures).
@@ -122,8 +182,8 @@ export function computeMeasureNormalizations(
       const row = dataset.rows[i];
       const raw = row && Object.hasOwn(row, field.id) ? row[field.id] : null;
       if (raw === null || raw === undefined) continue;
-      const num = toPlotNumber(field, raw);
-      if (num !== null && Number.isFinite(num)) {
+      const num = toSafePlotNumber(field, raw);
+      if (num !== null) {
         values[i] = num;
         validEntries.push({ rowIndex: i, value: num });
         absSum += Math.abs(num);
@@ -134,13 +194,22 @@ export function computeMeasureNormalizations(
       }
     }
 
+    const hasSafeAbsSum =
+      !hasUnrepresentableValue &&
+      validEntries.length > 0 &&
+      Number.isFinite(absSum) &&
+      (absSum === 0 || !isSubnormal(absSum));
+    const rawMeanAbs = hasSafeAbsSum ? absSum / validEntries.length : 0;
     const meanAbs =
-      !hasUnrepresentableValue && validEntries.length > 0 ? absSum / validEntries.length : 0;
+      hasSafeAbsSum && absSum > 0 && isSafeFiniteNumber(rawMeanAbs) && rawMeanAbs > 0
+        ? rawMeanAbs
+        : 0;
     const canComputeShare =
       !hasUnrepresentableValue &&
       dataset.completeness.status === "complete" &&
       isAdditiveInDataset(dataset, field) &&
       allNonNegative &&
+      isSafeFiniteNumber(signedSum) &&
       signedSum > 0;
 
     // 1-based descending competition ranking (ties receive equal rank); suppressed if any
@@ -162,7 +231,7 @@ export function computeMeasureNormalizations(
 
     // Order-independent period-over-period deltaPct across unique consecutive temporal buckets.
     const deltas = new Map<number, number | null>();
-    if (timeField) {
+    if (timeField && !hasUnrepresentableValue) {
       for (const buckets of temporalGroups) {
         for (let pos = 0; pos < buckets.length; pos += 1) {
           const currBucket = buckets[pos]!;
@@ -180,7 +249,17 @@ export function computeMeasureNormalizations(
           const currVal = values[currIndex] ?? null;
           const prevVal = values[prevIndex] ?? null;
           if (currVal !== null && prevVal !== null && prevVal !== 0) {
-            deltas.set(currIndex, round2(((currVal - prevVal) / Math.abs(prevVal)) * 100));
+            if (currVal === prevVal) {
+              deltas.set(currIndex, 0);
+            } else {
+              const diff = currVal - prevVal;
+              deltas.set(
+                currIndex,
+                diff !== 0 && isSafeFiniteNumber(diff)
+                  ? safePercentRatio(diff, Math.abs(prevVal))
+                  : null,
+              );
+            }
           } else {
             deltas.set(currIndex, null);
           }
@@ -196,14 +275,14 @@ export function computeMeasureNormalizations(
         continue;
       }
       const metric: NormalizedMeasureValue = {
-        index: !hasUnrepresentableValue && meanAbs > 0 ? round2((val / meanAbs) * 100) : null,
+        index: !hasUnrepresentableValue && meanAbs > 0 ? safePercentRatio(val, meanAbs) : null,
         rank: hasUnrepresentableValue ? null : (ranks[i] ?? null),
       };
       if (canComputeShare) {
-        metric.sharePct = round2((val / signedSum) * 100);
+        metric.sharePct = safePercentRatio(val, signedSum);
       }
       if (timeField) {
-        metric.deltaPct = deltas.get(i) ?? null;
+        metric.deltaPct = hasUnrepresentableValue ? null : (deltas.get(i) ?? null);
       }
       perRow[i] = metric;
     }

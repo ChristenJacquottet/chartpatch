@@ -427,12 +427,120 @@ describe("chartTool privacyMode integration", () => {
 
   it("aggregated-only enforces row cap, strips PII columns, and blocks raw grain on live and replay paths", async () => {
     const ds = enterpriseDataset();
+    const rawDs = enterpriseDataset({ id: "enterprise-raw", grain: "raw" });
     const t = chartTool({
-      resolveDataset: (id) => (id === ds.id ? ds : null),
+      resolveDataset: (id) => (id === ds.id ? ds : id === rawDs.id ? rawDs : null),
       privacyMode: "aggregated-only",
       maxRows: 2,
     });
 
+    // 1. Live generation path: aggregated dataset enforces row cap and PII column stripping.
+    let liveStep = 0;
+    let seenAggSummary: ChartToolResultSummary | undefined;
+    const liveModel = new MockLanguageModelV4({
+      doGenerate: async ({ prompt }) => {
+        liveStep += 1;
+        if (liveStep === 1) {
+          return {
+            content: [
+              {
+                type: "tool-call",
+                toolCallId: "agg-live-1",
+                toolName: "chart",
+                input: JSON.stringify({ datasetId: ds.id }),
+              },
+            ],
+            finishReason: { unified: "tool-calls", raw: undefined },
+            usage,
+            warnings: [],
+          };
+        }
+        const toolMsg = prompt.find((m) => m.role === "tool");
+        const part = toolMsg?.content[0];
+        if (part?.type === "tool-result" && part.output.type === "json") {
+          seenAggSummary = part.output.value as unknown as ChartToolResultSummary;
+        }
+        return {
+          content: [{ type: "text", text: "North region revenue summarized." }],
+          finishReason: { unified: "stop", raw: undefined },
+          usage,
+          warnings: [],
+        };
+      },
+    });
+
+    const aggRun = await generateText({
+      model: liveModel,
+      tools: { chart: t },
+      prompt: "Summarize Q4 aggregated revenue.",
+      stopWhen: isStepCount(2),
+    });
+
+    // UI still receives complete, unstripped dataset.
+    const aggUiOutput = aggRun.steps[0]?.toolResults[0]?.output as ChartToolResult;
+    expect(aggUiOutput.status).toBe("complete");
+    if (aggUiOutput.status === "complete") {
+      expect(aggUiOutput.dataset.rows).toHaveLength(4);
+      expect(aggUiOutput.dataset.rows[0]?.customer).toBe("Kestrel Studio");
+    }
+
+    const liveAggPrompts = JSON.stringify(liveModel.doGenerateCalls.map((c) => c.prompt));
+    expect(liveAggPrompts).not.toContain("Kestrel Studio");
+    expect(liveAggPrompts).not.toContain("Northwind Bio");
+    expect(liveAggPrompts).not.toContain("sarah@kestrel.example");
+    expect(liveAggPrompts).not.toContain("ops@northwind.example");
+    expect(liveAggPrompts).not.toContain("890000");
+    expect(liveAggPrompts).toContain('"privacyMode":"aggregated-only"');
+    expect(liveAggPrompts).toContain('"North"');
+    expect(liveAggPrompts).toContain("1335627");
+    expect(seenAggSummary?.privacyMode).toBe("aggregated-only");
+    expect(seenAggSummary?.aggregatedData?.rowsIncluded).toBe(true);
+    expect(seenAggSummary?.aggregatedData?.includedRows).toBe(2);
+    expect(seenAggSummary?.aggregatedData?.truncated).toBe(true);
+    expect(seenAggSummary?.aggregatedData?.strippedFields).toEqual(["customer", "contact_email"]);
+
+    // 2. Live generation path: raw grain dataset refuses row inclusion completely.
+    let rawLiveStep = 0;
+    const rawLiveModel = new MockLanguageModelV4({
+      doGenerate: async () => {
+        rawLiveStep += 1;
+        if (rawLiveStep === 1) {
+          return {
+            content: [
+              {
+                type: "tool-call",
+                toolCallId: "raw-live-1",
+                toolName: "chart",
+                input: JSON.stringify({ datasetId: rawDs.id }),
+              },
+            ],
+            finishReason: { unified: "tool-calls", raw: undefined },
+            usage,
+            warnings: [],
+          };
+        }
+        return {
+          content: [{ type: "text", text: "Raw rows withheld." }],
+          finishReason: { unified: "stop", raw: undefined },
+          usage,
+          warnings: [],
+        };
+      },
+    });
+
+    await generateText({
+      model: rawLiveModel,
+      tools: { chart: t },
+      prompt: "Summarize raw Q4 dataset.",
+      stopWhen: isStepCount(2),
+    });
+    const rawLivePrompts = JSON.stringify(rawLiveModel.doGenerateCalls.map((c) => c.prompt));
+    expect(rawLivePrompts).toContain('"raw-grain-blocked"');
+    expect(rawLivePrompts).not.toContain("1335627");
+    expect(rawLivePrompts).not.toContain("Kestrel Studio");
+    expect(rawLivePrompts).not.toContain("sarah@kestrel.example");
+
+    // 3. Replay path: convertToModelMessages enforces the same aggregated-only and raw-grain rules.
     const stored = buildChartToolResult(ds, { resultId: "agg-replay-1" });
     const uiMessages: UIMessage[] = [
       { id: "u1", role: "user", parts: [{ type: "text", text: "Chart it." }] },
@@ -464,8 +572,7 @@ describe("chartTool privacyMode integration", () => {
     expect(replayed).toContain('"North"');
     expect(replayed).toContain("1335627");
 
-    // Raw grain dataset blocks row inclusion completely.
-    const rawDs = enterpriseDataset({ grain: "raw" });
+    // Raw grain dataset blocks row inclusion completely on replay.
     const rawResult = buildChartToolResult(rawDs, { resultId: "raw-1" });
     const rawMessages: UIMessage[] = [
       { id: "u1", role: "user", parts: [{ type: "text", text: "Chart raw." }] },
