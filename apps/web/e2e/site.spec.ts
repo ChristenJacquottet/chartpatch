@@ -489,7 +489,7 @@ test.describe("site", () => {
       ["Talk to founder", "/cloud"],
     ] as const)
       await expect(intro.getByRole("link", { name }), name).toHaveAttribute("href", href);
-    // Two short sentences. Vendors go in "Works with", and what is not ready on the dial.
+    // Two short sentences. Vendors, and what is not ready yet, go in "Works with".
     const sub = intro.locator("h1 + p");
     await expect(sub).toHaveText(
       "Copy-and-own charts, Patchboards, and AI analyst UI. Any warehouse, with a privacy dial.",
@@ -982,9 +982,9 @@ test.describe("site", () => {
     await expect(model).toContainText("sum(revenue) by region");
     await expect(model).not.toContainText(names);
 
-    // Only what ships says so. Change this together with the release that adds a mode.
-    await expect(dial.getByText("In v0.1")).toHaveCount(1);
-    await expect(dial.getByText("In development")).toHaveCount(2);
+    // The page opens on the vault, so the badge has to say that Zero-Row is what you get.
+    await expect(dial.locator("label", { hasText: "Default" })).toHaveText(/^Strict Zero-Row/);
+    await expect(dial.getByText("New", { exact: true })).toHaveCount(2);
   });
 
   test("home: the starter switch changes the command, and copies what it shows", async ({

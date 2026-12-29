@@ -15,8 +15,8 @@ export type Said = string | { token: string; name: string };
 type Mode = "strict" | "vault" | "aggregated";
 
 /**
- * The privacy dial. `status` is what someone installing today gets: change it when the mode
- * ships in a release, not before.
+ * The privacy dial: `PRIVACY_MODES` in `@chartpatch/agent`. The page opens on the vault because it
+ * shows both sides best; the badge says which mode you get without asking.
  */
 const DIAL: {
   mode: Mode;
@@ -29,21 +29,21 @@ const DIAL: {
   {
     mode: "strict",
     name: ["Strict ", "Zero-Row", ""],
-    status: "In v0.1",
+    status: "Default",
     what: "The floor, where HIPAA and PCI teams start. The model gets the schema, a row count, and structural tags. Exact figures are worked out without it and shown in the browser.",
     never: "Your model will never see",
   },
   {
     mode: "vault",
     name: ["Pseudonymized ", "Vault", ""],
-    status: "In development",
+    status: "New",
     what: "Smart and private. Names turn into tokens and dollars into percentages before the model reads them. Your server puts the names back while the answer streams.",
     never: "Your model will never meet",
   },
   {
     mode: "aggregated",
     name: ["", "Aggregated", " Only"],
-    status: "In development",
+    status: "New",
     what: "For a model inside your warehouse or under zero data retention: Cortex, Genie, Spotter, or your own VPC. It gets totals the viewer may see, with PII columns dropped.",
     never: "Your model gets totals, never",
   },

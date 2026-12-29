@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 const FREE = [
   "14 chart blocks and four product blocks, copied into your repo",
   "Chart validation, with errors the model can repair",
-  "Zero-Row mode for the AI SDK, assistant-ui, and MCP",
+  "Zero-Row by default, with a token vault and aggregated mode for the AI SDK",
   "Adapters for Postgres, Snowflake, Databricks Genie, BigQuery, Cube, and more",
 ];
 const CLOUD = [
@@ -32,7 +32,7 @@ const PILLARS: { icon: IconName; title: string; what: string; today: string }[] 
     title: "Privacy proxy and token vault",
     what: "A gateway between your app and the model. It swaps customer names for tokens on the way out, puts them back on the way in, and logs every request for your SOC 2 or HIPAA review. We host it, or you run it as a single-tenant container in your VPC.",
     today:
-      "Zero-Row mode ships in the open-source packages. The vault and the audit log are in development.",
+      "All three privacy modes, the token vault included, are open source. The hosted proxy and the audit log are in development.",
   },
   {
     icon: "refused",

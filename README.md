@@ -24,13 +24,13 @@ Copy-and-own React charts, right-click Patchboards, and AI analyst UI for the da
 
 ### The privacy dial
 
-| Mode | What the model reads | Status |
+| Mode | What the model reads | `privacyMode` |
 | --- | --- | --- |
-| **Strict Zero-Row** | Field names, types, row count, and structural tags such as `trend-down`. Never a cell. | Ships in v0.1 |
-| **Pseudonymized Vault** | `[[E01]] fell 24.3% in December`. Your server puts the real name back while the answer streams. | In development |
-| **Aggregated Only** | Totals the viewer may see, with PII columns dropped, for models inside your warehouse or under zero data retention. | In development |
+| **Strict Zero-Row** | Field names, types, row count, and structural tags such as `trend-down`. Never a cell. | `"strict-zero-row"`, the default |
+| **Pseudonymized Vault** | `[[E01]] fell 24.3% in December`. Your server puts the real name back while the answer streams. | `"pseudonymized-vault"` |
+| **Aggregated Only** | Totals the viewer may see, with PII columns dropped, for models inside your warehouse or under zero data retention. | `"aggregated-only"` |
 
-The vault lowers what a model provider can learn; it is not anonymization. Someone who knows your market may still guess who `[[E01]]` is, so keep Zero-Row where nothing may leave.
+Set it on `chartTool()` in `@chartpatch/ai-sdk`. The vault lowers what a model provider can learn; it is not anonymization. Someone who knows your market may still guess who `[[E01]]` is, so keep Zero-Row where nothing may leave.
 
 ### Works with
 
