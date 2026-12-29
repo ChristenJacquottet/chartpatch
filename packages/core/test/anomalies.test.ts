@@ -410,6 +410,60 @@ describe("detectAnomalies — PR #52 regression suite (discontinuities, symmetry
     );
     assertValidResult(shuffledRes);
     expect(shuffledRes.anomalies.some((a) => a.method === "period-delta")).toBe(false);
+    expect(shuffledRes.warnings.some((w) => w.code === "unorderable-timestamp-discontinuity")).toBe(
+      true,
+    );
+
+    // Round 2 #3 counterexample: irregular descending January days [22,18,16,14,12,null,9,7,5,3,1]
+    // with values [250,250,250,250,250,null,100,100,100,100,100] must produce ZERO false period-delta
+    // anomalies, both in descending order and when shuffled.
+    const irregularDays: (number | null)[] = [22, 18, 16, 14, 12, null, 9, 7, 5, 3, 1];
+    const irregularValues: (number | null)[] = [
+      250,
+      250,
+      250,
+      250,
+      250,
+      null,
+      100,
+      100,
+      100,
+      100,
+      100,
+    ];
+    const descIrregularDs = dataset({
+      id: "irregular-desc-null-ts",
+      fields: ds.fields,
+      rows: irregularDays.map((d, i) => ({
+        day: d === null ? null : `2026-01-${String(d).padStart(2, "0")}`,
+        value: irregularValues[i]!,
+      })),
+    });
+
+    const descIrregularRes = detectAnomalies(descIrregularDs, {
+      measure: "value",
+      timeField: "day",
+      windowSize: 7,
+      detectPeriodDelta: true,
+    });
+    assertValidResult(descIrregularRes);
+    expect(descIrregularRes.nullGapCount).toBe(1);
+    expect(descIrregularRes.anomalies.some((a) => a.method === "period-delta")).toBe(false);
+
+    // Shuffled version of the exact same irregular dataset must ALSO suppress period-delta
+    const shuffledIrregularRows = [...descIrregularDs.rows];
+    const tmp = shuffledIrregularRows[0]!;
+    shuffledIrregularRows[0] = shuffledIrregularRows[2]!;
+    shuffledIrregularRows[2] = tmp;
+    const shuffledIrregularRes = detectAnomalies(
+      { ...descIrregularDs, id: "irregular-shuffled-null-ts", rows: shuffledIrregularRows },
+      { measure: "value", timeField: "day", windowSize: 7, detectPeriodDelta: true },
+    );
+    assertValidResult(shuffledIrregularRes);
+    expect(shuffledIrregularRes.anomalies.some((a) => a.method === "period-delta")).toBe(false);
+    expect(
+      shuffledIrregularRes.warnings.some((w) => w.code === "unorderable-timestamp-discontinuity"),
+    ).toBe(true);
   });
 
   it("enforces symmetric reversal-invariant neighborhoods for windowSize=3 and all window sizes (Blocking #7)", () => {

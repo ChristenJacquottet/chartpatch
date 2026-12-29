@@ -521,11 +521,15 @@ export function detectAnomalies(
 
 /**
  * Order slots chronologically while preserving discontinuities from dropped unorderable rows.
- * - If valid timestamps are already monotonically non-decreasing, preserves exact input positions
- *   of all discontinuity markers.
- * - If input timestamps are unsorted and unorderable rows were dropped, sorts valid slots and
- *   inserts explicit discontinuities at any detected temporal cadence gaps (or suppresses
- *   period-over-period delta checks if gap placement is unlocatable).
+ * - If valid timestamps are monotonically non-decreasing (ascending), preserves exact input
+ *   positions of all discontinuity markers.
+ * - If valid timestamps are monotonically non-increasing (descending), reverses the series
+ *   (canonicalizing any tied timestamps by ascending `rowIndex`) while preserving exact
+ *   discontinuity positions.
+ * - If input timestamps are neither ascending nor descending and unorderable rows were dropped,
+ *   the missing timestamps' chronological slots are mathematically unknowable; sorts valid slots
+ *   for rolling-window evaluation and suppresses period-over-period delta checks instead of
+ *   heuristically guessing a cadence gap.
  */
 function orderGroupSlots(
   rawSlots: readonly OrderedSlot[],
@@ -535,7 +539,8 @@ function orderGroupSlots(
     return { slots: [...rawSlots], suppressPeriodDelta: false };
   }
 
-  let isAlreadyOrdered = true;
+  let isAscending = true;
+  let isDescending = true;
   let prevTimeKey: number | null = null;
   let unorderableCount = 0;
 
@@ -544,58 +549,49 @@ function orderGroupSlots(
       unorderableCount++;
       continue;
     }
-    if (prevTimeKey !== null && s.timeKey < prevTimeKey) {
-      isAlreadyOrdered = false;
+    if (prevTimeKey !== null) {
+      if (s.timeKey < prevTimeKey) isAscending = false;
+      if (s.timeKey > prevTimeKey) isDescending = false;
     }
     prevTimeKey = s.timeKey;
   }
 
-  if (isAlreadyOrdered) {
+  if (isAscending) {
     return { slots: [...rawSlots], suppressPeriodDelta: false };
+  }
+
+  if (isDescending) {
+    const reversed = [...rawSlots].reverse();
+    // Canonicalize any adjacent runs of identical valid timestamps by ascending rowIndex.
+    let i = 0;
+    while (i < reversed.length) {
+      const tk = reversed[i]!.timeKey;
+      if (tk === null) {
+        i++;
+        continue;
+      }
+      let j = i + 1;
+      while (j < reversed.length && reversed[j]!.timeKey === tk) {
+        j++;
+      }
+      if (j - i > 1) {
+        const tieRun = reversed.slice(i, j).sort((a, b) => a.rowIndex - b.rowIndex);
+        for (let k = 0; k < tieRun.length; k++) {
+          reversed[i + k] = tieRun[k]!;
+        }
+      }
+      i = j;
+    }
+    return { slots: reversed, suppressPeriodDelta: false };
   }
 
   const ordered = rawSlots
     .filter((s) => s.timeKey !== null)
     .sort((a, b) => a.timeKey! - b.timeKey! || a.rowIndex - b.rowIndex);
 
-  if (unorderableCount === 0 || ordered.length < 2) {
-    return { slots: ordered, suppressPeriodDelta: false };
-  }
-
-  const positiveSteps: number[] = [];
-  for (let i = 1; i < ordered.length; i++) {
-    const dt = ordered[i]!.timeKey! - ordered[i - 1]!.timeKey!;
-    if (dt > 0) positiveSteps.push(dt);
-  }
-  if (positiveSteps.length === 0) {
-    return { slots: ordered, suppressPeriodDelta: true };
-  }
-
-  positiveSteps.sort((a, b) => a - b);
-  const medianStep = median(positiveSteps);
-  const withGaps: OrderedSlot[] = [ordered[0]!];
-  let insertedDiscontinuities = 0;
-
-  for (let i = 1; i < ordered.length; i++) {
-    const prev = ordered[i - 1]!;
-    const curr = ordered[i]!;
-    const dt = curr.timeKey! - prev.timeKey!;
-    if (medianStep > 0 && dt > medianStep * 1.5) {
-      withGaps.push({
-        rowIndex: -1,
-        value: null,
-        rawValue: undefined,
-        timeKey: null,
-        label: "",
-      });
-      insertedDiscontinuities++;
-    }
-    withGaps.push(curr);
-  }
-
   return {
-    slots: withGaps,
-    suppressPeriodDelta: insertedDiscontinuities === 0,
+    slots: ordered,
+    suppressPeriodDelta: unorderableCount > 0,
   };
 }
 

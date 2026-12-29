@@ -125,13 +125,15 @@ export interface ExplainChangeOptions {
   /** Maximum top drivers returned per dimension (default 5, integer in [0, LIMITS.rows]). */
   maxDrivers?: number;
   /**
-   * When `true`, `modelFacts.primaryDimensionId` always uses a deterministic opaque identifier
-   * (`"dim_<index>"`) instead of the dataset field ID.
+   * When `true`, forces `modelFacts.primaryDimensionId` to use a deterministic opaque identifier
+   * (`"dim_<index>"`) even if `approvedModelFieldIds` is provided.
+   * Note: `modelFacts.primaryDimensionId` is already opaque by default unless explicitly allowlisted
+   * via `approvedModelFieldIds`.
    */
   opaqueModelFieldIds?: boolean;
   /**
-   * Optional allowlist of field IDs permitted verbatim in `modelFacts.primaryDimensionId`.
-   * Any dimension ID outside this list is replaced with an opaque identifier (`"dim_<index>"`).
+   * Explicit opt-in allowlist of field IDs permitted verbatim in `modelFacts.primaryDimensionId`.
+   * Any dimension ID not listed here is replaced with an opaque identifier (`"dim_<index>"`) by default.
    */
   approvedModelFieldIds?: readonly string[];
   /** Formatting locale/options for human-readable browser summaries. */
@@ -260,8 +262,8 @@ export type ExplainChangeWaterfall = z.infer<typeof ExplainChangeWaterfallSchema
 /**
  * Strictly zero-row-safe structural summary for `explainChange`.
  * Contains ZERO entity labels and ZERO raw cell numbers.
- * `primaryDimensionId` is masked to an opaque identifier (`dim_<index>`) when privacy constraints
- * apply (`opaqueModelFieldIds`, `approvedModelFieldIds`, or entity/ID-bearing field identifiers).
+ * `primaryDimensionId` defaults to a deterministic opaque identifier (`"dim_<index>"`) and only
+ * emits a raw dataset field ID when explicitly opt-in allowlisted via `approvedModelFieldIds`.
  */
 export const ExplainChangeModelFactsSchema = z.strictObject({
   mode: ExplainChangeModeSchema,

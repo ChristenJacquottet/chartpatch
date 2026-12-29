@@ -122,16 +122,27 @@ describe("explainChange — additive decomposition, ranking, and waterfall bridg
     expect(east.contributionPct).toBeCloseTo(1.0, 9);
     expect(region.explanatoryPower).toBeCloseTo(1.0, 9);
 
-    // Model facts reflect single-driver drop in region
+    // Model facts reflect single-driver drop with opaque dimension ID by default (zero-PII posture)
     expect(res.modelFacts).toEqual({
       mode: "additive",
       direction: "down",
-      primaryDimensionId: "region",
+      primaryDimensionId: "dim_0",
       concentrationClass: "single-driver",
       driverCount: 3,
       isPartialData: false,
       hasNullRows: false,
     });
+
+    // Explicitly approving schema dimension IDs opts them into modelFacts.primaryDimensionId
+    const approvedRes = explainChange(ds, {
+      measure: "revenue",
+      compareField: "month",
+      baseline: "2026-09",
+      current: "2026-10",
+      approvedModelFieldIds: ["region", "channel"],
+    });
+    assertValidResult(approvedRes);
+    expect(approvedRes.modelFacts.primaryDimensionId).toBe("region");
   });
 
   it("classifies single-driver, few-drivers, and broad-based concentration accurately", () => {
@@ -1296,7 +1307,7 @@ describe("explainChange — PR #52 regression suite (reconciliation, precision, 
     expect(res.uiSummary.cautions.some((c) => c.includes("Waterfall bridge omitted"))).toBe(true);
   });
 
-  it("masks entity-bearing and unapproved dimension IDs in modelFacts (Nit #1)", () => {
+  it("masks all dimension IDs in modelFacts by default unless explicitly allowlisted via approvedModelFieldIds (Round 2 #6)", () => {
     const ds = dataset({
       id: "privacy-dim-id",
       fields: [
@@ -1330,8 +1341,8 @@ describe("explainChange — PR #52 regression suite (reconciliation, precision, 
     expect(JSON.stringify(defaultRes.modelFacts)).not.toContain("Acme_9876543");
     expect(JSON.stringify(defaultRes.modelFacts)).not.toContain("9876543");
 
-    // Explicit opaqueModelFieldIds masks even ordinary schema IDs
-    const normalDs = dataset({
+    // Default behavior ALSO masks non-numeric entity-bearing IDs like "Acme_Corp" without needing opaqueModelFieldIds
+    const entityDs = dataset({
       id: "privacy-opaque",
       fields: [
         { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
@@ -1346,19 +1357,21 @@ describe("explainChange — PR #52 regression suite (reconciliation, precision, 
       ],
     });
 
-    const opaqueRes = explainChange(normalDs, {
+    const entityDefaultRes = explainChange(entityDs, {
       measure: "rev",
       compareField: "p",
       baseline: "B",
       current: "C",
-      opaqueModelFieldIds: true,
     });
-    assertValidResult(opaqueRes);
-    expect(opaqueRes.modelFacts.primaryDimensionId).toBe("dim_0");
-    expect(JSON.stringify(opaqueRes.modelFacts)).not.toContain("Acme_Corp");
+    assertValidResult(entityDefaultRes);
+    expect(entityDefaultRes.modelFacts.primaryDimensionId).toBe("dim_0");
+    expect(JSON.stringify(entityDefaultRes.modelFacts)).not.toContain("Acme_Corp");
+    // Browser-facing breakdown still exposes the real dimension metadata and driver labels
+    expect(entityDefaultRes.primaryDimension?.dimensionId).toBe("Acme_Corp");
+    expect(entityDefaultRes.primaryDimension?.drivers[0]?.label).toBe("A");
 
-    // Allowlist permits only approved IDs verbatim
-    const deniedRes = explainChange(normalDs, {
+    // Allowlist permits only explicitly approved IDs verbatim
+    const deniedRes = explainChange(entityDs, {
       measure: "rev",
       compareField: "p",
       baseline: "B",
@@ -1369,7 +1382,7 @@ describe("explainChange — PR #52 regression suite (reconciliation, precision, 
     expect(deniedRes.modelFacts.primaryDimensionId).toBe("dim_0");
     expect(JSON.stringify(deniedRes.modelFacts)).not.toContain("Acme_Corp");
 
-    const allowedRes = explainChange(normalDs, {
+    const allowedRes = explainChange(entityDs, {
       measure: "rev",
       compareField: "p",
       baseline: "B",
@@ -1378,6 +1391,251 @@ describe("explainChange — PR #52 regression suite (reconciliation, precision, 
     });
     assertValidResult(allowedRes);
     expect(allowedRes.modelFacts.primaryDimensionId).toBe("Acme_Corp");
+
+    // Explicit opaqueModelFieldIds overrides approvedModelFieldIds
+    const forcedOpaqueRes = explainChange(entityDs, {
+      measure: "rev",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+      approvedModelFieldIds: ["Acme_Corp"],
+      opaqueModelFieldIds: true,
+    });
+    assertValidResult(forcedOpaqueRes);
+    expect(forcedOpaqueRes.modelFacts.primaryDimensionId).toBe("dim_0");
+    expect(JSON.stringify(forcedOpaqueRes.modelFacts)).not.toContain("Acme_Corp");
+  });
+
+  it("parses validated >15-digit decimal strings directly without dropping rows (Round 2 #1)", () => {
+    const ds = dataset({
+      id: "high-prec-decimals",
+      fields: [
+        { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
+        { id: "seg", label: "Segment", type: "string", role: "dimension", nullable: false },
+        {
+          id: "amt",
+          label: "Amount",
+          type: "decimal",
+          role: "measure",
+          nullable: false,
+          aggregation: "sum",
+        },
+      ],
+      rows: [
+        { p: "B", seg: "A", amt: "0" },
+        { p: "B", seg: "B", amt: "0" },
+        { p: "B", seg: "C", amt: "0" },
+        { p: "C", seg: "A", amt: "42" },
+        { p: "C", seg: "B", amt: "1.0000000000000001" },
+        { p: "C", seg: "C", amt: "0.9999999999999999" },
+      ],
+    });
+
+    expect(validateDataset(ds).ok).toBe(true);
+    const res = explainChange(ds, {
+      measure: "amt",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+
+    assertValidResult(res);
+    assertValidWaterfall(res);
+    expect(res.nullRowsSkipped).toBe(0);
+    expect(res.baselineRowCount).toBe(3);
+    expect(res.currentRowCount).toBe(3);
+    expect(res.baselineTotal).toBe(0);
+    expect(res.currentTotal).toBe(44);
+    expect(res.netDelta).toBe(44);
+    expect(res.modelFacts.hasNullRows).toBe(false);
+    expect(res.warnings.some((w) => w.code === "null-rows-skipped")).toBe(false);
+  });
+
+  it("preserves exact rational PVM reconciliation under cancellation and rejects irreconcilable float64 cancellation (Round 2 #2)", () => {
+    // Counterexample A: Unit denominators, baseline [0,0,0], current [1e12, -1e12, 1] -> netDelta = 1/3
+    const cancelUnitDs = dataset({
+      id: "ratio-unit-cancel",
+      fields: [
+        { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
+        { id: "seg", label: "Segment", type: "string", role: "dimension", nullable: false },
+        { id: "num", label: "Num", type: "number", role: "measure", nullable: false },
+        { id: "den", label: "Den", type: "number", role: "measure", nullable: false },
+      ],
+      rows: [
+        { p: "B", seg: "A", num: 0, den: 1 },
+        { p: "B", seg: "B", num: 0, den: 1 },
+        { p: "B", seg: "C", num: 0, den: 1 },
+        { p: "C", seg: "A", num: 1e12, den: 1 },
+        { p: "C", seg: "B", num: -1e12, den: 1 },
+        { p: "C", seg: "C", num: 1, den: 1 },
+      ],
+    });
+
+    const cancelUnitRes = explainChange(cancelUnitDs, {
+      measure: "num",
+      denominator: "den",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(cancelUnitRes);
+    assertValidWaterfall(cancelUnitRes);
+
+    const floatTol = 16 * Number.EPSILON;
+    expect(cancelUnitRes.baselineTotal).toBe(0);
+    expect(Math.abs(cancelUnitRes.currentTotal! - 1 / 3)).toBeLessThan(floatTol);
+    expect(Math.abs(cancelUnitRes.netDelta! - 1 / 3)).toBeLessThan(floatTol);
+    expect(cancelUnitRes.mixEffectTotal).toBe(0);
+    expect(Math.abs(cancelUnitRes.rateEffectTotal! - 1 / 3)).toBeLessThan(floatTol);
+    expect(
+      Math.abs(
+        cancelUnitRes.mixEffectTotal! + cancelUnitRes.rateEffectTotal! - cancelUnitRes.netDelta!,
+      ),
+    ).toBeLessThan(floatTol);
+    expect(cancelUnitRes.dominantEffect).toBe("rate");
+
+    const unitDim = cancelUnitRes.primaryDimension!;
+    const unitDriverSum = unitDim.drivers.reduce((acc, d) => acc + d.delta, 0) + unitDim.otherDelta;
+    expect(Math.abs(unitDriverSum - cancelUnitRes.netDelta!)).toBeLessThan(floatTol);
+
+    // Counterexample B: Continuing segment A (1 / 1e-20 -> 4 / 1) & B (0 / 1 -> 0 / 1).
+    // Exact netDelta = 1, exact mix ≈ +5e19 - 1, exact rate = 2 - 5e19; in IEEE-754 float64
+    // +5e19 + (-5e19) = 0 !== 1, so the engine must reject the irreconcilable breakdown with
+    // ratio-precision-mismatch instead of returning contradictory numbers.
+    const contCancelDs = dataset({
+      id: "ratio-cont-cancel",
+      fields: cancelUnitDs.fields,
+      rows: [
+        { p: "B", seg: "A", num: 1, den: 1e-20 },
+        { p: "B", seg: "B", num: 0, den: 1 },
+        { p: "C", seg: "A", num: 4, den: 1 },
+        { p: "C", seg: "B", num: 0, den: 1 },
+      ],
+    });
+    const contCancelRes = explainChange(contCancelDs, {
+      measure: "num",
+      denominator: "den",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(contCancelRes);
+    expect(contCancelRes.baselineTotal).toBe(1);
+    expect(contCancelRes.currentTotal).toBe(2);
+    expect(contCancelRes.netDelta).toBe(1);
+    expect(contCancelRes.primaryDimension).toBeNull();
+    expect(contCancelRes.dimensions).toEqual([]);
+    expect(contCancelRes.mixEffectTotal).toBeUndefined();
+    expect(contCancelRes.rateEffectTotal).toBeUndefined();
+    expect(contCancelRes.dominantEffect).toBeUndefined();
+    expect(contCancelRes.waterfall).toBeNull();
+    expect(contCancelRes.warnings.some((w) => w.code === "ratio-precision-mismatch")).toBe(true);
+
+    // Continuing tiny-denominator segment WITHOUT catastrophic mix/rate cancellation reconciles cleanly
+    const contCleanDs = dataset({
+      id: "ratio-cont-clean",
+      fields: cancelUnitDs.fields,
+      rows: [
+        { p: "B", seg: "A", num: 1, den: 1e-20 },
+        { p: "B", seg: "B", num: 0, den: 1 },
+        { p: "C", seg: "A", num: 2, den: 1e-20 },
+        { p: "C", seg: "B", num: 0, den: 1 },
+      ],
+    });
+    const contCleanRes = explainChange(contCleanDs, {
+      measure: "num",
+      denominator: "den",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(contCleanRes);
+    assertValidWaterfall(contCleanRes);
+    expect(contCleanRes.netDelta).toBe(1);
+    expect(contCleanRes.mixEffectTotal).toBe(0);
+    expect(contCleanRes.rateEffectTotal).toBe(1);
+    expect(contCleanRes.primaryDimension!.drivers.reduce((acc, d) => acc + d.delta, 0)).toBe(1);
+  });
+
+  it("ranks drivers strictly by exact descending |delta| without collapsing -1 into 0 (Round 2 #4)", () => {
+    const ds = dataset({
+      id: "driver-order-exact",
+      fields: [
+        { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
+        { id: "seg", label: "Segment", type: "string", role: "dimension", nullable: false },
+        { id: "v", label: "Value", type: "number", role: "measure", nullable: false },
+      ],
+      rows: [
+        { p: "B", seg: "A", v: 0 },
+        { p: "B", seg: "B", v: 0 },
+        { p: "B", seg: "C", v: 0 },
+        { p: "C", seg: "A", v: 0 },
+        { p: "C", seg: "B", v: -1 },
+        { p: "C", seg: "C", v: 1e12 },
+      ],
+    });
+
+    const res = explainChange(ds, {
+      measure: "v",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+      maxDrivers: 2,
+    });
+
+    assertValidResult(res);
+    const primary = res.primaryDimension!;
+    expect(primary.drivers).toHaveLength(2);
+    expect(primary.drivers.map((d) => d.label)).toEqual(["C", "B"]);
+    expect(primary.drivers.map((d) => d.delta)).toEqual([1e12, -1]);
+    expect(primary.otherCount).toBe(1);
+    expect(primary.otherDelta).toBe(0);
+  });
+
+  it("classifies direction as 'up' or 'down' when relative change overflows Infinity (Round 2 #5)", () => {
+    const upDs = dataset({
+      id: "dir-overflow-up",
+      fields: [
+        { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
+        { id: "seg", label: "Segment", type: "string", role: "dimension", nullable: false },
+        { id: "v", label: "Value", type: "number", role: "measure", nullable: false },
+      ],
+      rows: [
+        { p: "B", seg: "A", v: 5e-324 },
+        { p: "C", seg: "A", v: 1 },
+      ],
+    });
+
+    const upRes = explainChange(upDs, {
+      measure: "v",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(upRes);
+    expect(upRes.baselineTotal).toBe(5e-324);
+    expect(upRes.currentTotal).toBe(1);
+    expect(upRes.netDelta).toBe(1);
+    expect(upRes.netDeltaPct).toBeNull();
+    expect(upRes.modelFacts.direction).toBe("up");
+
+    const downDs = dataset({
+      id: "dir-overflow-down",
+      fields: upDs.fields,
+      rows: [
+        { p: "B", seg: "A", v: 5e-324 },
+        { p: "C", seg: "A", v: -1 },
+      ],
+    });
+    const downRes = explainChange(downDs, {
+      measure: "v",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(downRes);
+    expect(downRes.netDeltaPct).toBeNull();
+    expect(downRes.modelFacts.direction).toBe("down");
   });
 
   it("rejects invalid maxDrivers numeric options cleanly without throwing (Nit #2)", () => {

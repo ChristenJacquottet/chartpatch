@@ -1,10 +1,4 @@
-import {
-  canBeDimension,
-  canBeMeasure,
-  fieldMap,
-  isAdditiveInDataset,
-  toPlotNumber,
-} from "../fields.js";
+import { canBeDimension, canBeMeasure, fieldMap, isAdditiveInDataset } from "../fields.js";
 import { type FormatOptions, formatValue, NULL_DISPLAY } from "../formatting/format.js";
 import { toSafeTitle } from "../inference/suggest.js";
 import { LIMITS, UNSAFE_KEYS } from "../limits.js";
@@ -27,15 +21,27 @@ import { validateChart } from "../validate/chart.js";
 import { validateDataset } from "../validate/dataset.js";
 import {
   addDecimal,
+  addRat,
+  compareAbsDecimal,
+  compareAbsRat,
   decimalToNumber,
-  divDecimalToNumber,
+  decimalToRational,
+  divRat,
   type ExactDecimal,
-  equalsDecimal,
+  type ExactRational,
   isZeroDecimal,
-  mulDecimal,
-  scalarToExactDecimal,
+  isZeroRat,
+  mulRat,
+  negRat,
+  parseExactDecimal,
+  rationalToNumber,
+  signDecimal,
+  signRat,
   subDecimal,
+  subRat,
+  sumRationals,
   ZERO_DECIMAL,
+  ZERO_RAT,
 } from "./decimal.js";
 import {
   formatCount,
@@ -47,10 +53,9 @@ import {
 const DEFAULT_MAX_DRIVERS = 5;
 const FLAT_THRESHOLD = 0.005;
 const REL_EPS = 1e-12;
+const RECONCILE_REL_TOL = 1e-9;
 const UNATTRIBUTED_KEY = "null:null";
 const UNATTRIBUTED_LABEL = "Unattributed";
-const SAFE_MODEL_FIELD_ID_RE = /^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/;
-const LONG_DIGIT_RUN_RE = /\d{4,}/;
 
 interface ValidRow {
   row: ChartRow;
@@ -73,6 +78,10 @@ interface BucketAccum {
 interface DriverWithExact {
   driver: ChangeDriver;
   exactDelta: ExactDecimal | null;
+  exactRat: ExactRational | null;
+  exactMixRat: ExactRational | null;
+  exactRateRat: ExactRational | null;
+  exactSign: -1 | 0 | 1;
 }
 
 interface RankedDimension {
@@ -89,10 +98,18 @@ interface OverallTotals {
   currNum: ExactDecimal;
   baseDenom: ExactDecimal;
   currDenom: ExactDecimal;
+  baseNumRat: ExactRational;
+  currNumRat: ExactRational;
+  baseDenomRat: ExactRational;
+  currDenomRat: ExactRational;
+  r0Rat: ExactRational;
+  r1Rat: ExactRational;
+  netDeltaRat: ExactRational;
   baselineTotal: number;
   currentTotal: number;
   netDelta: number;
   netDeltaExact: ExactDecimal | null;
+  netDeltaSign: -1 | 0 | 1;
   netDeltaPct: number | null;
   rateScale: number;
 }
@@ -102,19 +119,20 @@ interface OverallTotals {
  *
  * Floating-point reconciliation contract:
  * - **Additive mode** (default): Totals, per-segment values, segment deltas, and `otherDelta`
- *   are accumulated in exact base-10 decimal arithmetic before converting each output to its
- *   nearest IEEE-754 double. Missing dimension values are preserved in an explicit `Unattributed`
- *   bucket so every breakdown reconciles against the published overall totals without dropping
- *   rows or inventing phantom `Other` steps.
- * - **Ratio / Rate mode** (`denominator` provided): Numerators and denominators are accumulated
- *   in exact base-10 decimal arithmetic. Exact equality `N0 * D1 === N1 * D0` yields `netDelta = 0`,
- *   and a consistent scale-aware numerical-zero policy (`|x| <= scale * 1e-12`) prevents rounding
- *   noise from producing astronomical contribution percentages or spurious effect labels. Entering
- *   and exiting segments compute contributions directly (`N1/D1 - w1*R0` and `w0*R0 - N0/D0`) so
- *   subnormal denominators never produce `0 * Infinity = NaN`.
+ *   are parsed directly into exact `BigInt` base-10 decimals (preserving >15-digit validated
+ *   decimal strings) and accumulated without intermediate rounding before converting each output
+ *   to its nearest IEEE-754 double. Missing dimension values are preserved in an explicit
+ *   `Unattributed` bucket so every breakdown reconciles against the published overall totals.
+ * - **Ratio / Rate mode** (`denominator` provided): Numerators, denominators, weights, rates,
+ *   mix/rate contributions, and totals are computed in exact `BigInt` rational arithmetic before
+ *   converting published outputs to IEEE-754 doubles. Scale-aware zero snapping preserves PVM
+ *   reconciliation; if IEEE-754 float64 conversion still cannot reconcile published effects with
+ *   `netDelta`, the breakdown is rejected with an explicit `ratio-precision-mismatch` warning.
  * - **Waterfall bridge**: Every generated waterfall is validated with both `validateDataset` and
  *   `validateChart` before returning; if IEEE-754 running-sum reconciliation cannot satisfy
  *   `validateChart`'s tolerance, `waterfall` is returned as `null` with an explicit warning.
+ * - **Privacy (`modelFacts`)**: `primaryDimensionId` defaults to a deterministic opaque identifier
+ *   (`"dim_<index>"`) and emits raw field IDs only when explicitly listed in `approvedModelFieldIds`.
  */
 export function explainChange(
   dataset: ChartDataset,
@@ -317,7 +335,8 @@ export function explainChange(
     });
   }
 
-  // Scan rows into baseline and current buckets using exact decimal accumulation.
+  // Scan rows into baseline and current buckets, parsing decimal strings directly into
+  // exact BigInt decimals without pre-filtering through toPlotNumber's 15-digit plot cap.
   const validRows: ValidRow[] = [];
   let nullRowsSkipped = 0;
   let baselineRowCount = 0;
@@ -343,13 +362,7 @@ export function explainChange(
       continue;
     }
 
-    const rawM = row[measureField.id];
-    const mNum = toPlotNumber(measureField, rawM);
-    if (mNum === null || !Number.isFinite(mNum)) {
-      nullRowsSkipped++;
-      continue;
-    }
-    const mExact = scalarToExactDecimal(rawM, mNum);
+    const mExact = parseFieldExactDecimal(measureField, row[measureField.id]);
     if (!mExact) {
       nullRowsSkipped++;
       continue;
@@ -357,18 +370,12 @@ export function explainChange(
 
     let dExact: ExactDecimal = ZERO_DECIMAL;
     if (denominatorField) {
-      const rawD = row[denominatorField.id];
-      const parsedD = toPlotNumber(denominatorField, rawD);
-      if (parsedD === null || !Number.isFinite(parsedD)) {
+      const parsedD = parseFieldExactDecimal(denominatorField, row[denominatorField.id]);
+      if (!parsedD) {
         nullRowsSkipped++;
         continue;
       }
-      const exactD = scalarToExactDecimal(rawD, parsedD);
-      if (!exactD) {
-        nullRowsSkipped++;
-        continue;
-      }
-      dExact = exactD;
+      dExact = parsedD;
     }
 
     validRows.push({ row, isBase, isCurr, mExact, dExact });
@@ -419,7 +426,9 @@ export function explainChange(
       baselineRowCount > 0
         ? mode === "ratio"
           ? !isZeroDecimal(overallBaseDenom)
-            ? divDecimalToNumber(overallBaseNum, overallBaseDenom)
+            ? rationalToNumber(
+                divRat(decimalToRational(overallBaseNum), decimalToRational(overallBaseDenom)),
+              )
             : null
           : decimalToNumber(overallBaseNum)
         : null;
@@ -427,7 +436,9 @@ export function explainChange(
       currentRowCount > 0
         ? mode === "ratio"
           ? !isZeroDecimal(overallCurrDenom)
-            ? divDecimalToNumber(overallCurrNum, overallCurrDenom)
+            ? rationalToNumber(
+                divRat(decimalToRational(overallCurrNum), decimalToRational(overallCurrDenom)),
+              )
             : null
           : decimalToNumber(overallCurrNum)
         : null;
@@ -449,10 +460,14 @@ export function explainChange(
       message: `Denominator "${denominatorField!.id}" summed to zero in the baseline or current period; rate decomposition is undefined.`,
     });
     const knownBase = !isZeroDecimal(overallBaseDenom)
-      ? divDecimalToNumber(overallBaseNum, overallBaseDenom)
+      ? rationalToNumber(
+          divRat(decimalToRational(overallBaseNum), decimalToRational(overallBaseDenom)),
+        )
       : null;
     const knownCurr = !isZeroDecimal(overallCurrDenom)
-      ? divDecimalToNumber(overallCurrNum, overallCurrDenom)
+      ? rationalToNumber(
+          divRat(decimalToRational(overallCurrNum), decimalToRational(overallCurrDenom)),
+        )
       : null;
     return emptyResult({
       baselineTotal: knownBase !== null && Number.isFinite(knownBase) ? knownBase : null,
@@ -465,15 +480,31 @@ export function explainChange(
     });
   }
 
+  let baseNumRat = ZERO_RAT;
+  let currNumRat = ZERO_RAT;
+  let baseDenomRat = ZERO_RAT;
+  let currDenomRat = ZERO_RAT;
+  let r0Rat = ZERO_RAT;
+  let r1Rat = ZERO_RAT;
+  let netDeltaRat = ZERO_RAT;
   let baselineTotal: number;
   let currentTotal: number;
   let netDelta: number;
   let netDeltaExact: ExactDecimal | null = null;
+  let netDeltaSign: -1 | 0 | 1 = 0;
   let rateScale = 0;
 
   if (mode === "ratio") {
-    baselineTotal = divDecimalToNumber(overallBaseNum, overallBaseDenom);
-    currentTotal = divDecimalToNumber(overallCurrNum, overallCurrDenom);
+    baseNumRat = decimalToRational(overallBaseNum);
+    currNumRat = decimalToRational(overallCurrNum);
+    baseDenomRat = decimalToRational(overallBaseDenom);
+    currDenomRat = decimalToRational(overallCurrDenom);
+    r0Rat = divRat(baseNumRat, baseDenomRat);
+    r1Rat = divRat(currNumRat, currDenomRat);
+    netDeltaRat = subRat(r1Rat, r0Rat);
+
+    baselineTotal = rationalToNumber(r0Rat);
+    currentTotal = rationalToNumber(r1Rat);
     if (!Number.isFinite(baselineTotal) || !Number.isFinite(currentTotal)) {
       warnings.push({
         code: "numeric-overflow",
@@ -488,12 +519,9 @@ export function explainChange(
         detail: "The overall ratio overflowed IEEE-754 finite bounds.",
       });
     }
-    const exactRatioEqual = equalsDecimal(
-      mulDecimal(overallBaseNum, overallCurrDenom),
-      mulDecimal(overallCurrNum, overallBaseDenom),
-    );
+
     rateScale = Math.max(Math.abs(baselineTotal), Math.abs(currentTotal));
-    const rawDelta = exactRatioEqual ? 0 : normalizeZero(currentTotal - baselineTotal);
+    const rawDelta = rationalToNumber(netDeltaRat);
     if (!Number.isFinite(rawDelta)) {
       warnings.push({
         code: "numeric-overflow",
@@ -511,12 +539,19 @@ export function explainChange(
         detail: "The overall ratio delta overflowed IEEE-754 finite bounds.",
       });
     }
-    netDelta = isEffectivelyZero(rawDelta, rateScale) ? 0 : rawDelta;
+    if (isZeroRat(netDeltaRat) || isEffectivelyZero(rawDelta, rateScale)) {
+      netDelta = 0;
+      netDeltaSign = 0;
+    } else {
+      netDelta = rawDelta;
+      netDeltaSign = signRat(netDeltaRat);
+    }
   } else {
     baselineTotal = decimalToNumber(overallBaseNum);
     currentTotal = decimalToNumber(overallCurrNum);
     netDeltaExact = subDecimal(overallCurrNum, overallBaseNum);
     netDelta = decimalToNumber(netDeltaExact);
+    netDeltaSign = netDelta === 0 ? 0 : signDecimal(netDeltaExact);
     if (
       !Number.isFinite(baselineTotal) ||
       !Number.isFinite(currentTotal) ||
@@ -544,10 +579,18 @@ export function explainChange(
     currNum: overallCurrNum,
     baseDenom: overallBaseDenom,
     currDenom: overallCurrDenom,
+    baseNumRat,
+    currNumRat,
+    baseDenomRat,
+    currDenomRat,
+    r0Rat,
+    r1Rat,
+    netDeltaRat,
     baselineTotal,
     currentTotal,
     netDelta,
     netDeltaExact,
+    netDeltaSign,
     netDeltaPct,
     rateScale,
   };
@@ -589,6 +632,7 @@ export function explainChange(
       maxDrivers,
       formatOpts,
       warnings,
+      cautions,
     );
     if (analyzed) ranked.push(analyzed);
   }
@@ -638,17 +682,16 @@ export function explainChange(
     );
   }
 
-  const direction = classifyDirection(baselineTotal, netDelta, netDeltaPct);
+  const direction = classifyDirection(netDeltaSign, netDeltaPct);
   const concentrationClass = primaryRanked
     ? classifyConcentration(
-        primaryRanked.allDrivers.map((d) => d.driver),
-        primaryDimension?.netDelta ?? null,
+        primaryRanked.allDrivers,
+        netDeltaSign,
         primaryDimension?.totalSegmentCount ?? 0,
       )
     : "broad-based";
 
-  const dominantEffect =
-    mode === "ratio" ? (primaryDimension?.dominantEffect ?? "balanced") : undefined;
+  const dominantEffect = mode === "ratio" ? primaryDimension?.dominantEffect : undefined;
   const mixEffectTotal = mode === "ratio" ? primaryDimension?.mixEffectTotal : undefined;
   const rateEffectTotal = mode === "ratio" ? primaryDimension?.rateEffectTotal : undefined;
 
@@ -750,6 +793,22 @@ export function explainChange(
   };
 }
 
+function parseFieldExactDecimal(field: Field, raw: Scalar | undefined): ExactDecimal | null {
+  if (raw === null || raw === undefined) return null;
+  if (field.type === "decimal") {
+    return typeof raw === "string" ? parseExactDecimal(raw) : null;
+  }
+  if (field.type === "number") {
+    return typeof raw === "number" && Number.isFinite(raw) ? parseExactDecimal(raw) : null;
+  }
+  return null;
+}
+
+/**
+ * Safe-by-default model-facing dimension identifier: emits a deterministic opaque placeholder
+ * (`"dim_<index>"`) unless the dimension ID is explicitly allowlisted via `approvedModelFieldIds`
+ * (and `opaqueModelFieldIds` is not forced `true`).
+ */
 function resolveModelDimensionId(
   dimensionId: string | null,
   candidateDimensions: readonly Field[],
@@ -761,14 +820,10 @@ function resolveModelDimensionId(
   if (options.opaqueModelFieldIds === true) {
     return opaqueId;
   }
-  if (options.approvedModelFieldIds !== undefined) {
-    return options.approvedModelFieldIds.includes(dimensionId) ? dimensionId : opaqueId;
+  if (options.approvedModelFieldIds?.includes(dimensionId)) {
+    return dimensionId;
   }
-  return isSafeDefaultModelFieldId(dimensionId) ? dimensionId : opaqueId;
-}
-
-function isSafeDefaultModelFieldId(id: string): boolean {
-  return SAFE_MODEL_FIELD_ID_RE.test(id) && !LONG_DIGIT_RUN_RE.test(id);
+  return opaqueId;
 }
 
 function resolveCandidateDimensions(
@@ -829,6 +884,7 @@ function analyzeDimension(
   maxDrivers: number,
   formatOpts: FormatOptions,
   warnings: DataWarning[],
+  cautions: string[],
 ): RankedDimension | null {
   const buckets = new Map<string, BucketAccum>();
   let unattributedRowCount = 0;
@@ -871,7 +927,7 @@ function analyzeDimension(
   const locale = resolveLocale(formatOpts);
 
   if (mode === "additive") {
-    const { baselineTotal, currentTotal, netDelta, netDeltaPct } = overall;
+    const { baselineTotal, currentTotal, netDelta, netDeltaPct, netDeltaSign } = overall;
 
     const baseFloats: number[] = [];
     const currFloats: number[] = [];
@@ -879,11 +935,9 @@ function analyzeDimension(
       const bf = decimalToNumber(b.baseNum);
       const cf = decimalToNumber(b.currNum);
       if (!Number.isFinite(bf) || !Number.isFinite(cf)) {
-        warnings.push({
-          code: "numeric-overflow",
-          fieldId: dimField.id,
-          message: `Dimension "${dimField.id}" bucket sums exceeded finite IEEE-754 numeric range and were skipped.`,
-        });
+        const msg = `Dimension "${dimField.id}" bucket sums exceeded finite IEEE-754 numeric range and were skipped.`;
+        warnings.push({ code: "numeric-overflow", fieldId: dimField.id, message: msg });
+        cautions.push(msg);
         return null;
       }
       baseFloats.push(bf);
@@ -901,11 +955,9 @@ function analyzeDimension(
       const deltaExact = subDecimal(b.currNum, b.baseNum);
       const delta = decimalToNumber(deltaExact);
       if (!Number.isFinite(delta)) {
-        warnings.push({
-          code: "numeric-overflow",
-          fieldId: dimField.id,
-          message: `Dimension "${dimField.id}" bucket delta exceeded finite IEEE-754 numeric range and was skipped.`,
-        });
+        const msg = `Dimension "${dimField.id}" bucket delta exceeded finite IEEE-754 numeric range and was skipped.`;
+        warnings.push({ code: "numeric-overflow", fieldId: dimField.id, message: msg });
+        cautions.push(msg);
         return null;
       }
       const deltaPct = bVal !== 0 ? safeFiniteDiv(delta, Math.abs(bVal)) : null;
@@ -918,6 +970,10 @@ function analyzeDimension(
 
       allDriversWithExact.push({
         exactDelta: deltaExact,
+        exactRat: null,
+        exactMixRat: null,
+        exactRateRat: null,
+        exactSign: signDecimal(deltaExact),
         driver: {
           key: b.key,
           rawValue: b.rawValue,
@@ -938,7 +994,7 @@ function analyzeDimension(
       });
     }
 
-    sortDriversWithExact(allDriversWithExact, netDelta);
+    sortDriversWithExact(allDriversWithExact, mode, netDeltaSign);
     const included = allDriversWithExact.slice(0, maxDrivers);
     const omitted = allDriversWithExact.slice(maxDrivers);
     let otherDeltaExact: ExactDecimal = ZERO_DECIMAL;
@@ -947,11 +1003,9 @@ function analyzeDimension(
     }
     const otherDelta = decimalToNumber(otherDeltaExact);
     if (!Number.isFinite(otherDelta)) {
-      warnings.push({
-        code: "numeric-overflow",
-        fieldId: dimField.id,
-        message: `Dimension "${dimField.id}" residual delta exceeded finite IEEE-754 numeric range and was skipped.`,
-      });
+      const msg = `Dimension "${dimField.id}" residual delta exceeded finite IEEE-754 numeric range and was skipped.`;
+      warnings.push({ code: "numeric-overflow", fieldId: dimField.id, message: msg });
+      cautions.push(msg);
       return null;
     }
 
@@ -986,17 +1040,15 @@ function analyzeDimension(
     };
   }
 
-  // Ratio / Rate mode (Exact Mix vs. Rate / PVM decomposition).
+  // Ratio / Rate mode (Exact BigInt Rational Mix vs. Rate / PVM decomposition).
   const R0 = overall.baselineTotal;
   const R1 = overall.currentTotal;
   const netDelta = overall.netDelta;
   const netDeltaPct = overall.netDeltaPct;
+  const netDeltaSign = overall.netDeltaSign;
   const rateScale = overall.rateScale;
+  const reconcileTol = Math.max(rateScale, Math.abs(netDelta)) * RECONCILE_REL_TOL;
 
-  let mixEffectTotal = 0;
-  let rateEffectTotal = 0;
-  let sumAbsMix = 0;
-  let sumAbsRate = 0;
   let segmentsWithBothRates = 0;
   let segmentsOppositeToOverall = 0;
   let hasUnrepresentableSegmentRate = false;
@@ -1005,6 +1057,7 @@ function analyzeDimension(
   const currNumFloats: number[] = [];
   const baseDenomFloats: number[] = [];
   const currDenomFloats: number[] = [];
+  const mixRats: ExactRational[] = [];
   const allDriversWithExact: DriverWithExact[] = [];
 
   for (const b of list) {
@@ -1018,11 +1071,9 @@ function analyzeDimension(
       !Number.isFinite(baseDenomFloat) ||
       !Number.isFinite(currDenomFloat)
     ) {
-      warnings.push({
-        code: "non-finite-decomposition",
-        fieldId: dimField.id,
-        message: `Dimension "${dimField.id}" had non-finite aggregated numerators or denominators and was skipped.`,
-      });
+      const msg = `Dimension "${dimField.id}" had non-finite aggregated numerators or denominators and was skipped.`;
+      warnings.push({ code: "non-finite-decomposition", fieldId: dimField.id, message: msg });
+      cautions.push(msg);
       return null;
     }
 
@@ -1031,13 +1082,46 @@ function analyzeDimension(
     baseDenomFloats.push(baseDenomFloat);
     currDenomFloats.push(currDenomFloat);
 
-    const w0 = divDecimalToNumber(b.baseDenom, overall.baseDenom);
-    const w1 = divDecimalToNumber(b.currDenom, overall.currDenom);
-    const hasBaseDenom = !isZeroDecimal(b.baseDenom);
-    const hasCurrDenom = !isZeroDecimal(b.currDenom);
+    const n0Rat = decimalToRational(b.baseNum);
+    const n1Rat = decimalToRational(b.currNum);
+    const d0Rat = decimalToRational(b.baseDenom);
+    const d1Rat = decimalToRational(b.currDenom);
 
-    const rawR0 = hasBaseDenom ? divDecimalToNumber(b.baseNum, b.baseDenom) : null;
-    const rawR1 = hasCurrDenom ? divDecimalToNumber(b.currNum, b.currDenom) : null;
+    const w0Rat = divRat(d0Rat, overall.baseDenomRat);
+    const w1Rat = divRat(d1Rat, overall.currDenomRat);
+    const hasBaseDenom = !isZeroRat(d0Rat);
+    const hasCurrDenom = !isZeroRat(d1Rat);
+
+    const r0Rat = hasBaseDenom ? divRat(n0Rat, d0Rat) : null;
+    const r1Rat = hasCurrDenom ? divRat(n1Rat, d1Rat) : null;
+
+    let mixRat: ExactRational;
+    let rateRat: ExactRational;
+
+    if (r0Rat !== null && r1Rat !== null) {
+      // Continuing segment: exact PVM algebra in BigInt rationals eliminates intermediate cancellation.
+      mixRat = mulRat(subRat(w1Rat, w0Rat), subRat(r0Rat, overall.r0Rat));
+      rateRat = mulRat(w1Rat, subRat(r1Rat, r0Rat));
+    } else if (r0Rat !== null && r1Rat === null) {
+      // Exiting segment (D1_i = 0): exact w0*R0 - N0/D0_total.
+      mixRat = subRat(mulRat(w0Rat, overall.r0Rat), divRat(n0Rat, overall.baseDenomRat));
+      rateRat = !isZeroRat(n1Rat) ? divRat(n1Rat, overall.currDenomRat) : ZERO_RAT;
+    } else if (r0Rat === null && r1Rat !== null) {
+      // Entering segment (D0_i = 0): exact N1/D1_total - w1*R0.
+      mixRat = subRat(divRat(n1Rat, overall.currDenomRat), mulRat(w1Rat, overall.r0Rat));
+      rateRat = !isZeroRat(n0Rat) ? negRat(divRat(n0Rat, overall.baseDenomRat)) : ZERO_RAT;
+    } else {
+      mixRat = ZERO_RAT;
+      rateRat = subRat(divRat(n1Rat, overall.currDenomRat), divRat(n0Rat, overall.baseDenomRat));
+    }
+
+    const totalRat = addRat(mixRat, rateRat);
+    mixRats.push(mixRat);
+
+    const w0 = rationalToNumber(w0Rat);
+    const w1 = rationalToNumber(w1Rat);
+    const rawR0 = r0Rat !== null ? rationalToNumber(r0Rat) : null;
+    const rawR1 = r1Rat !== null ? rationalToNumber(r1Rat) : null;
 
     let r0: number | null = rawR0;
     let r1: number | null = rawR1;
@@ -1050,52 +1134,9 @@ function analyzeDimension(
       hasUnrepresentableSegmentRate = true;
     }
 
-    let mixContribution: number;
-    let rateContribution: number;
-
-    if (hasBaseDenom && hasCurrDenom) {
-      const sameSegmentRate = equalsDecimal(
-        mulDecimal(b.baseNum, b.currDenom),
-        mulDecimal(b.currNum, b.baseDenom),
-      );
-      if (r0 !== null && r1 !== null) {
-        mixContribution = (w1 - w0) * (r0 - R0);
-        rateContribution = sameSegmentRate ? 0 : w1 * (r1 - r0);
-      } else {
-        // Overflow-safe PVM algebra avoiding w * r when segment rate overflows IEEE-754.
-        const n0OverD0 = divDecimalToNumber(b.baseNum, overall.baseDenom);
-        const n1OverD1 = divDecimalToNumber(b.currNum, overall.currDenom);
-        const crossTerm = divDecimalToNumber(
-          mulDecimal(b.currDenom, b.baseNum),
-          mulDecimal(b.baseDenom, overall.currDenom),
-        );
-        mixContribution = crossTerm - n0OverD0 - (w1 - w0) * R0;
-        rateContribution = sameSegmentRate ? 0 : n1OverD1 - crossTerm;
-      }
-    } else if (hasBaseDenom && !hasCurrDenom) {
-      // Disappeared segment (D1 = 0): compute -w0*(r0 - R0) directly as w0*R0 - N0/D0_total.
-      const n0OverD0 = divDecimalToNumber(b.baseNum, overall.baseDenom);
-      mixContribution = w0 * R0 - n0OverD0;
-      rateContribution = !isZeroDecimal(b.currNum)
-        ? divDecimalToNumber(b.currNum, overall.currDenom)
-        : 0;
-    } else if (!hasBaseDenom && hasCurrDenom) {
-      // Entering segment (D0 = 0): compute w1*(r1 - R0) directly as N1/D1_total - w1*R0.
-      const n1OverD1 = divDecimalToNumber(b.currNum, overall.currDenom);
-      mixContribution = n1OverD1 - w1 * R0;
-      rateContribution = !isZeroDecimal(b.baseNum)
-        ? -divDecimalToNumber(b.baseNum, overall.baseDenom)
-        : 0;
-    } else {
-      mixContribution = 0;
-      rateContribution =
-        divDecimalToNumber(b.currNum, overall.currDenom) -
-        divDecimalToNumber(b.baseNum, overall.baseDenom);
-    }
-
-    mixContribution = normalizeZero(mixContribution);
-    rateContribution = normalizeZero(rateContribution);
-    const totalContribution = normalizeZero(mixContribution + rateContribution);
+    const mixContribution = rationalToNumber(mixRat);
+    const rateContribution = rationalToNumber(rateRat);
+    const totalContribution = rationalToNumber(totalRat);
 
     if (
       !Number.isFinite(w0) ||
@@ -1104,29 +1145,28 @@ function analyzeDimension(
       !Number.isFinite(rateContribution) ||
       !Number.isFinite(totalContribution)
     ) {
-      warnings.push({
-        code: "non-finite-decomposition",
-        fieldId: dimField.id,
-        message: `Dimension "${dimField.id}" produced a non-finite PVM contribution and was skipped.`,
-      });
+      const msg = `Dimension "${dimField.id}" produced a non-finite PVM contribution and was skipped.`;
+      warnings.push({ code: "non-finite-decomposition", fieldId: dimField.id, message: msg });
+      cautions.push(msg);
       return null;
     }
 
-    mixEffectTotal += mixContribution;
-    rateEffectTotal += rateContribution;
-    sumAbsMix += Math.abs(mixContribution);
-    sumAbsRate += Math.abs(rateContribution);
+    const segTol = Math.max(rateScale, Math.abs(totalContribution)) * RECONCILE_REL_TOL;
+    if (Math.abs(mixContribution + rateContribution - totalContribution) > segTol) {
+      const msg = `Dimension "${dimField.id}" PVM decomposition omitted because IEEE-754 float64 mix/rate cancellation prevented reconciliation with segment contribution.`;
+      warnings.push({ code: "ratio-precision-mismatch", fieldId: dimField.id, message: msg });
+      cautions.push(msg);
+      return null;
+    }
 
     let rateDelta: number | null = null;
-    if (r0 !== null && r1 !== null) {
-      const sameRate = equalsDecimal(
-        mulDecimal(b.baseNum, b.currDenom),
-        mulDecimal(b.currNum, b.baseDenom),
-      );
-      const rawRateDelta = sameRate ? 0 : normalizeZero(r1 - r0);
+    if (r0 !== null && r1 !== null && r0Rat !== null && r1Rat !== null) {
+      const rateDeltaRat = subRat(r1Rat, r0Rat);
+      const rawRateDelta = rationalToNumber(rateDeltaRat);
       if (Number.isFinite(rawRateDelta)) {
         const segScale = Math.max(Math.abs(r0), Math.abs(r1));
-        rateDelta = isEffectivelyZero(rawRateDelta, segScale) ? 0 : rawRateDelta;
+        rateDelta =
+          isZeroRat(rateDeltaRat) || isEffectivelyZero(rawRateDelta, segScale) ? 0 : rawRateDelta;
       }
     }
 
@@ -1146,6 +1186,10 @@ function analyzeDimension(
 
     allDriversWithExact.push({
       exactDelta: null,
+      exactRat: totalRat,
+      exactMixRat: mixRat,
+      exactRateRat: rateRat,
+      exactSign: signRat(totalRat),
       driver: {
         key: b.key,
         rawValue: b.rawValue,
@@ -1187,6 +1231,41 @@ function analyzeDimension(
     });
   }
 
+  const mixEffectTotalRat = sumRationals(mixRats);
+  const rateEffectTotalRat = subRat(overall.netDeltaRat, mixEffectTotalRat);
+  const rawMixEffectTotal = rationalToNumber(mixEffectTotalRat);
+  const rawRateEffectTotal = rationalToNumber(rateEffectTotalRat);
+
+  if (!Number.isFinite(rawMixEffectTotal) || !Number.isFinite(rawRateEffectTotal)) {
+    const msg = `Dimension "${dimField.id}" produced non-finite mix/rate totals and was skipped.`;
+    warnings.push({ code: "non-finite-decomposition", fieldId: dimField.id, message: msg });
+    cautions.push(msg);
+    return null;
+  }
+
+  // Apply numerical-zero snapping ONLY relative to rateScale and ONLY when reconciliation holds.
+  let mixEffectTotal = rawMixEffectTotal;
+  let rateEffectTotal = rawRateEffectTotal;
+  if (
+    (isZeroRat(mixEffectTotalRat) || isEffectivelyZero(mixEffectTotal, rateScale)) &&
+    Math.abs(rateEffectTotal - netDelta) <= reconcileTol
+  ) {
+    mixEffectTotal = 0;
+  }
+  if (
+    (isZeroRat(rateEffectTotalRat) || isEffectivelyZero(rateEffectTotal, rateScale)) &&
+    Math.abs(mixEffectTotal - netDelta) <= reconcileTol
+  ) {
+    rateEffectTotal = 0;
+  }
+
+  if (Math.abs(mixEffectTotal + rateEffectTotal - netDelta) > reconcileTol) {
+    const msg = `Dimension "${dimField.id}" PVM decomposition omitted because IEEE-754 float64 mix/rate totals could not reconcile with netDelta.`;
+    warnings.push({ code: "ratio-precision-mismatch", fieldId: dimField.id, message: msg });
+    cautions.push(msg);
+    return null;
+  }
+
   if (hasUnrepresentableSegmentRate) {
     warnings.push({
       code: "unrepresentable-segment-rate",
@@ -1195,49 +1274,34 @@ function analyzeDimension(
     });
   }
 
-  if (!Number.isFinite(mixEffectTotal) || !Number.isFinite(rateEffectTotal)) {
-    warnings.push({
-      code: "non-finite-decomposition",
-      fieldId: dimField.id,
-      message: `Dimension "${dimField.id}" produced non-finite mix/rate totals and was skipped.`,
-    });
-    return null;
-  }
+  const dominantEffect = classifyDominantEffect(mixEffectTotal, rateEffectTotal, rateScale);
 
-  const mixScale = Math.max(rateScale, sumAbsMix);
-  const rateEffectScale = Math.max(rateScale, sumAbsRate);
-  mixEffectTotal = isEffectivelyZero(mixEffectTotal, mixScale) ? 0 : normalizeZero(mixEffectTotal);
-  rateEffectTotal = isEffectivelyZero(rateEffectTotal, rateEffectScale)
-    ? 0
-    : normalizeZero(rateEffectTotal);
-  const dominantEffect = classifyDominantEffect(
-    mixEffectTotal,
-    rateEffectTotal,
-    Math.max(mixScale, rateEffectScale),
-  );
-
-  sortDriversWithExact(allDriversWithExact, netDelta);
+  sortDriversWithExact(allDriversWithExact, mode, netDeltaSign);
   const included = allDriversWithExact.slice(0, maxDrivers);
   const omitted = allDriversWithExact.slice(maxDrivers);
   const drivers = included.map((d) => d.driver);
   const allDrivers = allDriversWithExact.map((d) => d.driver);
 
-  const rawOtherDelta = omitted.reduce((acc, d) => acc + d.driver.delta, 0);
-  const rawOtherMix = omitted.reduce((acc, d) => acc + (d.driver.mixContribution ?? 0), 0);
-  const rawOtherRate = omitted.reduce((acc, d) => acc + (d.driver.rateContribution ?? 0), 0);
-  const otherScale = Math.max(
-    rateScale,
-    omitted.reduce((acc, d) => acc + Math.abs(d.driver.delta), 0),
-  );
-  const otherDelta = isEffectivelyZero(rawOtherDelta, otherScale)
-    ? 0
-    : normalizeZero(rawOtherDelta);
-  const otherMixContribution = isEffectivelyZero(rawOtherMix, mixScale)
-    ? 0
-    : normalizeZero(rawOtherMix);
-  const otherRateContribution = isEffectivelyZero(rawOtherRate, rateEffectScale)
-    ? 0
-    : normalizeZero(rawOtherRate);
+  const otherDeltaRat = sumRationals(omitted.map((d) => d.exactRat!));
+  const otherMixRat = sumRationals(omitted.map((d) => d.exactMixRat!));
+  const otherRateRat = sumRationals(omitted.map((d) => d.exactRateRat!));
+  const rawOtherDelta = rationalToNumber(otherDeltaRat);
+  const rawOtherMix = rationalToNumber(otherMixRat);
+  const rawOtherRate = rationalToNumber(otherRateRat);
+  if (
+    !Number.isFinite(rawOtherDelta) ||
+    !Number.isFinite(rawOtherMix) ||
+    !Number.isFinite(rawOtherRate)
+  ) {
+    const msg = `Dimension "${dimField.id}" residual PVM totals exceeded finite bounds and were skipped.`;
+    warnings.push({ code: "non-finite-decomposition", fieldId: dimField.id, message: msg });
+    cautions.push(msg);
+    return null;
+  }
+
+  const otherDelta = isZeroRat(otherDeltaRat) ? 0 : rawOtherDelta;
+  const otherMixContribution = isZeroRat(otherMixRat) ? 0 : rawOtherMix;
+  const otherRateContribution = isZeroRat(otherRateRat) ? 0 : rawOtherRate;
 
   const explanatoryPower = computeExplanatoryPower(drivers, netDelta);
   const numSurprise = computeJsdSurprise(baseNumFloats, currNumFloats);
@@ -1277,21 +1341,24 @@ function analyzeDimension(
   };
 }
 
-function sortDriversWithExact(drivers: DriverWithExact[], netDelta: number): void {
-  const netSign = Math.sign(netDelta);
-  let maxMag = Math.abs(netDelta);
-  for (const item of drivers) {
-    const mag = Math.abs(item.driver.delta);
-    if (mag > maxMag) maxMag = mag;
-  }
-  const tol = maxMag * REL_EPS;
-
+/**
+ * Sort drivers strictly by exact descending `|delta|` (using exact BigInt decimals/rationals),
+ * breaking exact magnitude ties by same sign as `netDelta`, then deterministic segment key.
+ */
+function sortDriversWithExact(
+  drivers: DriverWithExact[],
+  mode: ExplainChangeMode,
+  netSign: -1 | 0 | 1,
+): void {
   drivers.sort((a, b) => {
-    const diffAbs = Math.abs(b.driver.delta) - Math.abs(a.driver.delta);
-    if (Math.abs(diffAbs) > tol) return diffAbs;
+    const magCmp =
+      mode === "additive"
+        ? compareAbsDecimal(b.exactDelta!, a.exactDelta!)
+        : compareAbsRat(b.exactRat!, a.exactRat!);
+    if (magCmp !== 0) return magCmp;
     if (netSign !== 0) {
-      const aSame = Math.sign(a.driver.delta) === netSign ? 1 : 0;
-      const bSame = Math.sign(b.driver.delta) === netSign ? 1 : 0;
+      const aSame = a.exactSign === netSign ? 1 : 0;
+      const bSame = b.exactSign === netSign ? 1 : 0;
       if (aSame !== bSame) return bSame - aSame;
     }
     return a.driver.key < b.driver.key ? -1 : a.driver.key > b.driver.key ? 1 : 0;
@@ -1396,20 +1463,19 @@ function computeJsdSurprise(baseVals: readonly number[], currVals: readonly numb
   return normalizeZero(Math.max(0, Math.min(1, jsd)));
 }
 
+/**
+ * Classify change direction using exact signed `netDeltaSign`, falling back to the 0.5% flat band
+ * ONLY when `netDeltaPct` is finite (never returning `"flat"` when relative change overflows).
+ */
 function classifyDirection(
-  baselineTotal: number,
-  netDelta: number,
+  netDeltaSign: -1 | 0 | 1,
   netDeltaPct: number | null,
 ): ExplainChangeDirection {
-  if (netDelta === 0) return "flat";
-  if (netDeltaPct !== null) {
-    if (Math.abs(netDeltaPct) <= FLAT_THRESHOLD) return "flat";
-    return netDelta > 0 ? "up" : "down";
+  if (netDeltaSign === 0) return "flat";
+  if (netDeltaPct !== null && Math.abs(netDeltaPct) <= FLAT_THRESHOLD) {
+    return "flat";
   }
-  if (baselineTotal === 0) {
-    return netDelta > 0 ? "up" : "down";
-  }
-  return "flat";
+  return netDeltaSign > 0 ? "up" : "down";
 }
 
 function classifyDominantEffect(
@@ -1428,25 +1494,18 @@ function classifyDominantEffect(
 }
 
 function classifyConcentration(
-  allDrivers: readonly ChangeDriver[],
-  netDelta: number | null,
+  allDrivers: readonly DriverWithExact[],
+  targetSign: -1 | 0 | 1,
   totalSegments: number,
 ): ConcentrationClass {
   if (totalSegments <= 1 || allDrivers.length === 0) return "broad-based";
 
-  let maxMag = netDelta !== null ? Math.abs(netDelta) : 0;
-  for (const d of allDrivers) {
-    const m = Math.abs(d.delta);
-    if (m > maxMag) maxMag = m;
-  }
-  const zeroTol = maxMag * REL_EPS;
-
-  const targetSign = netDelta !== null && Math.abs(netDelta) > zeroTol ? Math.sign(netDelta) : 0;
   const magnitudes: number[] = [];
-  for (const d of allDrivers) {
-    const mag = Math.abs(d.delta);
-    if (mag <= zeroTol) continue;
-    if (targetSign === 0 || Math.sign(d.delta) === targetSign) {
+  for (const item of allDrivers) {
+    if (item.exactSign === 0) continue;
+    const mag = Math.abs(item.driver.delta);
+    if (mag === 0) continue;
+    if (targetSign === 0 || item.exactSign === targetSign) {
       magnitudes.push(mag);
     }
   }
@@ -1454,7 +1513,7 @@ function classifyConcentration(
   if (magnitudes.length === 0) return "broad-based";
   magnitudes.sort((a, b) => b - a);
   const totalMag = magnitudes.reduce((acc, v) => acc + v, 0);
-  if (totalMag <= zeroTol) return "broad-based";
+  if (totalMag === 0 || !Number.isFinite(totalMag)) return "broad-based";
 
   const shares = magnitudes.map((v) => v / totalMag);
   const top1 = shares[0]!;
@@ -1534,7 +1593,7 @@ function buildWaterfallBridge(
       }
       otherValue = decimalToNumber(otherExact);
     } else {
-      otherValue = normalizeZero(omitted.reduce((acc, item) => acc + item.driver.delta, 0));
+      otherValue = rationalToNumber(sumRationals(omitted.map((item) => item.exactRat!)));
     }
     const otherLabel = uniqueLabel(`Other (${omittedCount})`, "Other");
     rows.push({ step: otherLabel, role: "delta", value: otherValue });
