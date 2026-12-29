@@ -4,6 +4,10 @@ import {
   ChartToolInputEnvelopeSchema,
   type ChartToolResult,
   chartToolDescription,
+  createPrivacyVault,
+  type PrivacyMode,
+  type PrivacyVault,
+  type SummarizeChartToolResultOptions,
   summarizeChartToolResult,
   toJsonSchema,
 } from "@chartpatch/agent";
@@ -26,6 +30,37 @@ export interface ChartToolOptions {
   description?: string;
   /** Result id for a tool call. Defaults to `chart-<toolCallId>`. */
   resultId?: (toolCallId: string) => string;
+  /**
+   * Privacy posture enforced by `toModelOutput` on every turn and conversation replay
+   * (`convertToModelMessages(..., { tools })`). Defaults to `"strict-zero-row"` (0 cell values sent;
+   * 100% backward-compatible).
+   */
+  privacyMode?: PrivacyMode;
+  /**
+   * Server-side ephemeral PII token vault used when `privacyMode` is `"pseudonymized-vault"`.
+   * Pass a session-scoped vault from `createPrivacyVault()` so you can also sanitize follow-up
+   * user prompts (`vault.sanitizeUserPrompt`) and re-hydrate streamed LLM responses
+   * (`vault.createRehydrationStream`). If omitted in `"pseudonymized-vault"` mode, a dedicated
+   * server-side vault is created per `chartTool()` instance.
+   */
+  vault?: PrivacyVault;
+  /** Maximum rows included in `"pseudonymized-vault"` or `"aggregated-only"` model summaries. Defaults to `50`. */
+  maxRows?: number;
+  /**
+   * In `"pseudonymized-vault"` mode, replace raw numeric/decimal measure magnitudes with relative
+   * analytical metrics (`index`, `sharePct`, `deltaPct`, `rank`). Defaults to `true` (or the vault's
+   * default when `vault` is passed and this option is omitted).
+   */
+  normalizeMagnitudes?: boolean;
+  /** Additional field IDs treated as sensitive/PII (tokenized in vault mode, stripped in aggregated-only mode). */
+  sensitiveFields?: readonly string[];
+  /** Field IDs excluded from entity tokenization in `"pseudonymized-vault"` mode. */
+  preserveFields?: readonly string[];
+  /**
+   * In `"aggregated-only"` mode, allow datasets with `grain: "raw"` to include capped rows.
+   * Defaults to `false` (raw-grain datasets refuse row inclusion).
+   */
+  allowRawGrain?: boolean;
 }
 
 /** The tool takes no AI SDK runtime context. */
@@ -40,13 +75,22 @@ export type ChartTool = Tool<ChartToolInputEnvelope, ChartToolResult, NoContext>
  * suggestions, runs the design lints, and returns a ChartToolResult. Invalid specs come back as
  * structured `CHART_INVALID` results so the model can repair them; nothing is retried.
  *
- * The model receives a row-free summary (`toModelOutput`); the full result, with rows, stays in
- * the tool part for your UI.
+ * `toModelOutput` enforces the configured `privacyMode` on every turn and replay (defaulting to
+ * `"strict-zero-row"`, where zero row values ever reach the model); the full result stays in the
+ * tool part for your UI.
  */
 export function chartTool(options: ChartToolOptions): ChartTool {
   const makeResultId = options.resultId ?? defaultResultId;
+  const privacyMode: PrivacyMode = options.privacyMode ?? "strict-zero-row";
+  const summaryOptions = buildSummaryOptions(privacyMode, options);
+
   return tool<ChartToolInputEnvelope, ChartToolResult, NoContext>({
-    description: options.description ?? chartToolDescription(),
+    description:
+      options.description ??
+      chartToolDescription({
+        privacyMode,
+        ...(summaryOptions.vault ? { tokenPrefix: summaryOptions.vault.tokenPrefix } : {}),
+      }),
     // The model sees the full ChartSpec schema; only the envelope is checked here so that spec
     // problems reach `execute` and return as repairable issues instead of a transport error.
     inputSchema: jsonSchema<ChartToolInputEnvelope>(
@@ -87,9 +131,41 @@ export function chartTool(options: ChartToolOptions): ChartTool {
     },
     toModelOutput: ({ output }) => ({
       type: "json",
-      value: summarizeChartToolResult(output) as unknown as JSONValue,
+      value: summarizeChartToolResult(output, summaryOptions) as unknown as JSONValue,
     }),
   });
+}
+
+function buildSummaryOptions(
+  privacyMode: PrivacyMode,
+  options: ChartToolOptions,
+): SummarizeChartToolResultOptions {
+  if (privacyMode === "pseudonymized-vault") {
+    const vault = options.vault ?? createPrivacyVault();
+    return {
+      privacyMode,
+      vault,
+      ...(options.maxRows !== undefined ? { maxRows: options.maxRows } : {}),
+      ...(options.normalizeMagnitudes !== undefined
+        ? { normalizeMagnitudes: options.normalizeMagnitudes }
+        : {}),
+      ...(options.sensitiveFields !== undefined
+        ? { sensitiveFields: options.sensitiveFields }
+        : {}),
+      ...(options.preserveFields !== undefined ? { preserveFields: options.preserveFields } : {}),
+    };
+  }
+  if (privacyMode === "aggregated-only") {
+    return {
+      privacyMode,
+      ...(options.maxRows !== undefined ? { maxRows: options.maxRows } : {}),
+      ...(options.sensitiveFields !== undefined
+        ? { sensitiveFields: options.sensitiveFields }
+        : {}),
+      ...(options.allowRawGrain !== undefined ? { allowRawGrain: options.allowRawGrain } : {}),
+    };
+  }
+  return {};
 }
 
 function defaultResultId(toolCallId: string): string {
