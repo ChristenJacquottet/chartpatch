@@ -8,10 +8,10 @@ import {
 
 function normalizeMaxRows(value: number | undefined): number {
   if (value === undefined) return DEFAULT_PRIVACY_MAX_ROWS;
-  if (!Number.isFinite(value) || value < 0) {
+  if (!Number.isInteger(value) || value < 0) {
     throw new RangeError("maxRows must be a finite non-negative integer.");
   }
-  return Math.floor(value);
+  return value;
 }
 
 /**

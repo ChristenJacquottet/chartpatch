@@ -321,11 +321,18 @@ export interface ChartToolResultSummary {
  * - `"aggregated-only"`: keeps the same strict metadata allowlist and adds bounded `aggregatedData`
  *   rows (`<= maxRows`), blocking `grain: "raw"` by default and dropping PII/sensitive columns.
  */
+export function summarizeChartToolResult(result: ChartToolResult): ChartToolResultSummary;
 export function summarizeChartToolResult(
   result: ChartToolResult,
-  options: SummarizeChartToolResultOptions = {},
+  options?: SummarizeChartToolResultOptions,
+): ChartToolResultSummary;
+export function summarizeChartToolResult(
+  result: ChartToolResult,
+  options?: SummarizeChartToolResultOptions,
 ): ChartToolResultSummary {
-  const mode = options.privacyMode ?? "strict-zero-row";
+  const opts: SummarizeChartToolResultOptions =
+    options !== null && typeof options === "object" ? options : {};
+  const mode = opts.privacyMode ?? "strict-zero-row";
   const privacyMeta =
     mode === "pseudonymized-vault" || mode === "aggregated-only" ? { privacyMode: mode } : {};
   const head = {
@@ -343,7 +350,7 @@ export function summarizeChartToolResult(
         ...head,
         dataset: summarizeDataset(result.dataset),
         suggestions: result.suggestions.map((s) => summarizeSuggestion(result.dataset, s)),
-        ...buildPrivacyDataAttachment(result.dataset, options),
+        ...buildPrivacyDataAttachment(result.dataset, opts),
       };
     case "complete": {
       const declaredFieldIds = new Set(result.dataset.fields.map((f) => f.id));
@@ -357,7 +364,7 @@ export function summarizeChartToolResult(
         ...(result.suggestions
           ? { suggestions: result.suggestions.map((s) => summarizeSuggestion(result.dataset, s)) }
           : {}),
-        ...buildPrivacyDataAttachment(result.dataset, options),
+        ...buildPrivacyDataAttachment(result.dataset, opts),
       };
     }
   }

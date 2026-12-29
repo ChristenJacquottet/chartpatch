@@ -57,6 +57,8 @@ function typeLines(): string[] {
 export interface ChartToolDescriptionOptions {
   /** Privacy mode controlling what data summary the tool returns to the model. Defaults to `"strict-zero-row"`. */
   privacyMode?: PrivacyMode;
+  /** Token prefix used in `"pseudonymized-vault"` mode (defaults to `"E"`, producing `[[E01]]`). */
+  tokenPrefix?: string;
 }
 
 export interface ChartSystemPromptOptions {
@@ -68,9 +70,22 @@ export interface ChartSystemPromptOptions {
   tokenPrefix?: string;
 }
 
-function toolPrivacyLine(privacyMode: PrivacyMode): string {
+const VALID_PREFIX_RE = /^[A-Za-z][A-Za-z0-9_-]{0,7}$/;
+
+function resolveTokenPrefix(tokenPrefix: string | undefined): string {
+  const prefix = tokenPrefix ?? DEFAULT_TOKEN_PREFIX;
+  if (!VALID_PREFIX_RE.test(prefix)) {
+    throw new RangeError(
+      "tokenPrefix must start with a letter and contain 1-8 alphanumeric, underscore, or hyphen characters.",
+    );
+  }
+  return prefix;
+}
+
+function toolPrivacyLine(privacyMode: PrivacyMode, tokenPrefix: string | undefined): string {
   if (privacyMode === "pseudonymized-vault") {
-    return "You see field metadata plus a bounded pseudonymized summary (entity tokens like `[[E01]]` and relative analytical metrics). Never supply, invent, or copy data rows: the application resolves the dataset by id on the server.";
+    const prefix = resolveTokenPrefix(tokenPrefix);
+    return `You see field metadata plus a bounded pseudonymized summary (entity tokens like \`[[${prefix}01]]\` and relative analytical metrics). Never supply, invent, or copy data rows: the application resolves the dataset by id on the server.`;
   }
   if (privacyMode === "aggregated-only") {
     return "You see field metadata plus bounded, PII-stripped aggregated summary rows when permitted. Never supply, invent, or copy data rows: the application resolves the dataset by id on the server.";
@@ -85,7 +100,7 @@ export function chartToolDescription(options: ChartToolDescriptionOptions = {}):
   const privacyMode = options.privacyMode ?? "strict-zero-row";
   return [
     'Render a chart of a dataset the application already holds. Pass `datasetId` and either a `spec` (ChartSpec, schemaVersion "1") or nothing to get ranked suggestions; `preferredType` biases suggestions.',
-    toolPrivacyLine(privacyMode),
+    toolPrivacyLine(privacyMode, options.tokenPrefix),
     "",
     "Chart types:",
     ...typeLines(),
@@ -105,7 +120,7 @@ export function chartSystemPrompt(options: ChartSystemPromptOptions = {}): strin
   const privacyMode = options.privacyMode ?? "strict-zero-row";
 
   if (privacyMode === "pseudonymized-vault") {
-    const prefix = options.tokenPrefix ?? DEFAULT_TOKEN_PREFIX;
+    const prefix = resolveTokenPrefix(options.tokenPrefix);
     const sample1 = `[[${prefix}01]]`;
     const sample2 = `[[${prefix}02]]`;
     return [

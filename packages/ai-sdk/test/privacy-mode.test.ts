@@ -110,7 +110,93 @@ const CANARIES = [
 ];
 
 describe("chartTool privacyMode integration", () => {
-  it("keeps strict-zero-row as the default even if a vault is passed without enabling pseudonymized-vault", async () => {
+  it("defaults to strict-zero-row when privacyMode is completely omitted (live and replay)", async () => {
+    const ds = enterpriseDataset();
+    const vault = createPrivacyVault();
+    const defaultTool = chartTool({
+      resolveDataset: (id) => (id === ds.id ? ds : null),
+    });
+    const omittedModeWithVault = chartTool({
+      resolveDataset: (id) => (id === ds.id ? ds : null),
+      vault,
+    });
+
+    let step = 0;
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => {
+        step += 1;
+        if (step === 1) {
+          return {
+            content: [
+              {
+                type: "tool-call",
+                toolCallId: "default-call-1",
+                toolName: "chart",
+                input: JSON.stringify({ datasetId: ds.id }),
+              },
+            ],
+            finishReason: { unified: "tool-calls", raw: undefined },
+            usage,
+            warnings: [],
+          };
+        }
+        return {
+          content: [{ type: "text", text: "Chart ready." }],
+          finishReason: { unified: "stop", raw: undefined },
+          usage,
+          warnings: [],
+        };
+      },
+    });
+
+    await generateText({
+      model,
+      tools: { chart: defaultTool },
+      prompt: "Show Q4 revenue.",
+      stopWhen: isStepCount(2),
+    });
+    const livePrompts = JSON.stringify(model.doGenerateCalls.map((c) => c.prompt));
+    for (const canary of CANARIES) {
+      expect(livePrompts).not.toContain(canary);
+    }
+    expect(livePrompts).not.toContain("tokenizedData");
+    expect(livePrompts).not.toContain("aggregatedData");
+    expect(livePrompts).not.toContain("privacyMode");
+
+    const stored = buildChartToolResult(ds, { resultId: "default-1" });
+    const uiMessages: UIMessage[] = [
+      { id: "u1", role: "user", parts: [{ type: "text", text: "Show Q4 revenue." }] },
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-chart",
+            toolCallId: "default-1",
+            state: "output-available",
+            input: { datasetId: ds.id },
+            output: stored,
+          } as never,
+        ],
+      },
+    ];
+
+    for (const toolInstance of [defaultTool, omittedModeWithVault]) {
+      const replayed = await convertToModelMessages(uiMessages, {
+        tools: { chart: toolInstance },
+      });
+      const text = JSON.stringify(replayed);
+      for (const canary of CANARIES) {
+        expect(text).not.toContain(canary);
+      }
+      expect(text).not.toContain("tokenizedData");
+      expect(text).not.toContain("aggregatedData");
+      expect(text).not.toContain("privacyMode");
+    }
+    expect(vault.size).toBe(0);
+  });
+
+  it("keeps strict-zero-row when explicitly set even if a vault is passed", async () => {
     const ds = enterpriseDataset();
     const vault = createPrivacyVault();
     const t = chartTool({
@@ -327,6 +413,16 @@ describe("chartTool privacyMode integration", () => {
     for (const canary of CANARIES) {
       expect(first).not.toContain(canary);
     }
+
+    // Custom vault tokenPrefix threads consistently into chartTool's generated description.
+    const customVault = createPrivacyVault({ tokenPrefix: "ACCT" });
+    const customTool = chartTool({
+      resolveDataset: (id) => (id === ds.id ? ds : null),
+      privacyMode: "pseudonymized-vault",
+      vault: customVault,
+    });
+    expect(customTool.description).toContain("[[ACCT01]]");
+    expect(customTool.description).not.toContain("[[E01]]");
   });
 
   it("aggregated-only enforces row cap, strips PII columns, and blocks raw grain on live and replay paths", async () => {

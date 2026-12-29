@@ -23,10 +23,10 @@ function escapeRegExp(literal: string): string {
 
 function normalizeMaxRows(value: number | undefined, fallback: number): number {
   if (value === undefined) return fallback;
-  if (!Number.isFinite(value) || value < 0) {
+  if (!Number.isInteger(value) || value < 0) {
     throw new RangeError("maxRows must be a finite non-negative integer.");
   }
-  return Math.floor(value);
+  return value;
 }
 
 /**

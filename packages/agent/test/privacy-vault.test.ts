@@ -134,6 +134,14 @@ describe("PrivacyMode schema & defaults", () => {
     expect(defaultSummary).not.toHaveProperty("aggregatedData");
     expect(JSON.stringify(defaultSummary)).not.toContain("Kestrel Studio");
     expect(JSON.stringify(defaultSummary)).not.toContain("1335627");
+
+    // Regression: unary overload keeps `results.map(summarizeChartToolResult)` type- and runtime-safe.
+    const results = [result, buildChartToolResult({}, { resultId: "r-err" })];
+    const mapped = results.map(summarizeChartToolResult);
+    expect(mapped).toHaveLength(2);
+    expect(mapped[0]).toEqual(defaultSummary);
+    expect(mapped[1]?.status).toBe("error");
+    expect(mapped[1]).not.toHaveProperty("privacyMode");
   });
 });
 
@@ -175,21 +183,59 @@ describe("createPrivacyVault — tokenization, sanitization & leak safety", () =
     expect(() => createPrivacyVault({ tokenPrefix: "TOOLONGPREFIX" })).toThrow(RangeError);
     expect(() => createPrivacyVault({ maxRows: -1 })).toThrow(RangeError);
     expect(() => createPrivacyVault({ maxRows: Number.NaN })).toThrow(RangeError);
+    expect(() => createPrivacyVault({ maxRows: 1.9 })).toThrow(RangeError);
+    expect(() => createPrivacyVault({ maxRows: Number.POSITIVE_INFINITY })).toThrow(RangeError);
+    expect(() => vault.tokenizeDataset(makeAccountQuarterDataset(), { maxRows: 1.9 })).toThrow(
+      RangeError,
+    );
+    expect(() => summarizeAggregatedDataset(makeAccountQuarterDataset(), { maxRows: 1.9 })).toThrow(
+      RangeError,
+    );
   });
 
-  it("never leaks vault mappings in JSON.stringify(vault) or String(vault)", () => {
+  it("never leaks vault mappings in JSON.stringify(vault), String(vault), or error messages, and preserves JS replacement special tokens ($&, $1, $$)", async () => {
     const vault = createPrivacyVault();
+    const specialEntity = "Acme $& $1 $$ $' Corp";
+    const tokSpecial = vault.tokenizeValue(specialEntity);
     vault.tokenizeValue("Kestrel Studio");
     vault.tokenizeValue("sarah@kestrel.example");
 
     expect(Object.isFrozen(vault)).toBe(true);
     const json = JSON.stringify(vault);
-    expect(json).toBe('{"type":"ChartpatchPrivacyVault","tokenPrefix":"E","tokenCount":2}');
+    expect(json).toBe('{"type":"ChartpatchPrivacyVault","tokenPrefix":"E","tokenCount":3}');
     expect(json).not.toContain("Kestrel Studio");
     expect(json).not.toContain("sarah@kestrel.example");
+    expect(json).not.toContain(specialEntity);
     expect(json).not.toContain("[[E01]]");
     expect(String(vault)).toBe("[ChartpatchPrivacyVault]");
     expect(Object.prototype.toString.call(vault)).toBe("[object ChartpatchPrivacyVault]");
+
+    // Thrown errors never leak registered entities or vault internals.
+    let thrownMessage = "";
+    try {
+      vault.tokenizeDataset(makeAccountQuarterDataset(), { maxRows: 2.5 });
+    } catch (err) {
+      thrownMessage = err instanceof Error ? err.message : String(err);
+    }
+    expect(thrownMessage).toContain("integer");
+    expect(thrownMessage).not.toContain("Kestrel Studio");
+    expect(thrownMessage).not.toContain("sarah@kestrel.example");
+
+    // Special String.prototype.replace patterns ($&, $1, $$, $') round-trip literally.
+    const prompt = `Why did ${specialEntity} drop compared to Kestrel Studio?`;
+    const sanitized = vault.sanitizeUserPrompt(prompt);
+    expect(sanitized).toBe(`Why did ${tokSpecial} drop compared to [[E02]]?`);
+    expect(vault.rehydrateText(`Leader: ${tokSpecial} beats [[E02]].`)).toBe(
+      `Leader: ${specialEntity} beats Kestrel Studio.`,
+    );
+    expect(
+      await pipeThroughChunks(vault.createRehydrationStream(), [
+        ..."Leader: ",
+        "[",
+        "[E",
+        "01]] beats [[E02]].",
+      ]),
+    ).toBe(`Leader: ${specialEntity} beats Kestrel Studio.`);
 
     vault.clear();
     expect(vault.size).toBe(0);
@@ -372,6 +418,171 @@ describe("createPrivacyVault — tokenizeDataset & magnitude normalization", () 
     // Negative values preserve sign via meanAbs ((100 + 300) / 2 = 200) and omit sharePct.
     expect(summary.rows[0]?.net_profit).toEqual({ index: -50, rank: 2 });
     expect(summary.rows[1]?.net_profit).toEqual({ index: 150, rank: 1 });
+
+    // Genuinely partial completeness fixture omits sharePct even for complete-looking additive nonnegative sums.
+    const trulyPartial: ChartDataset = {
+      schemaVersion: "1",
+      id: "partial-sales",
+      grain: "aggregated",
+      fields: [
+        { id: "account", label: "Account", type: "string", role: "dimension", nullable: false },
+        {
+          id: "revenue",
+          label: "Revenue",
+          type: "number",
+          role: "measure",
+          nullable: false,
+          unit: "currency",
+          currency: "USD",
+          aggregation: "sum",
+        },
+      ],
+      rows: [
+        { account: "Alpha", revenue: 300 },
+        { account: "Beta", revenue: 100 },
+      ],
+      completeness: { status: "partial", returnedRows: 2, totalRows: 10, reason: "limit" },
+      source: { provider: "custom", retrievedAt: "2026-12-28T12:00:00Z" },
+      warnings: [],
+    };
+    const partialSummary = createPrivacyVault().tokenizeDataset(trulyPartial);
+    expect(partialSummary.rows[0]?.revenue).toEqual({ index: 150, rank: 1 });
+    expect(partialSummary.rows[1]?.revenue).toEqual({ index: 50, rank: 2 });
+    expect(partialSummary.rows[0]?.revenue).not.toHaveProperty("sharePct");
+  });
+
+  it("suppresses dataset-relative metrics (sharePct, index, rank) when a decimal measure has mixed-precision unrepresentable values", () => {
+    const mixedPrecision: ChartDataset = {
+      schemaVersion: "1",
+      id: "mixed-decimals",
+      grain: "aggregated",
+      fields: [
+        { id: "account", label: "Account", type: "string", role: "dimension", nullable: false },
+        {
+          id: "ledger",
+          label: "Ledger",
+          type: "decimal",
+          role: "measure",
+          nullable: false,
+          aggregation: "sum",
+        },
+      ],
+      rows: [
+        { account: "Small Corp", ledger: "10" },
+        { account: "Whale Corp", ledger: "123456789012345678.99" },
+      ],
+      completeness: { status: "complete", returnedRows: 2, totalRows: 2 },
+      source: { provider: "custom", retrievedAt: "2026-12-28T12:00:00Z" },
+      warnings: [],
+    };
+
+    const summary = createPrivacyVault().tokenizeDataset(mixedPrecision);
+    const serialized = JSON.stringify(summary);
+    expect(serialized).not.toContain("123456789012345678.99");
+    expect(serialized).not.toContain("Small Corp");
+    expect(serialized).not.toContain("Whale Corp");
+    // Row 0 ("10") must NOT receive a fake 100% share, index 100, or rank 1!
+    expect(summary.rows[0]?.ledger).toEqual({ index: null, rank: null });
+    expect(summary.rows[0]?.ledger).not.toHaveProperty("sharePct");
+    expect(summary.rows[1]?.ledger).toBeNull();
+  });
+
+  it("suppresses order-dependent period deltas on duplicate temporal buckets and groups consistently across unknown-role categorical fields", () => {
+    const makeDupRows = (rows: ChartDataset["rows"]): ChartDataset => ({
+      schemaVersion: "1",
+      id: "dup-temporal",
+      grain: "aggregated",
+      fields: [
+        { id: "month", label: "Month", type: "date", role: "dimension", nullable: false },
+        {
+          id: "revenue",
+          label: "Revenue",
+          type: "number",
+          role: "measure",
+          nullable: false,
+          aggregation: "sum",
+        },
+      ],
+      rows,
+      completeness: { status: "complete", returnedRows: rows.length, totalRows: rows.length },
+      source: { provider: "custom", retrievedAt: "2026-12-28T12:00:00Z" },
+      warnings: [],
+    });
+
+    const orderA = createPrivacyVault().tokenizeDataset(
+      makeDupRows([
+        { month: "2026-01-01", revenue: 100 },
+        { month: "2026-01-01", revenue: 200 },
+        { month: "2026-02-01", revenue: 300 },
+      ]),
+    );
+    const orderB = createPrivacyVault().tokenizeDataset(
+      makeDupRows([
+        { month: "2026-01-01", revenue: 200 },
+        { month: "2026-01-01", revenue: 100 },
+        { month: "2026-02-01", revenue: 300 },
+      ]),
+    );
+
+    // Feb growth is suppressed (null) in both row orders instead of yielding +50% vs +200%.
+    expect(
+      (orderA.rows[0]?.revenue as { deltaPct?: number | null } | undefined)?.deltaPct,
+    ).toBeNull();
+    expect(
+      (orderA.rows[1]?.revenue as { deltaPct?: number | null } | undefined)?.deltaPct,
+    ).toBeNull();
+    expect(
+      (orderA.rows[2]?.revenue as { deltaPct?: number | null } | undefined)?.deltaPct,
+    ).toBeNull();
+    expect(
+      (orderB.rows[0]?.revenue as { deltaPct?: number | null } | undefined)?.deltaPct,
+    ).toBeNull();
+    expect(
+      (orderB.rows[1]?.revenue as { deltaPct?: number | null } | undefined)?.deltaPct,
+    ).toBeNull();
+    expect(
+      (orderB.rows[2]?.revenue as { deltaPct?: number | null } | undefined)?.deltaPct,
+    ).toBeNull();
+
+    // Mixed explicit dimension (`region`) + unknown-role string field (`product`) must group by BOTH.
+    const mixedRoleDataset: ChartDataset = {
+      schemaVersion: "1",
+      id: "region-product",
+      grain: "aggregated",
+      fields: [
+        { id: "region", label: "Region", type: "string", role: "dimension", nullable: false },
+        { id: "product", label: "Product", type: "string", role: "unknown", nullable: false },
+        { id: "month", label: "Month", type: "date", role: "dimension", nullable: false },
+        {
+          id: "revenue",
+          label: "Revenue",
+          type: "number",
+          role: "measure",
+          nullable: false,
+          aggregation: "sum",
+        },
+      ],
+      rows: [
+        { region: "North", product: "A", month: "2026-01-01", revenue: 100 },
+        { region: "North", product: "B", month: "2026-02-01", revenue: 200 },
+        { region: "North", product: "A", month: "2026-02-01", revenue: 150 },
+      ],
+      completeness: { status: "complete", returnedRows: 3, totalRows: 3 },
+      source: { provider: "custom", retrievedAt: "2026-12-28T12:00:00Z" },
+      warnings: [],
+    };
+    const grouped = createPrivacyVault().tokenizeDataset(mixedRoleDataset);
+    // Product B in Feb has no prior Jan row -> deltaPct is null (not +100% compared to Product A!).
+    expect(
+      (grouped.rows[0]?.revenue as { deltaPct?: number | null } | undefined)?.deltaPct,
+    ).toBeNull();
+    expect(
+      (grouped.rows[1]?.revenue as { deltaPct?: number | null } | undefined)?.deltaPct,
+    ).toBeNull();
+    // Product A in Feb compares strictly to Product A in Jan: (150 - 100) / 100 = +50%.
+    expect((grouped.rows[2]?.revenue as { deltaPct?: number | null } | undefined)?.deltaPct).toBe(
+      50,
+    );
   });
 
   it("enforces maxRows cap, respects normalizeMagnitudes: false, sensitiveFields, and preserveFields", () => {
@@ -746,6 +957,19 @@ describe("chartSystemPrompt & chartToolDescription privacy modes", () => {
     const vaultDesc = chartToolDescription({ privacyMode: "pseudonymized-vault" });
     expect(vaultDesc).toContain("[[E01]]");
     expect(vaultDesc).toMatch(/Never supply, invent, or copy data rows/);
+
+    const customVaultDesc = chartToolDescription({
+      privacyMode: "pseudonymized-vault",
+      tokenPrefix: "ACCT",
+    });
+    expect(customVaultDesc).toContain("[[ACCT01]]");
+    expect(customVaultDesc).not.toContain("[[E01]]");
+    expect(() =>
+      chartToolDescription({ privacyMode: "pseudonymized-vault", tokenPrefix: "1BAD" }),
+    ).toThrow(RangeError);
+    expect(() =>
+      chartSystemPrompt({ privacyMode: "pseudonymized-vault", tokenPrefix: "[BAD" }),
+    ).toThrow(RangeError);
 
     const aggDesc = chartToolDescription({ privacyMode: "aggregated-only" });
     expect(aggDesc).toMatch(/PII-stripped aggregated summary rows/i);

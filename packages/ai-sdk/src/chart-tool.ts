@@ -85,7 +85,12 @@ export function chartTool(options: ChartToolOptions): ChartTool {
   const summaryOptions = buildSummaryOptions(privacyMode, options);
 
   return tool<ChartToolInputEnvelope, ChartToolResult, NoContext>({
-    description: options.description ?? chartToolDescription({ privacyMode }),
+    description:
+      options.description ??
+      chartToolDescription({
+        privacyMode,
+        ...(summaryOptions.vault ? { tokenPrefix: summaryOptions.vault.tokenPrefix } : {}),
+      }),
     // The model sees the full ChartSpec schema; only the envelope is checked here so that spec
     // problems reach `execute` and return as repairable issues instead of a transport error.
     inputSchema: jsonSchema<ChartToolInputEnvelope>(
