@@ -5,9 +5,9 @@
 
 # Chartpatch
 
-**The shadcn/ui for AI analytics & embedded BI.**
+**The UI kit for AI analytics & BI.** Charts your model can’t fake—and raw rows it never sees.
 
-Copy-and-own React charts, right-click Patchboards, and AI analyst UI for the data stack you already have. A validator stops misleading charts, such as a donut of averages, before they render. A privacy dial sets how much of your data the model may read.
+Copy-and-own React charts, right-click Patchboards, and AI analyst UI for dashboards and embedded BI, on the data stack you already have. A validator stops misleading charts, such as a donut of averages, before they render. A privacy dial sets how much of your data the model may read.
 
 **[Live demo](https://chartpatch.dev)** (no signup, sample data) · [Workbench](https://chartpatch.dev/examples/workbench) · [Patchboard](https://chartpatch.dev/examples/patchboard) · [50k Canvas](https://chartpatch.dev/examples/high-density) · [Chat](https://chartpatch.dev/examples/chat) · [Studio](https://chartpatch.dev/playground) · [AI SDK Starter](https://chartpatch.dev/examples/ai-sdk-starter) · [Dashboard](https://chartpatch.dev/examples/dashboard) · [Gallery](https://chartpatch.dev/charts) · [Docs](https://chartpatch.dev/docs) · [Blog](https://chartpatch.dev/blog)
 

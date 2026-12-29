@@ -118,13 +118,13 @@ export function Hero({
       <div className={s.in}>
         <div className={s.copy}>
           <h1>
-            The shadcn/ui <br />
-            for AI analytics <br />
-            &amp; embedded BI.
+            The UI kit for <br />
+            AI analytics &amp; BI.
           </h1>
           <p className={s.sub}>
-            Copy-and-own charts, Patchboards, and AI analyst UI. <br className={s.roomy} />
-            Any warehouse, with a privacy dial.
+            {/* A line may end with the dash, never start with it. */}
+            Charts your model can’t <span className="whitespace-nowrap">fake—</span>and raw rows it
+            never sees.
           </p>
           <div className={s.btns}>
             <Link className={s.btn} href="/docs">
@@ -170,7 +170,7 @@ export function Hero({
             </span>
           </div>
           <p className={s.small}>
-            <span className={s.extra}>Open source{DOT}</span>MIT{DOT}14 chart blocks{DOT}
+            <span className={s.extra}>Open source{DOT}</span>MIT{DOT}Copy-and-own blocks{DOT}
             <GitHubLink
               location="hero"
               className="font-semibold underline-offset-4 hover:underline"

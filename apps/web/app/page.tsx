@@ -24,9 +24,9 @@ function canonicalOrigin(): string {
   return configured;
 }
 
-const TITLE = "Chartpatch: the shadcn/ui for AI analytics & embedded BI";
+const TITLE = "Chartpatch: The UI kit for AI analytics & BI";
 const DESCRIPTION =
-  "Open-source, copy-and-own React charts, Patchboards, and AI analyst UI on shadcn/ui, with semantic chart validation and a privacy dial for what the model reads.";
+  "Charts your model can’t fake, and raw rows it never sees. Open-source React charts on shadcn/ui, Patchboards, and AI analyst UI for dashboards and embedded BI.";
 
 export const metadata: Metadata = {
   title: TITLE,

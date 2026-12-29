@@ -64,9 +64,14 @@
 
 /* ---------- Hero ---------- */
 
+/* Short enough that the next section shows above the fold. */
 .home .hero {
-  height: min(920px, calc(100svh - var(--header)));
-  min-height: 680px;
+  --h: clamp(540px, calc(100svh - var(--header) - 88px), 640px);
+  /* Patch's size and place. The table takes its own from these, so the hands stay on the body. */
+  --tall: min(0.9 * var(--h), 56vw);
+  --wide: calc(var(--tall) * 640 / 720);
+  --side: max(-1vw, calc(50% - 720px));
+  height: var(--h);
   padding: 0;
   overflow: clip;
 }
@@ -74,22 +79,26 @@
   position: relative;
   z-index: 3;
   width: min(700px, 54%);
-  padding-top: clamp(24px, 13vh, 132px);
+  /* Centered, and a touch above. */
+  padding-top: calc(var(--h) / 2 - 215px);
 }
 .home h1 {
-  font-size: clamp(34px, min(4.7vw, 8.6vh), 72px);
+  font-size: min(4.9vw, 78px);
+  /* Two lines, always: the second may run past the column. */
+  white-space: nowrap;
 }
 .copy .sub {
-  max-width: min(600px, 44vw);
-  margin-top: clamp(14px, 2.6vh, 26px);
-  font-size: clamp(16px, min(1.4vw, 2.5vh), 21px);
+  max-width: 46vw;
+  margin-top: 28px;
+  font-size: clamp(17px, 1.45vw, 21px);
+  text-wrap: balance;
 }
 .btns {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 16px;
-  margin-top: clamp(20px, 3.6vh, 36px);
+  margin-top: 28px;
 }
 .talk {
   display: inline-flex;
@@ -207,10 +216,9 @@
 }
 /* Patch and its speech bubble share one box, so the bubble's tail always meets the head. */
 .stage {
-  --tall: min(90%, 820px, 56vw);
   position: absolute;
   z-index: 1;
-  right: max(-1vw, calc(50% - 720px));
+  right: var(--side);
   height: var(--tall);
   aspect-ratio: 640 / 720;
   /* Raise a small Patch, so the hands holding the table never cover its mouth. */
@@ -230,9 +238,9 @@
 .sheet {
   position: absolute;
   z-index: 2;
-  right: max(7vw, calc(50% - 590px));
+  right: calc(var(--side) + 0.08 * var(--wide));
   bottom: -6px;
-  width: min(430px, 34vw);
+  width: calc(0.84 * var(--wide));
   padding: 28px 20px 20px;
   border: 4px solid var(--edge);
   border-radius: 18px 18px 0 0;
@@ -245,11 +253,8 @@
 }
 /* Room to spare: move over, so the bubble keeps clear of the headline. */
 @media (min-width: 1600px) {
-  .stage {
-    right: calc(50% - 770px);
-  }
-  .sheet {
-    right: calc(50% - 640px);
+  .home .hero {
+    --side: calc(50% - 770px);
   }
 }
 
@@ -1022,18 +1027,13 @@
 /* The speech bubble keeps its size while the hero shrinks, so the text makes room. */
 @media (min-width: 901px) and (max-width: 1240px) {
   .home h1 {
-    font-size: 4.2vw;
+    font-size: calc(8vw - 41px);
   }
   .copy .sub {
     max-width: 37vw;
   }
   .quick {
     max-width: 45vw;
-  }
-}
-@media (max-width: 1240px) {
-  .roomy {
-    display: none;
   }
 }
 /* No room for a name and its status side by side, so every mode stacks them. */
@@ -1054,11 +1054,13 @@
 @media (max-width: 900px) {
   .home .hero {
     height: auto;
-    min-height: 0;
+  }
+  .home h1 {
+    font-size: min(9vw, 72px);
   }
   .copy {
     width: auto;
-    padding-top: clamp(24px, 7vh, 84px);
+    padding-top: clamp(24px, 5vh, 56px);
     padding-bottom: calc(min(122vw, 610px) + 88px);
   }
   .copy .sub {
@@ -1173,9 +1175,6 @@
   .strip > p {
     display: none;
   }
-  .home h1 {
-    font-size: clamp(30px, 9.4vw, 36px);
-  }
   .btns {
     gap: 10px 8px;
   }
@@ -1194,6 +1193,9 @@
 @media (max-width: 359px) {
   .copy {
     padding-bottom: calc(122vw + 124px);
+  }
+  .say {
+    right: calc(37.5% + 6px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

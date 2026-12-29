@@ -479,8 +479,9 @@ test.describe("site", () => {
 
   test("the front door says what this is, and what is not ready yet", async ({ page }) => {
     await page.goto("/");
+    await expect(page).toHaveTitle("Chartpatch: The UI kit for AI analytics & BI");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "The shadcn/ui for AI analytics & embedded BI.",
+      "The UI kit for AI analytics & BI.",
     );
     const intro = page.getByRole("region", { name: "Introduction" });
     for (const [name, href] of [
@@ -489,17 +490,12 @@ test.describe("site", () => {
       ["Talk to founder", "/cloud"],
     ] as const)
       await expect(intro.getByRole("link", { name }), name).toHaveAttribute("href", href);
-    // Two short sentences. Vendors, and what is not ready yet, go in "Works with".
+    // One short sentence. Vendors, and what is not ready yet, go in "Works with".
     const sub = intro.locator("h1 + p");
-    await expect(sub).toHaveText(
-      "Copy-and-own charts, Patchboards, and AI analyst UI. Any warehouse, with a privacy dial.",
-    );
-    expect((await sub.textContent())!.split(/\s+/).length).toBeLessThanOrEqual(16);
+    await expect(sub).toHaveText("Charts your model can’t fake—and raw rows it never sees.");
     await expect(intro).not.toContainText("In development");
-    await expect(intro.getByText(/MIT.+14 chart blocks.+Star on GitHub/)).toBeVisible();
-    await expect(page.getByRole("contentinfo")).toContainText(
-      "Anti-hallucination chart blocks for AI chat and dashboards.",
-    );
+    await expect(intro.getByText(/MIT.+Copy-and-own blocks.+Star on GitHub/)).toBeVisible();
+    await expect(page.getByRole("contentinfo")).toContainText("The UI kit for AI analytics & BI.");
     const main = page.getByRole("main");
     for (const name of ["shadcn/ui", "Recharts", "Vercel AI SDK", "assistant-ui", "Postgres"])
       await expect(main.getByText(name, { exact: true }).first(), name).toBeVisible();
@@ -1039,8 +1035,13 @@ test.describe("site", () => {
           );
         });
       const at = `${width}x${height}`;
-      expect(await lines("h1"), `headline at ${at}`).toBe(3);
-      expect(await lines("h1 + p"), `subhead at ${at}`).toBeLessThanOrEqual(width < 375 ? 3 : 2);
+      expect(await lines("h1"), `headline at ${at}`).toBe(2);
+      expect(await lines("h1 + p"), `subhead at ${at}`).toBeLessThanOrEqual(width < 1280 ? 2 : 1);
+      // On a laptop the next section shows, so nobody takes the hero for the whole page.
+      if (width > 900) {
+        const next = (await page.locator("#how").boundingBox())!;
+        expect(next.y, `next section at ${at}`).toBeLessThan(height - 60);
+      }
       const bar = intro.locator("div:has(> code)");
       expect((await bar.boundingBox())!.height, `install bar at ${at}`).toBeLessThan(50);
       // The end of the command names the item, so it is never the part that gives way.
@@ -1051,12 +1052,27 @@ test.describe("site", () => {
       if (width >= 1280) expect(head, `whole command at ${at}`).toBe(0);
       // The facts under it take one line and stay clear of the speech bubble.
       const facts = (await intro
-        .getByText(/14 chart blocks/)
+        .getByText(/Copy-and-own blocks/)
         .first()
         .boundingBox())!;
       expect(facts.height, `facts at ${at}`).toBeLessThan(26);
       const bubble = (await intro.locator("p[aria-live]").boundingBox())!;
       if (width <= 900) expect(facts.y + facts.height, `bubble at ${at}`).toBeLessThan(bubble.y);
+      else {
+        const right = await intro.locator("h1").evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getBoundingClientRect().right;
+        });
+        expect(right + 12, `headline and bubble at ${at}`).toBeLessThan(bubble.x);
+      }
+      // The hands belong to Patch, so the table they hold never sticks out of the body.
+      const body = (await intro.getByRole("button", { name: "Poke Patch" }).boundingBox())!;
+      const table = (await intro
+        .getByRole("button", { name: /^Show Patch the sample data/ })
+        .boundingBox())!;
+      expect(table.x, `table at ${at}`).toBeGreaterThan(body.x);
+      expect(table.x + table.width, `table at ${at}`).toBeLessThan(body.x + body.width);
     }
   });
 
