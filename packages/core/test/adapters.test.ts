@@ -1858,4 +1858,67 @@ describe("adapter metadata validation & pass-1 unsafe integer rejection", () => 
     expect(rMixedNaN.ok).toBe(false);
     expect(issueCodes(rMixedNaN)).toContain("non-finite-number");
   });
+
+  it("normalizes synthetic Supabase row arrays with explicit grain, units, and partial completeness", () => {
+    const supabaseRows = [
+      { month: "2026-01-01", region: "North", revenue: "1250.50", orders: 14 },
+      { month: "2026-02-01", region: "South", revenue: "980.00", orders: 9 },
+    ];
+    const totalCount = 5;
+    const result = fromRows(supabaseRows, {
+      id: "supabase-monthly-region-revenue",
+      retrievedAt: FIXED_TIME,
+      grain: "aggregated",
+      primaryKey: ["month", "region"],
+      completeness: {
+        status: totalCount > supabaseRows.length ? "partial" : "complete",
+        totalRows: totalCount,
+        reason: "limit",
+      },
+      fields: {
+        month: { timeGrain: "month", label: "Month" },
+        revenue: { unit: "currency", currency: "USD", aggregation: "sum" },
+        orders: { unit: "count", aggregation: "count" },
+      },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.grain).toBe("aggregated");
+    expect(result.value.primaryKey).toEqual(["month", "region"]);
+    expect(result.value.completeness).toEqual({
+      status: "partial",
+      totalRows: 5,
+      reason: "limit",
+    });
+    expect(result.value.rows).toHaveLength(2);
+    const revenue = result.value.fields.find((f) => f.id === "revenue");
+    expect(revenue?.currency).toBe("USD");
+    expect(revenue?.type).toBe("decimal");
+  });
+
+  it("normalizes synthetic SQLite grouped rows with explicit grain, primaryKey, and units", () => {
+    const sqliteRows = [
+      { region: "East", revenue_cents: 120000, orders: 12 },
+      { region: "West", revenue_cents: 45000, orders: 5 },
+    ];
+    const result = fromRows(sqliteRows, {
+      id: "sqlite-regional-orders",
+      retrievedAt: FIXED_TIME,
+      grain: "aggregated",
+      primaryKey: ["region"],
+      completeness: { status: "complete", totalRows: sqliteRows.length },
+      fields: {
+        revenue_cents: { unit: "count", label: "Revenue (cents)", aggregation: "sum" },
+        orders: { unit: "count", aggregation: "count" },
+      },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.grain).toBe("aggregated");
+    expect(result.value.primaryKey).toEqual(["region"]);
+    expect(result.value.completeness).toEqual({ status: "complete", totalRows: 2 });
+    expect(result.value.rows).toHaveLength(2);
+    const orders = result.value.fields.find((f) => f.id === "orders");
+    expect(orders?.unit).toBe("count");
+  });
 });
