@@ -2207,7 +2207,7 @@ describe("PR #53 review regressions (B1-B6 and nits)", () => {
     expect(issueCodes(invalidOffsetCal)).toContain("invalid-value");
   });
 
-  it("Round 3 #1: enforces conservative identifier allowlist on Snowflake column names (blocking COUNT_IF(PHONE IN (...)))", () => {
+  it("Round 3 #1: enforces conservative identifier allowlist and SQL clause protections on Snowflake column names", () => {
     const res = fromSnowflakeResult(
       {
         resultSetMetaData: {
@@ -2216,9 +2216,11 @@ describe("PR #53 review regressions (B1-B6 and nits)", () => {
             { name: "Order Date", type: "date" },
             { name: "COUNT_IF(PHONE IN (15550100123))", type: "fixed", scale: 0 },
             { name: "End Date", type: "date" },
+            { name: "SELECT 15550100123 AS PHONE", type: "fixed", scale: 0 },
+            { name: "SELECT DISTINCT PHONE FROM CONTACTS", type: "text" },
           ],
         },
-        data: [["2026-01-01", "4", "2026-01-31"]],
+        data: [["2026-01-01", "4", "2026-01-31", "1", "ok"]],
       },
       { retrievedAt: FIXED_TIME },
     );
@@ -2237,22 +2239,40 @@ describe("PR #53 review regressions (B1-B6 and nits)", () => {
       label: "End Date",
       originalColumnId: "End Date",
     });
-    // Expression column is replaced with safe positional placeholder with zero literal leakage.
+    // Expression and SQL-clause columns are replaced with safe positional placeholders with zero literal leakage.
     expect(res.value.fields[1]).toMatchObject({
       id: "col_2",
       label: "Column 2",
       type: "number",
       role: "measure",
     });
+    expect(res.value.fields[3]).toMatchObject({
+      id: "col_4",
+      label: "Column 4",
+      type: "number",
+      role: "measure",
+    });
+    expect(res.value.fields[4]).toMatchObject({
+      id: "col_5",
+      label: "Column 5",
+      type: "string",
+      role: "dimension",
+    });
     expect(res.value.fields[1]?.originalColumnId).toBeUndefined();
+    expect(res.value.fields[3]?.originalColumnId).toBeUndefined();
+    expect(res.value.fields[4]?.originalColumnId).toBeUndefined();
     expect(res.value.rows).toEqual([
-      { Order_Date: "2026-01-01", col_2: 4, End_Date: "2026-01-31" },
+      { Order_Date: "2026-01-01", col_2: 4, End_Date: "2026-01-31", col_4: 1, col_5: "ok" },
     ]);
-    expect(res.value.warnings.map((w) => w.code)).toContain("sanitized-expression-column");
+    expect(res.value.warnings.filter((w) => w.code === "sanitized-expression-column")).toHaveLength(
+      3,
+    );
     const serialized = JSON.stringify(res.value);
     expect(serialized).not.toContain("15550100123");
     expect(serialized).not.toContain("COUNT_IF");
     expect(serialized).not.toContain("PHONE");
+    expect(serialized).not.toContain("SELECT ");
+    expect(serialized).not.toContain("CONTACTS");
   });
 
   it("Round 3 #2: rejects contradictory mixed Databricks disposition (inline data_array + non-empty external_links)", () => {

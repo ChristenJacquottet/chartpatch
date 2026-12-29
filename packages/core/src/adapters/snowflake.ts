@@ -51,7 +51,7 @@ const SAFE_OPAQUE_REF = /^[A-Za-z0-9._:-]+$/;
  */
 const SAFE_COLUMN_NAME = /^[A-Za-z_][A-Za-z0-9_ .-]{0,127}$/;
 const SQL_CLAUSE_PATTERN =
-  /\b(?:CASE\s+WHEN|SELECT\s+\S+\s+FROM|WHERE\s+\S|GROUP\s+BY|ORDER\s+BY|UNION\s+(?:ALL\s+)?SELECT)\b/i;
+  /\b(?:CASE\s+WHEN\b|SELECT\s+\S|FROM\s+\S|WHERE\s+\S|HAVING\s+\S|GROUP\s+BY\b|ORDER\s+BY\b|UNION\s+\S)/i;
 
 function isSafeColumnName(name: string): boolean {
   const trimmed = name.trim();
