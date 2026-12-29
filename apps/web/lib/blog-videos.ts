@@ -1,9 +1,22 @@
 export type BlogVideoAspect = "16/9" | "9/16" | "1/1";
 
+/** Where a cut belongs. The card it sits in is modeled on a post there. */
+export type BlogVideoPlatform = "demo" | "x" | "shorts" | "linkedin";
+
+export const PLATFORM_LABELS: Record<BlogVideoPlatform, string> = {
+  demo: "Product demo",
+  x: "X / Twitter",
+  shorts: "Shorts / Reels",
+  linkedin: "LinkedIn",
+};
+
 export interface BlogVideo {
   id: string;
+  /** Also the first line of its post. */
   title: string;
-  subtitle: string;
+  /** The rest of the post, line breaks included. `postText` adds the address. */
+  post: string;
+  platform: BlogVideoPlatform;
   src: string;
   poster: string;
   /** WebVTT: what Patch says, and the sounds that matter. */
@@ -14,7 +27,6 @@ export interface BlogVideo {
   height: number;
   duration: string;
   isoDuration: string;
-  channel: string;
   fileSize: string;
   downloadFilename: string;
   description: string;
@@ -26,8 +38,9 @@ export const BLOG_VIDEOS_BY_SLUG: Readonly<Record<string, readonly BlogVideo[]>>
   [WATCH_PATCH_VIDEOS_SLUG]: [
     {
       id: "launch-hero-16x9",
-      title: "The model wears the patch — Launch Trailer",
-      subtitle: "Zero-row AI boundary, live chart refusals, copy-and-own blocks, and 50K Canvas",
+      title: "The model wears the patch.",
+      platform: "demo",
+      post: "The model picks the chart. Your server brings the numbers. A chart that would mislead goes back with the reason, and the model fixes it. Then the code is yours.",
       src: "/videos/03-linkedin-x-launch-hero-16x9.mp4",
       poster: "/videos/posters/03-linkedin-x-launch-hero-16x9.png",
       captions: "/videos/captions/03-linkedin-x-launch-hero-16x9.vtt",
@@ -37,7 +50,6 @@ export const BLOG_VIDEOS_BY_SLUG: Readonly<Record<string, readonly BlogVideo[]>>
       height: 1080,
       duration: "29.4s",
       isoDuration: "PT29S",
-      channel: "LinkedIn / X / YouTube",
       fileSize: "8.8 MB",
       downloadFilename: "03-linkedin-x-launch-hero-16x9.mp4",
       description:
@@ -46,7 +58,16 @@ export const BLOG_VIDEOS_BY_SLUG: Readonly<Record<string, readonly BlogVideo[]>>
     {
       id: "five-chart-crimes-1x1",
       title: "5 chart crimes your AI keeps committing",
-      subtitle: "Five analytical and privacy failures refused before a pixel renders",
+      platform: "x",
+      post: [
+        "1. A donut of averages",
+        "2. Stacked percentages",
+        "3. Two Easts in one bar",
+        "4. A waterfall that counts its total twice",
+        "5. Customer rows in the prompt",
+        "",
+        "Chartpatch stops all five before a pixel renders.",
+      ].join("\n"),
       src: "/videos/04-social-five-chart-crimes-1x1.mp4",
       poster: "/videos/posters/04-social-five-chart-crimes-1x1.png",
       captions: "/videos/captions/04-social-five-chart-crimes-1x1.vtt",
@@ -56,7 +77,6 @@ export const BLOG_VIDEOS_BY_SLUG: Readonly<Record<string, readonly BlogVideo[]>>
       height: 1080,
       duration: "20.1s",
       isoDuration: "PT20S",
-      channel: "LinkedIn / X Square",
       fileSize: "6.1 MB",
       downloadFilename: "04-social-five-chart-crimes-1x1.mp4",
       description:
@@ -65,7 +85,12 @@ export const BLOG_VIDEOS_BY_SLUG: Readonly<Record<string, readonly BlogVideo[]>>
     {
       id: "donut-of-averages-9x16",
       title: "Your AI just lied on your revenue chart",
-      subtitle: "Donut of averages caught with donut-not-additive and repaired to bars",
+      platform: "shorts",
+      post: [
+        "It drew a donut of averages. Averages don’t add up to a whole.",
+        "",
+        "So the validator said no, and said why. The model came back with bars.",
+      ].join("\n"),
       src: "/videos/01-tiktok-donut-of-averages-9x16.mp4",
       poster: "/videos/posters/01-tiktok-donut-of-averages-9x16.png",
       captions: "/videos/captions/01-tiktok-donut-of-averages-9x16.vtt",
@@ -75,7 +100,6 @@ export const BLOG_VIDEOS_BY_SLUG: Readonly<Record<string, readonly BlogVideo[]>>
       height: 1920,
       duration: "20s",
       isoDuration: "PT20S",
-      channel: "TikTok / Reels / Shorts",
       fileSize: "6.0 MB",
       downloadFilename: "01-tiktok-donut-of-averages-9x16.mp4",
       description:
@@ -83,8 +107,13 @@ export const BLOG_VIDEOS_BY_SLUG: Readonly<Record<string, readonly BlogVideo[]>>
     },
     {
       id: "zero-row-privacy-9x16",
-      title: "Stop sending database rows to OpenAI",
-      subtitle: "What the model sees (rows: 0) vs. what your user sees, across any SDK",
+      title: "Stop sending database rows to the model",
+      platform: "linkedin",
+      post: [
+        "To pick a chart it needs column names, types, and a row count.",
+        "",
+        "Your server keeps the rows and draws the chart from them. Your user sees every number.",
+      ].join("\n"),
       src: "/videos/02-tiktok-zero-row-privacy-9x16.mp4",
       poster: "/videos/posters/02-tiktok-zero-row-privacy-9x16.png",
       captions: "/videos/captions/02-tiktok-zero-row-privacy-9x16.vtt",
@@ -94,7 +123,6 @@ export const BLOG_VIDEOS_BY_SLUG: Readonly<Record<string, readonly BlogVideo[]>>
       height: 1920,
       duration: "19.2s",
       isoDuration: "PT19S",
-      channel: "TikTok / Reels / Shorts",
       fileSize: "6.8 MB",
       downloadFilename: "02-tiktok-zero-row-privacy-9x16.mp4",
       description:
@@ -105,6 +133,25 @@ export const BLOG_VIDEOS_BY_SLUG: Readonly<Record<string, readonly BlogVideo[]>>
 
 export function getBlogVideos(slug: string): readonly BlogVideo[] | undefined {
   return BLOG_VIDEOS_BY_SLUG[slug];
+}
+
+/** What “Copy post” puts on the clipboard: exactly the words on the card. */
+export function postText(video: BlogVideo): string {
+  return [video.title, video.post, "chartpatch.dev"].join("\n\n");
+}
+
+/**
+ * A plain link that opens the platform's own composer. LinkedIn takes only an address, and Shorts
+ * and Reels take neither, so those posts start with “Copy post”.
+ */
+export function shareHref(video: BlogVideo, pageUrl: string): string | null {
+  if (video.platform === "x") {
+    return `https://x.com/intent/post?text=${encodeURIComponent(postText(video))}`;
+  }
+  if (video.platform === "linkedin") {
+    return `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(pageUrl)}`;
+  }
+  return null;
 }
 
 export function buildVideoObjectSchema(

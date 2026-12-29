@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BlogVideoShowcase } from "@/components/blog-video-showcase";
+import { Live } from "@/components/brand/live";
 import { JsonLd } from "@/components/json-ld";
 import { Markdown } from "@/components/markdown";
 import { PageHeader } from "@/components/page-header";
@@ -119,6 +120,10 @@ export default async function BlogPostPage({ params }: { params: Params }) {
         }
       >
         <p className="text-pretty">{post.description}</p>
+        {/* Patch stands on the edge of the band, next to the text. Narrower screens have no room. */}
+        {hasVideos ? (
+          <Live watch idle cues className="absolute right-4 bottom-0 size-52 max-lg:hidden" />
+        ) : null}
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-on-ground">
           <time dateTime={post.publishedAt}>{formatPublishedDate(post.publishedAt)}</time>
           <span aria-hidden="true">·</span>
@@ -141,7 +146,7 @@ export default async function BlogPostPage({ params }: { params: Params }) {
       </PageHeader>
 
       <div className={cn("mx-auto flex flex-col gap-12 px-4 py-10", contentWidth)}>
-        {hasVideos ? <BlogVideoShowcase videos={videos} /> : null}
+        {hasVideos ? <BlogVideoShowcase videos={videos} pageUrl={canonicalUrl} /> : null}
 
         <article className="min-w-0 max-w-3xl">
           <div className="min-w-0 [&_:not(pre)>code]:break-words">
