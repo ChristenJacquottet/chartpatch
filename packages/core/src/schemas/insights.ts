@@ -122,8 +122,18 @@ export interface ExplainChangeOptions {
   current: Scalar;
   /** Candidate breakdown dimension field IDs (defaults to all other dimension fields in dataset). */
   dimensions?: readonly string[];
-  /** Maximum top drivers returned per dimension (default 5). */
+  /** Maximum top drivers returned per dimension (default 5, integer in [0, LIMITS.rows]). */
   maxDrivers?: number;
+  /**
+   * When `true`, `modelFacts.primaryDimensionId` always uses a deterministic opaque identifier
+   * (`"dim_<index>"`) instead of the dataset field ID.
+   */
+  opaqueModelFieldIds?: boolean;
+  /**
+   * Optional allowlist of field IDs permitted verbatim in `modelFacts.primaryDimensionId`.
+   * Any dimension ID outside this list is replaced with an opaque identifier (`"dim_<index>"`).
+   */
+  approvedModelFieldIds?: readonly string[];
   /** Formatting locale/options for human-readable browser summaries. */
   format?: FormatOptions;
 }
@@ -143,7 +153,12 @@ export const ChangeDriverSchema = z.strictObject({
   baselineValue: z.nullable(z.number()),
   /** Current value (sum in additive mode; segment rate in ratio mode, or null if denominator was 0). */
   currentValue: z.nullable(z.number()),
-  /** Exact additive contribution of this segment to `netDelta` (`sum(delta) === netDelta`). */
+  /**
+   * Additive contribution of this segment to `netDelta`.
+   * In additive mode, row totals, bucket deltas, and `otherDelta` are accumulated in exact base-10
+   * decimal arithmetic before converting each value to its nearest IEEE-754 double (so exact decimal
+   * sums match `netDelta` identically, and float64 sums reconcile within IEEE-754 rounding error).
+   */
   delta: z.number(),
   /** Relative percent change of this segment's own value, or null when baseline is 0 or missing. */
   deltaPct: z.nullable(z.number()),
@@ -197,15 +212,15 @@ export const DimensionBreakdownSchema = z.strictObject({
   surprise: z.number(),
   /** Combined dimension ranking score (`explanatoryPower + surprise`). */
   rankScore: z.number(),
-  /** Total distinct non-null segments evaluated in this dimension. */
+  /** Total distinct segments evaluated in this dimension (including the explicit Unattributed bucket when null dimension values are present). */
   totalSegmentCount: z.int().check(z.nonnegative()),
-  /** Count of compared-period rows skipped for this dimension due to null/non-finite values. */
+  /** Count of compared-period rows skipped due to null/non-finite compare/measure/denominator values. */
   nullRowsSkipped: z.int().check(z.nonnegative()),
   /** Top drivers sorted by `|delta|` descending (capped at `maxDrivers`). */
   drivers: z.array(ChangeDriverSchema),
   /** Count of remaining segments rolled into the residual `otherDelta` bucket. */
   otherCount: z.int().check(z.nonnegative()),
-  /** Exact residual delta of omitted segments (`sum(drivers.delta) + otherDelta === netDelta`). */
+  /** Residual delta of omitted segments (accumulated in exact decimal in additive mode so `sum_decimal(drivers.delta) + otherDelta === netDelta`). */
   otherDelta: z.number(),
   /** Exact total mix effect across all segments in ratio mode. */
   mixEffectTotal: z.optional(z.number()),
@@ -245,6 +260,8 @@ export type ExplainChangeWaterfall = z.infer<typeof ExplainChangeWaterfallSchema
 /**
  * Strictly zero-row-safe structural summary for `explainChange`.
  * Contains ZERO entity labels and ZERO raw cell numbers.
+ * `primaryDimensionId` is masked to an opaque identifier (`dim_<index>`) when privacy constraints
+ * apply (`opaqueModelFieldIds`, `approvedModelFieldIds`, or entity/ID-bearing field identifiers).
  */
 export const ExplainChangeModelFactsSchema = z.strictObject({
   mode: ExplainChangeModeSchema,

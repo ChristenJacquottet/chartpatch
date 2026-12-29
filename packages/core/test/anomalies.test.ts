@@ -363,3 +363,199 @@ describe("detectAnomalies — temporal rowIndex preservation, multi-series, priv
     expect(badFieldRes.warnings.some((w) => w.code === "unknown-field")).toBe(true);
   });
 });
+
+describe("detectAnomalies — PR #52 regression suite (discontinuities, symmetry, constant scores, options)", () => {
+  it("retains an explicit discontinuity when a row has a null timestamp so period-delta never fires across the gap (Blocking #6)", () => {
+    const values: (number | null)[] = [100, 100, 100, 100, 100, null, 250, 250, 250, 250, 250];
+    const ds = dataset({
+      id: "null-timestamp-gap",
+      fields: [
+        {
+          id: "day",
+          label: "Day",
+          type: "date",
+          role: "dimension",
+          nullable: true,
+          timeGrain: "day",
+        },
+        { id: "value", label: "Revenue", type: "number", role: "measure", nullable: true },
+      ],
+      rows: values.map((value, i) => ({
+        day: i === 5 ? null : `2026-01-${String(i + 1).padStart(2, "0")}`,
+        value,
+      })),
+    });
+
+    const res = detectAnomalies(ds, {
+      measure: "value",
+      timeField: "day",
+      windowSize: 7,
+      detectPeriodDelta: true,
+    });
+    assertValidResult(res);
+    expect(res.nullGapCount).toBe(1);
+    expect(res.evaluatedPoints).toBe(10);
+    expect(res.modelSummary.hasNullGaps).toBe(true);
+    expect(res.anomalies.some((a) => a.rowIndex === 6 && a.method === "period-delta")).toBe(false);
+
+    // Also verify when timestamp is null while measure is non-null, and when rows are shuffled
+    const shuffledRows = [...ds.rows];
+    const first = shuffledRows[0]!;
+    shuffledRows[0] = shuffledRows[7]!;
+    shuffledRows[7] = first;
+    shuffledRows[5] = { day: null, value: 175 };
+    const shuffledRes = detectAnomalies(
+      { ...ds, id: "null-ts-shuffled", rows: shuffledRows },
+      { measure: "value", timeField: "day", windowSize: 7, detectPeriodDelta: true },
+    );
+    assertValidResult(shuffledRes);
+    expect(shuffledRes.anomalies.some((a) => a.method === "period-delta")).toBe(false);
+  });
+
+  it("enforces symmetric reversal-invariant neighborhoods for windowSize=3 and all window sizes (Blocking #7)", () => {
+    const seq = [100, 100, 250, 150, 1000];
+    const rev = [...seq].reverse();
+
+    const fwdRes = detectAnomalies(makeTimeSeries(seq, "sym-fwd"), {
+      measure: "value",
+      timeField: "day",
+      windowSize: 3,
+    });
+    const revRes = detectAnomalies(makeTimeSeries(rev, "sym-rev"), {
+      measure: "value",
+      timeField: "day",
+      windowSize: 3,
+    });
+    assertValidResult(fwdRes);
+    assertValidResult(revRes);
+
+    const n = seq.length;
+    const mirror = (anomalies: typeof fwdRes.anomalies) =>
+      anomalies
+        .map((a) => ({
+          rowIndex: n - 1 - a.rowIndex,
+          value: a.value,
+          expected: a.expected,
+          deviation: a.deviation,
+          score: a.score,
+          direction: a.direction,
+          method: a.method,
+        }))
+        .sort((a, b) => a.rowIndex - b.rowIndex);
+
+    expect(
+      fwdRes.anomalies.map((a) => ({
+        rowIndex: a.rowIndex,
+        value: a.value,
+        expected: a.expected,
+        deviation: a.deviation,
+        score: a.score,
+        direction: a.direction,
+        method: a.method,
+      })),
+    ).toEqual(mirror(revRes.anomalies));
+    // Specifically: index 2 (250) must NOT be asymmetrically flagged in only one direction
+    expect(fwdRes.anomalies.some((a) => a.rowIndex === 2)).toBe(
+      revRes.anomalies.some((a) => a.rowIndex === 2),
+    );
+
+    // Reversal invariance holds across windowSize=3,4,5,7 even with asymmetric null gaps
+    const withNulls: (number | null)[] = [100, null, 100, 250, 150, 1000, 2000, 120, 110];
+    const revWithNulls = [...withNulls].reverse();
+    for (const ws of [3, 4, 5, 7]) {
+      const f = detectAnomalies(makeTimeSeries(withNulls, `sym-null-f-${ws}`), {
+        measure: "value",
+        timeField: "day",
+        windowSize: ws,
+      });
+      const r = detectAnomalies(makeTimeSeries(revWithNulls, `sym-null-r-${ws}`), {
+        measure: "value",
+        timeField: "day",
+        windowSize: ws,
+      });
+      assertValidResult(f);
+      assertValidResult(r);
+      const len = withNulls.length;
+      expect(
+        f.anomalies.map((a) => ({
+          idx: a.rowIndex,
+          val: a.value,
+          exp: a.expected,
+          score: a.score,
+          dir: a.direction,
+        })),
+      ).toEqual(
+        r.anomalies
+          .map((a) => ({
+            idx: len - 1 - a.rowIndex,
+            val: a.value,
+            exp: a.expected,
+            score: a.score,
+            dir: a.direction,
+          }))
+          .sort((a, b) => a.idx - b.idx),
+      );
+    }
+  });
+
+  it("computes finite, threshold-independent scores on constant windows and honors configured threshold (Blocking #8)", () => {
+    const ds = makeTimeSeries([100, 100, 100, 105, 100, 100, 100], "const-window-thresh");
+
+    const lowThresh = detectAnomalies(ds, { measure: "value", timeField: "day", threshold: 3.5 });
+    const midThresh = detectAnomalies(ds, { measure: "value", timeField: "day", threshold: 4.5 });
+    const highThresh = detectAnomalies(ds, { measure: "value", timeField: "day", threshold: 100 });
+    const aboveScore = detectAnomalies(ds, { measure: "value", timeField: "day", threshold: 6 });
+
+    for (const r of [lowThresh, midThresh, highThresh, aboveScore]) {
+      assertValidResult(r);
+    }
+
+    expect(lowThresh.anomalies).toHaveLength(1);
+    expect(lowThresh.anomalies[0]?.rowIndex).toBe(3);
+    expect(lowThresh.anomalies[0]?.score).toBe(5);
+
+    // Score MUST be identical regardless of threshold
+    expect(midThresh.anomalies).toHaveLength(1);
+    expect(midThresh.anomalies[0]?.score).toBe(lowThresh.anomalies[0]?.score);
+
+    // Thresholds above the constant-window score MUST NOT flag the observation
+    expect(aboveScore.anomalies).toEqual([]);
+    expect(highThresh.anomalies).toEqual([]);
+  });
+
+  it("validates and bounds numeric options before allocation without schema errors or RangeError (Nit #2)", () => {
+    const ds = makeTimeSeries([100, 101, 99, 100, 250, 101, 99], "invalid-options");
+
+    const badOptionCases: Array<Parameters<typeof detectAnomalies>[1]> = [
+      { measure: "value", windowSize: Number.POSITIVE_INFINITY },
+      { measure: "value", windowSize: Number.NaN },
+      { measure: "value", windowSize: 3.5 },
+      { measure: "value", windowSize: 2 },
+      { measure: "value", windowSize: -4 },
+      { measure: "value", windowSize: 100_000 },
+      { measure: "value", seasonLength: 4_294_967_296 },
+      { measure: "value", seasonLength: Number.POSITIVE_INFINITY },
+      { measure: "value", seasonLength: Number.NaN },
+      { measure: "value", seasonLength: 1 },
+      { measure: "value", seasonLength: 3.5 },
+      { measure: "value", seasonLength: 100_000 },
+      { measure: "value", threshold: Number.NaN },
+      { measure: "value", threshold: Number.POSITIVE_INFINITY },
+      { measure: "value", threshold: 0 },
+      { measure: "value", threshold: -2 },
+      { measure: "value", deltaThreshold: Number.NaN },
+      { measure: "value", deltaThreshold: Number.POSITIVE_INFINITY },
+      { measure: "value", deltaThreshold: 0 },
+    ];
+
+    for (const opts of badOptionCases) {
+      let res: ReturnType<typeof detectAnomalies> | undefined;
+      expect(() => {
+        res = detectAnomalies(ds, opts);
+      }).not.toThrow();
+      assertValidResult(res!);
+      expect(res!.anomalies).toEqual([]);
+      expect(res!.warnings.some((w) => w.code === "invalid-option")).toBe(true);
+    }
+  });
+});

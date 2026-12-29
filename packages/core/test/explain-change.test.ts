@@ -106,11 +106,11 @@ describe("explainChange — additive decomposition, ranking, and waterfall bridg
     expect(region.rankScore).toBeGreaterThan(channel.rankScore);
     expect(res.dimensions[res.dimensions.length - 1]?.dimensionId).toBe("currency");
 
-    // Exact additive identity: sum(driver deltas) === netDelta
+    // Exact additive identity: sum(driver deltas) + otherDelta === netDelta (strict === on exact integers)
     const sumDeltas = region.drivers.reduce((acc, d) => acc + d.delta, 0) + region.otherDelta;
-    expect(sumDeltas).toBeCloseTo(res.netDelta!, 9);
+    expect(sumDeltas).toBe(res.netDelta);
     const sumContrib = region.drivers.reduce((acc, d) => acc + (d.contributionPct ?? 0), 0);
-    expect(sumContrib).toBeCloseTo(1, 9);
+    expect(sumContrib).toBe(1);
 
     // East is the sole driver (-90 / -90 = +100% contribution to the drop)
     const east = region.drivers[0]!;
@@ -219,7 +219,7 @@ describe("explainChange — additive decomposition, ranking, and waterfall bridg
     expect(primary.drivers).toHaveLength(3);
     expect(primary.otherCount).toBe(9);
     const totalFromParts = primary.drivers.reduce((a, d) => a + d.delta, 0) + primary.otherDelta;
-    expect(totalFromParts).toBeCloseTo(res.netDelta!, 9);
+    expect(totalFromParts).toBe(res.netDelta);
 
     // Waterfall has Start + 3 drivers + Other(9) + End = 6 rows
     const wfRows = res.waterfall!.dataset.rows;
@@ -328,17 +328,18 @@ describe("explainChange — Ratio / Rate PVM decomposition & Simpson's Paradox",
     expect(res.primaryDimension?.dimensionId).toBe("device");
     const device = res.primaryDimension!;
 
-    // Verify exact algebraic PVM identity within 1e-9
+    // Verify algebraic PVM identity within IEEE-754 float64 precision (16 * Number.EPSILON)
     const sumMix = device.drivers.reduce((acc, d) => acc + (d.mixContribution ?? 0), 0);
     const sumRate = device.drivers.reduce((acc, d) => acc + (d.rateContribution ?? 0), 0);
     const sumTotal = device.drivers.reduce((acc, d) => acc + (d.totalContribution ?? 0), 0);
+    const floatTol = 16 * Number.EPSILON;
 
-    expect(sumMix).toBeCloseTo(-0.048, 9);
-    expect(sumRate).toBeCloseTo(0.01, 9);
-    expect(Math.abs(sumMix + sumRate - res.netDelta!)).toBeLessThan(1e-9);
-    expect(Math.abs(sumTotal - res.netDelta!)).toBeLessThan(1e-9);
+    expect(Math.abs(sumMix - -0.048)).toBeLessThan(floatTol);
+    expect(Math.abs(sumRate - 0.01)).toBeLessThan(floatTol);
+    expect(Math.abs(sumMix + sumRate - res.netDelta!)).toBeLessThan(floatTol);
+    expect(Math.abs(sumTotal - res.netDelta!)).toBeLessThan(floatTol);
     expect(Math.abs(device.mixEffectTotal! + device.rateEffectTotal! - res.netDelta!)).toBeLessThan(
-      1e-9,
+      floatTol,
     );
 
     // Every single segment improved its own rate, yet dominantEffect MUST be "mix"!
@@ -470,7 +471,9 @@ describe("explainChange — Ratio / Rate PVM decomposition & Simpson's Paradox",
     const newApp = dim.drivers.find((d) => d.label === "NewApp")!;
     expect(legacy.currentValue).toBeNull();
     expect(newApp.baselineValue).toBeNull();
-    expect(Math.abs(dim.mixEffectTotal! + dim.rateEffectTotal! - res.netDelta!)).toBeLessThan(1e-9);
+    expect(Math.abs(dim.mixEffectTotal! + dim.rateEffectTotal! - res.netDelta!)).toBeLessThan(
+      16 * Number.EPSILON,
+    );
   });
 });
 
@@ -651,7 +654,7 @@ describe("explainChange — edge cases, null handling, partial data, and determi
     expect(res.modelFacts.direction).toBe("up");
   });
 
-  it("skips null/missing rows honestly without coercing to 0 and keeps waterfall valid", () => {
+  it("preserves null dimensions in an explicit Unattributed bucket so totals, drivers, and waterfall reconcile", () => {
     const ds = dataset({
       id: "null-rows",
       fields: [
@@ -666,7 +669,7 @@ describe("explainChange — edge cases, null handling, partial data, and determi
         { m: null, reg: "East", rev: 999 }, // skipped compareField null
         { m: "Oct", reg: "East", rev: 150 },
         { m: "Oct", reg: "West", rev: 100 },
-        { m: "Oct", reg: null, rev: 50 }, // valid overall, skipped in region breakdown
+        { m: "Oct", reg: null, rev: 50 }, // preserved in explicit Unattributed bucket
       ],
     });
 
@@ -679,11 +682,33 @@ describe("explainChange — edge cases, null handling, partial data, and determi
     assertValidResult(res);
     assertValidWaterfall(res);
 
+    expect(res.baselineTotal).toBe(300);
+    expect(res.currentTotal).toBe(300);
+    expect(res.netDelta).toBe(0);
     expect(res.nullRowsSkipped).toBe(2);
-    expect(res.primaryDimension?.nullRowsSkipped).toBe(3);
+
+    const primary = res.primaryDimension!;
+    expect(primary.baselineTotal).toBe(300);
+    expect(primary.currentTotal).toBe(300);
+    expect(primary.netDelta).toBe(0);
+    expect(primary.nullRowsSkipped).toBe(2);
+
+    const unattributed = primary.drivers.find((d) => d.rawValue === null);
+    expect(unattributed).toBeDefined();
+    expect(unattributed?.baselineValue).toBe(0);
+    expect(unattributed?.currentValue).toBe(50);
+    expect(unattributed?.delta).toBe(50);
+
+    const sumDeltas = primary.drivers.reduce((acc, d) => acc + d.delta, 0) + primary.otherDelta;
+    expect(sumDeltas).toBe(res.netDelta);
+
+    const wfRows = res.waterfall!.dataset.rows;
+    expect(wfRows[0]?.value).toBe(300);
+    expect(wfRows[wfRows.length - 1]?.value).toBe(300);
+
     expect(res.modelFacts.hasNullRows).toBe(true);
     expect(res.warnings.some((w) => w.code === "null-rows-skipped")).toBe(true);
-    expect(res.warnings.some((w) => w.code === "null-dimension-rows-skipped")).toBe(true);
+    expect(res.warnings.some((w) => w.code === "null-dimension-unattributed")).toBe(true);
   });
 
   it("propagates partial and unknown dataset completeness warnings", () => {
@@ -898,7 +923,488 @@ describe("explainChange — edge cases, null handling, partial data, and determi
     assertValidWaterfall(first);
     expect(first).toEqual(second);
     expect(JSON.stringify(ds)).toBe(snapshot);
-    expect(first.netDelta).toBeCloseTo(400.5, 9);
+    expect(first.netDelta).toBe(400.5);
     expect(first.uiSummary.formattedNetDelta).toContain("400,5");
+  });
+});
+
+describe("explainChange — PR #52 regression suite (reconciliation, precision, overflow, privacy, options)", () => {
+  it("reconciles ratio PVM decomposition when null dimension rows appear in current period (Blocking #1)", () => {
+    // Baseline A=1/2 (50%), current A=0/2 + null=8/8 -> overall 8/10 (80%), netDelta = +30 pp.
+    const ds = dataset({
+      id: "ratio-null-dim",
+      fields: [
+        { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
+        { id: "seg", label: "Segment", type: "string", role: "dimension", nullable: true },
+        { id: "num", label: "Converted", type: "number", role: "measure", nullable: false },
+        { id: "den", label: "Total", type: "number", role: "measure", nullable: false },
+      ],
+      rows: [
+        { p: "B", seg: "A", num: 1, den: 2 },
+        { p: "C", seg: "A", num: 0, den: 2 },
+        { p: "C", seg: null, num: 8, den: 8 },
+      ],
+    });
+
+    const res = explainChange(ds, {
+      measure: "num",
+      denominator: "den",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+
+    assertValidResult(res);
+    assertValidWaterfall(res);
+
+    const floatTol = 16 * Number.EPSILON;
+    expect(res.baselineTotal).toBe(0.5);
+    expect(res.currentTotal).toBe(0.8);
+    expect(Math.abs(res.netDelta! - 0.3)).toBeLessThan(floatTol);
+
+    const primary = res.primaryDimension!;
+    expect(primary.baselineTotal).toBe(res.baselineTotal);
+    expect(primary.currentTotal).toBe(res.currentTotal);
+    expect(primary.netDelta).toBe(res.netDelta);
+
+    const unattr = primary.drivers.find((d) => d.rawValue === null)!;
+    const segA = primary.drivers.find((d) => d.rawValue === "A")!;
+    expect(unattr).toBeDefined();
+    expect(Math.abs(unattr.mixContribution! - 0.4)).toBeLessThan(floatTol);
+    expect(unattr.rateContribution).toBe(0);
+    expect(Math.abs(segA.rateContribution! - -0.1)).toBeLessThan(floatTol);
+    expect(segA.mixContribution).toBe(0);
+
+    expect(Math.abs(res.mixEffectTotal! - 0.4)).toBeLessThan(floatTol);
+    expect(Math.abs(res.rateEffectTotal! - -0.1)).toBeLessThan(floatTol);
+    expect(Math.abs(res.mixEffectTotal! + res.rateEffectTotal! - res.netDelta!)).toBeLessThan(
+      floatTol,
+    );
+
+    const wfRows = res.waterfall!.dataset.rows;
+    expect(wfRows[0]?.value).toBe(0.5);
+    expect(wfRows[wfRows.length - 1]?.value).toBe(0.8);
+    expect(res.modelFacts.hasNullRows).toBe(true);
+    expect(res.warnings.some((w) => w.code === "null-dimension-unattributed")).toBe(true);
+  });
+
+  it("accumulates scientific notation and decimals without independent rounding or phantom Other bars (Blocking #2)", () => {
+    // Counterexample 2a: Baseline A=0, current A=4e-7, B=4e-7
+    const sciDs = dataset({
+      id: "sci-small",
+      fields: [
+        { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
+        { id: "seg", label: "Segment", type: "string", role: "dimension", nullable: false },
+        { id: "v", label: "Value", type: "number", role: "measure", nullable: false },
+      ],
+      rows: [
+        { p: "B", seg: "A", v: 0 },
+        { p: "C", seg: "A", v: 4e-7 },
+        { p: "C", seg: "B", v: 4e-7 },
+      ],
+    });
+
+    const sciRes = explainChange(sciDs, {
+      measure: "v",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(sciRes);
+    assertValidWaterfall(sciRes);
+
+    expect(sciRes.baselineTotal).toBe(0);
+    expect(sciRes.currentTotal).toBe(8e-7);
+    expect(sciRes.netDelta).toBe(8e-7);
+    const sciDim = sciRes.primaryDimension!;
+    expect(sciDim.otherCount).toBe(0);
+    expect(sciDim.otherDelta).toBe(0);
+    expect(sciDim.drivers.map((d) => d.delta)).toEqual([4e-7, 4e-7]);
+    expect(sciDim.drivers.reduce((acc, d) => acc + d.delta, 0)).toBe(sciRes.netDelta);
+    // Waterfall must have exactly Start + A + B + Total (NO phantom Other bar).
+    expect(sciRes.waterfall!.dataset.rows).toHaveLength(4);
+    expect(sciRes.waterfall!.dataset.rows.some((r) => String(r.step).startsWith("Other"))).toBe(
+      false,
+    );
+
+    // Counterexample 2b: Decimal 0.1 + 0.2 === 0.3 in exact decimal accumulation (no 0.30000000000000004 drift)
+    const decDs = dataset({
+      id: "dec-01-02",
+      fields: sciDs.fields,
+      rows: [
+        { p: "B", seg: "A", v: 0 },
+        { p: "B", seg: "B", v: 0 },
+        { p: "C", seg: "A", v: 0.1 },
+        { p: "C", seg: "B", v: 0.2 },
+      ],
+    });
+    const decRes = explainChange(decDs, {
+      measure: "v",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(decRes);
+    assertValidWaterfall(decRes);
+    expect(decRes.baselineTotal).toBe(0);
+    expect(decRes.currentTotal).toBe(0.3);
+    expect(decRes.netDelta).toBe(0.3);
+    expect(decRes.primaryDimension!.otherCount).toBe(0);
+    expect(decRes.primaryDimension!.otherDelta).toBe(0);
+    expect(decRes.primaryDimension!.drivers.find((d) => d.label === "A")?.delta).toBe(0.1);
+    expect(decRes.primaryDimension!.drivers.find((d) => d.label === "B")?.delta).toBe(0.2);
+    expect(decRes.waterfall!.dataset.rows).toHaveLength(4);
+
+    // Zero-net decimal cancellation: 0.1 + 0.2 vs 0.3 + 0 -> netDelta === 0 exactly
+    const cancelDs = dataset({
+      id: "dec-cancel",
+      fields: sciDs.fields,
+      rows: [
+        { p: "B", seg: "A", v: 0.1 },
+        { p: "B", seg: "B", v: 0.2 },
+        { p: "C", seg: "A", v: 0.3 },
+        { p: "C", seg: "B", v: 0 },
+      ],
+    });
+    const cancelRes = explainChange(cancelDs, {
+      measure: "v",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(cancelRes);
+    assertValidWaterfall(cancelRes);
+    expect(cancelRes.baselineTotal).toBe(0.3);
+    expect(cancelRes.currentTotal).toBe(0.3);
+    expect(cancelRes.netDelta).toBe(0);
+    expect(cancelRes.modelFacts.direction).toBe("flat");
+    for (const d of cancelRes.primaryDimension!.drivers) {
+      expect(d.contributionPct).toBeNull();
+    }
+  });
+
+  it("applies scale-aware numerical zero in ratio mode so equal rates never yield astronomical contributionPct (Blocking #3)", () => {
+    // Baseline A=0.1/1, B=0.2/1 -> R0 = 0.15; Current A=0.3/1, B=0/1 -> R1 = 0.15.
+    const ds = dataset({
+      id: "ratio-equal-rates",
+      fields: [
+        { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
+        { id: "seg", label: "Segment", type: "string", role: "dimension", nullable: false },
+        { id: "num", label: "Num", type: "number", role: "measure", nullable: false },
+        { id: "den", label: "Den", type: "number", role: "measure", nullable: false },
+      ],
+      rows: [
+        { p: "B", seg: "A", num: 0.1, den: 1 },
+        { p: "B", seg: "B", num: 0.2, den: 1 },
+        { p: "C", seg: "A", num: 0.3, den: 1 },
+        { p: "C", seg: "B", num: 0, den: 1 },
+      ],
+    });
+
+    const res = explainChange(ds, {
+      measure: "num",
+      denominator: "den",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+
+    assertValidResult(res);
+    assertValidWaterfall(res);
+
+    expect(res.baselineTotal).toBe(0.15);
+    expect(res.currentTotal).toBe(0.15);
+    expect(res.netDelta).toBe(0);
+    expect(res.modelFacts.direction).toBe("flat");
+    expect(res.mixEffectTotal).toBe(0);
+    expect(res.rateEffectTotal).toBe(0);
+    expect(res.dominantEffect).toBe("balanced");
+    for (const d of res.primaryDimension!.drivers) {
+      expect(d.contributionPct).toBeNull();
+      expect(d.formattedContributionPct).toBeNull();
+    }
+
+    // Also verify pre-noised float input (0.1 + 0.2 = 0.30000000000000004 vs 0.3) is snapped cleanly
+    const noisyDs = dataset({
+      id: "ratio-noisy-equal",
+      fields: ds.fields,
+      rows: [
+        { p: "B", seg: "A", num: 0.1 + 0.2, den: 2 },
+        { p: "B", seg: "B", num: 0, den: 2 },
+        { p: "C", seg: "A", num: 0.1, den: 2 },
+        { p: "C", seg: "B", num: 0.2, den: 2 },
+      ],
+    });
+    const noisyRes = explainChange(noisyDs, {
+      measure: "num",
+      denominator: "den",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(noisyRes);
+    expect(noisyRes.netDelta).toBe(0);
+    expect(noisyRes.modelFacts.direction).toBe("flat");
+    for (const d of noisyRes.primaryDimension!.drivers) {
+      expect(d.contributionPct).toBeNull();
+    }
+  });
+
+  it("handles subnormal denominators and overflowing segment rates without NaN or schema failure (Blocking #4)", () => {
+    // Entering segment with subnormal denominator: r1 = 1/5e-324 = Infinity, w1 = 0 -> 0*Infinity hazard.
+    const enterDs = dataset({
+      id: "ratio-subnormal-enter",
+      fields: [
+        { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
+        { id: "seg", label: "Segment", type: "string", role: "dimension", nullable: false },
+        { id: "num", label: "Num", type: "number", role: "measure", nullable: false },
+        { id: "den", label: "Den", type: "number", role: "measure", nullable: false },
+      ],
+      rows: [
+        { p: "B", seg: "A", num: 1, den: 10 },
+        { p: "C", seg: "A", num: 1, den: 10 },
+        { p: "C", seg: "New", num: 1, den: 5e-324 },
+      ],
+    });
+
+    const enterRes = explainChange(enterDs, {
+      measure: "num",
+      denominator: "den",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(enterRes);
+    assertValidWaterfall(enterRes);
+
+    const floatTol = 16 * Number.EPSILON;
+    expect(enterRes.baselineTotal).toBe(0.1);
+    expect(enterRes.currentTotal).toBe(0.2);
+    expect(Math.abs(enterRes.netDelta! - 0.1)).toBeLessThan(floatTol);
+
+    const newDrv = enterRes.primaryDimension!.drivers.find((d) => d.label === "New")!;
+    expect(newDrv.baselineValue).toBeNull();
+    expect(newDrv.currentValue).toBeNull();
+    expect(Math.abs(newDrv.mixContribution! - 0.1)).toBeLessThan(floatTol);
+    expect(newDrv.rateContribution).toBe(0);
+    expect(Math.abs(newDrv.totalContribution! - 0.1)).toBeLessThan(floatTol);
+    expect(enterRes.warnings.some((w) => w.code === "unrepresentable-segment-rate")).toBe(true);
+
+    // Exiting mirror: Baseline A=1/10, Old=1/5e-324 -> Current A=1/10
+    const exitDs = dataset({
+      id: "ratio-subnormal-exit",
+      fields: enterDs.fields,
+      rows: [
+        { p: "B", seg: "A", num: 1, den: 10 },
+        { p: "B", seg: "Old", num: 1, den: 5e-324 },
+        { p: "C", seg: "A", num: 1, den: 10 },
+      ],
+    });
+    const exitRes = explainChange(exitDs, {
+      measure: "num",
+      denominator: "den",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(exitRes);
+    expect(Math.abs(exitRes.netDelta! - -0.1)).toBeLessThan(floatTol);
+    expect(Math.abs(exitRes.mixEffectTotal! - -0.1)).toBeLessThan(floatTol);
+    expect(exitRes.warnings.some((w) => w.code === "unrepresentable-segment-rate")).toBe(true);
+
+    // Continuing mirror: Baseline A=1/10, Tiny=1/5e-324 -> Current A=1/10, Tiny=2/5e-324
+    const contDs = dataset({
+      id: "ratio-subnormal-cont",
+      fields: enterDs.fields,
+      rows: [
+        { p: "B", seg: "A", num: 1, den: 10 },
+        { p: "B", seg: "Tiny", num: 1, den: 5e-324 },
+        { p: "C", seg: "A", num: 1, den: 10 },
+        { p: "C", seg: "Tiny", num: 2, den: 5e-324 },
+      ],
+    });
+    const contRes = explainChange(contDs, {
+      measure: "num",
+      denominator: "den",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(contRes);
+    expect(Math.abs(contRes.netDelta! - 0.1)).toBeLessThan(floatTol);
+    expect(
+      Math.abs(contRes.mixEffectTotal! + contRes.rateEffectTotal! - contRes.netDelta!),
+    ).toBeLessThan(floatTol);
+
+    // Overall ratio overflow returns safe empty result with warning
+    const overflowDs = dataset({
+      id: "ratio-overall-overflow",
+      fields: enterDs.fields,
+      rows: [
+        { p: "B", seg: "A", num: 1, den: 5e-324 },
+        { p: "C", seg: "A", num: 1, den: 10 },
+      ],
+    });
+    const overflowRes = explainChange(overflowDs, {
+      measure: "num",
+      denominator: "den",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(overflowRes);
+    expect(overflowRes.waterfall).toBeNull();
+    expect(overflowRes.warnings.some((w) => w.code === "numeric-overflow")).toBe(true);
+  });
+
+  it("omits waterfall with precision warning when catastrophic cancellation fails validateChart (Blocking #5)", () => {
+    // Baseline X=0, current X=1e12, Y=-999999999999.99, maxDrivers=1.
+    // Exact netDelta = 0.01, but float64 running sum 0 + 1e12 - 999999999999.99 = 0.010009765625
+    // exceeds validateChart's 1e-6 tolerance.
+    const ds = dataset({
+      id: "catastrophic-wf",
+      fields: [
+        { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
+        { id: "seg", label: "Segment", type: "string", role: "dimension", nullable: false },
+        { id: "v", label: "Value", type: "number", role: "measure", nullable: false },
+      ],
+      rows: [
+        { p: "B", seg: "X", v: 0 },
+        { p: "C", seg: "X", v: 1e12 },
+        { p: "C", seg: "Y", v: -999999999999.99 },
+      ],
+    });
+
+    const res = explainChange(ds, {
+      measure: "v",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+      maxDrivers: 1,
+    });
+
+    assertValidResult(res);
+    expect(res.baselineTotal).toBe(0);
+    expect(res.currentTotal).toBe(0.01);
+    expect(res.netDelta).toBe(0.01);
+    expect(res.primaryDimension!.drivers).toHaveLength(1);
+    expect(res.primaryDimension!.drivers[0]!.delta).toBe(1e12);
+    expect(res.primaryDimension!.otherCount).toBe(1);
+    expect(res.primaryDimension!.otherDelta).toBe(-999999999999.99);
+    expect(res.waterfall).toBeNull();
+    expect(res.warnings.some((w) => w.code === "waterfall-precision-mismatch")).toBe(true);
+    expect(res.uiSummary.cautions.some((c) => c.includes("Waterfall bridge omitted"))).toBe(true);
+  });
+
+  it("masks entity-bearing and unapproved dimension IDs in modelFacts (Nit #1)", () => {
+    const ds = dataset({
+      id: "privacy-dim-id",
+      fields: [
+        { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
+        {
+          id: "Acme_9876543",
+          label: "Account",
+          type: "string",
+          role: "dimension",
+          nullable: false,
+        },
+        { id: "rev", label: "Revenue", type: "number", role: "measure", nullable: false },
+      ],
+      rows: [
+        { p: "B", Acme_9876543: "Alpha", rev: 100 },
+        { p: "B", Acme_9876543: "Beta", rev: 100 },
+        { p: "C", Acme_9876543: "Alpha", rev: 180 },
+        { p: "C", Acme_9876543: "Beta", rev: 100 },
+      ],
+    });
+
+    // Default behavior masks numeric-ID-bearing field IDs automatically
+    const defaultRes = explainChange(ds, {
+      measure: "rev",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(defaultRes);
+    expect(defaultRes.modelFacts.primaryDimensionId).toBe("dim_0");
+    expect(JSON.stringify(defaultRes.modelFacts)).not.toContain("Acme_9876543");
+    expect(JSON.stringify(defaultRes.modelFacts)).not.toContain("9876543");
+
+    // Explicit opaqueModelFieldIds masks even ordinary schema IDs
+    const normalDs = dataset({
+      id: "privacy-opaque",
+      fields: [
+        { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
+        { id: "Acme_Corp", label: "Entity", type: "string", role: "dimension", nullable: false },
+        { id: "rev", label: "Revenue", type: "number", role: "measure", nullable: false },
+      ],
+      rows: [
+        { p: "B", Acme_Corp: "A", rev: 100 },
+        { p: "B", Acme_Corp: "B", rev: 100 },
+        { p: "C", Acme_Corp: "A", rev: 150 },
+        { p: "C", Acme_Corp: "B", rev: 100 },
+      ],
+    });
+
+    const opaqueRes = explainChange(normalDs, {
+      measure: "rev",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+      opaqueModelFieldIds: true,
+    });
+    assertValidResult(opaqueRes);
+    expect(opaqueRes.modelFacts.primaryDimensionId).toBe("dim_0");
+    expect(JSON.stringify(opaqueRes.modelFacts)).not.toContain("Acme_Corp");
+
+    // Allowlist permits only approved IDs verbatim
+    const deniedRes = explainChange(normalDs, {
+      measure: "rev",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+      approvedModelFieldIds: ["region", "channel"],
+    });
+    assertValidResult(deniedRes);
+    expect(deniedRes.modelFacts.primaryDimensionId).toBe("dim_0");
+    expect(JSON.stringify(deniedRes.modelFacts)).not.toContain("Acme_Corp");
+
+    const allowedRes = explainChange(normalDs, {
+      measure: "rev",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+      approvedModelFieldIds: ["Acme_Corp"],
+    });
+    assertValidResult(allowedRes);
+    expect(allowedRes.modelFacts.primaryDimensionId).toBe("Acme_Corp");
+  });
+
+  it("rejects invalid maxDrivers numeric options cleanly without throwing (Nit #2)", () => {
+    const ds = dataset({
+      id: "invalid-opt-explain",
+      fields: [
+        { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
+        { id: "seg", label: "Segment", type: "string", role: "dimension", nullable: false },
+        { id: "rev", label: "Revenue", type: "number", role: "measure", nullable: false },
+      ],
+      rows: [
+        { p: "B", seg: "A", rev: 100 },
+        { p: "C", seg: "A", rev: 150 },
+      ],
+    });
+
+    for (const badMax of [Number.POSITIVE_INFINITY, Number.NaN, -1, 2.5, 100_000]) {
+      const res = explainChange(ds, {
+        measure: "rev",
+        compareField: "p",
+        baseline: "B",
+        current: "C",
+        maxDrivers: badMax,
+      });
+      assertValidResult(res);
+      expect(res.waterfall).toBeNull();
+      expect(res.warnings.some((w) => w.code === "invalid-option")).toBe(true);
+    }
   });
 });

@@ -62,24 +62,33 @@ export function formatZScore(absZ: number, locale: string): string {
   return getZScoreFormat(locale).format(absZ);
 }
 
-/** Count decimal digits in a validated numeric scalar so computed sums/deltas drop float noise. */
+/** Count decimal digits in a validated numeric scalar, including scientific notation. */
 export function countScalarDecimals(raw: Scalar): number {
-  if (typeof raw === "number") {
-    const s = String(raw);
-    if (/e/i.test(s)) return 6;
-    const dot = s.indexOf(".");
-    return dot === -1 ? 0 : s.length - dot - 1;
-  }
-  if (typeof raw === "string") {
-    const dot = raw.indexOf(".");
-    return dot === -1 ? 0 : raw.length - dot - 1;
-  }
-  return 0;
+  const s =
+    typeof raw === "number"
+      ? Number.isFinite(raw)
+        ? String(raw)
+        : ""
+      : typeof raw === "string"
+        ? raw.trim()
+        : "";
+  if (!s) return 0;
+  const match = /^[+-]?(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(s);
+  if (!match) return 0;
+  const fracLen = match[2]?.length ?? 0;
+  const exp = match[3] ? Number.parseInt(match[3], 10) : 0;
+  if (!Number.isSafeInteger(exp)) return 0;
+  return Math.max(0, fracLen - exp);
 }
 
-/** Strip IEEE-754 binary noise from sums/deltas while preserving exact precision up to `precision`. */
+/** Strip IEEE-754 binary noise from sums/deltas while preserving precision up to `precision`. */
 export function cleanFloat(value: number, precision: number): number {
-  const digits = Math.min(Math.max(0, precision), 12);
+  if (!Number.isFinite(value)) return value;
+  if (value === 0) return 0;
+  const digits = Math.max(0, Math.floor(precision));
+  if (digits > 100 || Math.abs(value) >= 1e21) {
+    return Object.is(value, -0) ? 0 : value;
+  }
   const rounded = Number(value.toFixed(digits));
   return Object.is(rounded, -0) ? 0 : rounded;
 }

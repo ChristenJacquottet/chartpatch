@@ -7,6 +7,7 @@ import {
   toPlotNumber,
 } from "../fields.js";
 import { type FormatOptions, formatValue } from "../formatting/format.js";
+import { LIMITS } from "../limits.js";
 import type { ChartDataset, DataWarning, Scalar } from "../schemas/dataset.js";
 import type {
   AnomalyDirection,
@@ -22,8 +23,10 @@ const MAD_SCALE_FACTOR = 1.4826;
 const DEFAULT_WINDOW_SIZE = 7;
 const DEFAULT_THRESHOLD = 3.5;
 const MIN_WINDOW_SIZE = 3;
+const MAX_WINDOW_SIZE = LIMITS.rows;
+const MIN_SEASON_LENGTH = 2;
+const MAX_SEASON_LENGTH = Math.floor(LIMITS.rows / 2);
 const MIN_POINTS_FOR_DETECTION = 4;
-const CONSTANT_RELATIVE_JUMP_MIN = 0.05;
 const MAX_FINITE_SCORE = 999;
 const EPS = 1e-12;
 
@@ -31,7 +34,8 @@ interface OrderedSlot {
   rowIndex: number;
   value: number | null;
   rawValue: Scalar | undefined;
-  timeKey: number;
+  /** Parsed chronological key, or `null` for an explicit discontinuity marker. */
+  timeKey: number | null;
   label: string;
   seriesLabel?: string;
 }
@@ -46,7 +50,11 @@ interface ScaleEvaluation {
  * with safe fallback to rolling sample standard deviation when MAD is 0, optional seasonal
  * phase adjustment, and optional period-over-period delta anomaly checks.
  *
- * - Never imputes `null` values as `0`; preserves null gaps honestly.
+ * - Never imputes `null` values as `0`; preserves null gaps and missing-timestamp discontinuities.
+ * - Uses strictly symmetric, reversal-invariant interior neighborhoods (`halfNeighbors` left +
+ *   `halfNeighbors` right) for every valid `windowSize >= 3`.
+ * - Computes finite, threshold-independent deviation scores even on strictly constant windows,
+ *   then applies `threshold` / `deltaThreshold` normally.
  * - Reports exact original 0-based `rowIndex` in `dataset.rows` even when sorting temporally.
  * - Emits a strictly zero-row-safe `modelSummary` (`{ anomalyCount, directions, hasNullGaps, isPartialData }`).
  */
@@ -54,27 +62,6 @@ export function detectAnomalies(
   dataset: ChartDataset,
   options: DetectAnomaliesOptions,
 ): DetectAnomaliesResult {
-  const windowSize = Math.max(
-    MIN_WINDOW_SIZE,
-    Math.floor(options.windowSize ?? DEFAULT_WINDOW_SIZE),
-  );
-  const threshold =
-    options.threshold !== undefined && Number.isFinite(options.threshold) && options.threshold > 0
-      ? options.threshold
-      : DEFAULT_THRESHOLD;
-  const deltaThreshold =
-    options.deltaThreshold !== undefined &&
-    Number.isFinite(options.deltaThreshold) &&
-    options.deltaThreshold > 0
-      ? options.deltaThreshold
-      : threshold;
-  const seasonLength =
-    options.seasonLength !== undefined &&
-    Number.isFinite(options.seasonLength) &&
-    options.seasonLength >= 2
-      ? Math.floor(options.seasonLength)
-      : undefined;
-  const detectPeriodDelta = options.detectPeriodDelta ?? false;
   const formatOpts: FormatOptions = options.format ?? {};
   const locale = resolveLocale(formatOpts);
   const warnings: DataWarning[] = [];
@@ -92,11 +79,82 @@ export function detectAnomalies(
     });
   }
 
-  const fields = fieldMap(dataset);
-  const measureField = fields.get(options.measure);
-  const timeField = options.timeField !== undefined ? fields.get(options.timeField) : undefined;
-  const seriesField =
-    options.seriesField !== undefined ? fields.get(options.seriesField) : undefined;
+  // Validate and bound all numeric options before any row scan or allocation.
+  let windowSize = DEFAULT_WINDOW_SIZE;
+  let threshold = DEFAULT_THRESHOLD;
+  let deltaThreshold = DEFAULT_THRESHOLD;
+  let seasonLength: number | undefined;
+  let hasInvalidOption = false;
+
+  if (options.windowSize !== undefined) {
+    if (
+      typeof options.windowSize !== "number" ||
+      !Number.isInteger(options.windowSize) ||
+      options.windowSize < MIN_WINDOW_SIZE ||
+      options.windowSize > MAX_WINDOW_SIZE
+    ) {
+      hasInvalidOption = true;
+      warnings.push({
+        code: "invalid-option",
+        message: `windowSize must be an integer between ${MIN_WINDOW_SIZE} and ${MAX_WINDOW_SIZE}.`,
+      });
+    } else {
+      windowSize = options.windowSize;
+    }
+  }
+
+  if (options.threshold !== undefined) {
+    if (
+      typeof options.threshold !== "number" ||
+      !Number.isFinite(options.threshold) ||
+      options.threshold <= 0
+    ) {
+      hasInvalidOption = true;
+      warnings.push({
+        code: "invalid-option",
+        message: "threshold must be a finite positive number.",
+      });
+    } else {
+      threshold = options.threshold;
+    }
+  }
+
+  if (options.deltaThreshold !== undefined) {
+    if (
+      typeof options.deltaThreshold !== "number" ||
+      !Number.isFinite(options.deltaThreshold) ||
+      options.deltaThreshold <= 0
+    ) {
+      hasInvalidOption = true;
+      warnings.push({
+        code: "invalid-option",
+        message: "deltaThreshold must be a finite positive number.",
+      });
+    } else {
+      deltaThreshold = options.deltaThreshold;
+    }
+  } else {
+    deltaThreshold = threshold;
+  }
+
+  if (options.seasonLength !== undefined) {
+    if (
+      typeof options.seasonLength !== "number" ||
+      !Number.isInteger(options.seasonLength) ||
+      options.seasonLength < MIN_SEASON_LENGTH ||
+      options.seasonLength > MAX_SEASON_LENGTH
+    ) {
+      hasInvalidOption = true;
+      warnings.push({
+        code: "invalid-option",
+        message: `seasonLength must be an integer between ${MIN_SEASON_LENGTH} and ${MAX_SEASON_LENGTH}.`,
+      });
+    } else {
+      seasonLength = options.seasonLength;
+    }
+  }
+
+  const detectPeriodDelta = options.detectPeriodDelta ?? false;
 
   const emptyResult = (nullGapCount = 0): DetectAnomaliesResult => ({
     schemaVersion: "1",
@@ -117,6 +175,16 @@ export function detectAnomalies(
     },
     warnings,
   });
+
+  if (hasInvalidOption) {
+    return emptyResult();
+  }
+
+  const fields = fieldMap(dataset);
+  const measureField = fields.get(options.measure);
+  const timeField = options.timeField !== undefined ? fields.get(options.timeField) : undefined;
+  const seriesField =
+    options.seriesField !== undefined ? fields.get(options.seriesField) : undefined;
 
   if (!measureField) {
     warnings.push({
@@ -158,10 +226,20 @@ export function detectAnomalies(
     return emptyResult();
   }
 
-  // Group rows into one sequence per series (or a single default group) while tracking exact rowIndex.
+  // Group rows into one sequence per series while retaining explicit discontinuity markers for
+  // missing/unparseable timestamps so period-over-period deltas never bridge across dropped rows.
   const groups = new Map<string, OrderedSlot[]>();
   const temporalOrdering = timeField !== undefined && isTemporal(timeField);
   let nullGapCount = 0;
+
+  const pushSlot = (groupKey: string, slot: OrderedSlot) => {
+    let list = groups.get(groupKey);
+    if (!list) {
+      list = [];
+      groups.set(groupKey, list);
+    }
+    list.push(slot);
+  };
 
   for (let rowIndex = 0; rowIndex < dataset.rows.length; rowIndex++) {
     const row = dataset.rows[rowIndex]!;
@@ -178,18 +256,34 @@ export function detectAnomalies(
       seriesLabel = formatValue(seriesField, sRaw, formatOpts);
     }
 
-    let tKey = rowIndex;
+    let tKey: number | null = rowIndex;
     let label = `Row ${rowIndex + 1}`;
     if (timeField) {
       const tRaw = row[timeField.id];
       if (tRaw === null || tRaw === undefined) {
         nullGapCount++;
+        pushSlot(groupKey, {
+          rowIndex,
+          value: null,
+          rawValue: undefined,
+          timeKey: null,
+          label,
+          ...(seriesLabel !== undefined ? { seriesLabel } : {}),
+        });
         continue;
       }
       if (temporalOrdering) {
         const parsedTime = temporalKey(tRaw);
         if (Number.isNaN(parsedTime)) {
           nullGapCount++;
+          pushSlot(groupKey, {
+            rowIndex,
+            value: null,
+            rawValue: undefined,
+            timeKey: null,
+            label,
+            ...(seriesLabel !== undefined ? { seriesLabel } : {}),
+          });
           continue;
         }
         tKey = parsedTime;
@@ -204,12 +298,7 @@ export function detectAnomalies(
       nullGapCount++;
     }
 
-    let list = groups.get(groupKey);
-    if (!list) {
-      list = [];
-      groups.set(groupKey, list);
-    }
-    list.push({
+    pushSlot(groupKey, {
       rowIndex,
       value,
       rawValue: rawM,
@@ -232,17 +321,24 @@ export function detectAnomalies(
   const anomalies: AnomalyPoint[] = [];
   let evaluatedPoints = 0;
   let warnedSeasonal = false;
+  let warnedUnorderable = false;
 
-  // Symmetric neighbor count: for odd windowSize (e.g. 7), use windowSize - 1 = 6 symmetric neighbors
-  // (3 left + 3 right) so linear trends stay centered on interior points with zero lag bias.
-  const maxNeighbors =
-    windowSize % 2 === 1
-      ? Math.max(MIN_WINDOW_SIZE, windowSize - 1)
-      : Math.max(MIN_WINDOW_SIZE, windowSize);
+  // Symmetric neighbor split: halfNeighbors left + halfNeighbors right (always even >= 2),
+  // e.g. windowSize=3 -> 2 neighbors (1 left + 1 right), windowSize=7 -> 6 neighbors (3 + 3).
+  const halfNeighbors = Math.floor(windowSize / 2);
+  const maxNeighbors = halfNeighbors * 2;
+  const minNeighborsRequired = Math.min(maxNeighbors, 2);
 
-  for (const slots of groups.values()) {
-    if (temporalOrdering) {
-      slots.sort((a, b) => a.timeKey - b.timeKey || a.rowIndex - b.rowIndex);
+  for (const rawSlots of groups.values()) {
+    const { slots, suppressPeriodDelta } = orderGroupSlots(rawSlots, temporalOrdering);
+    if (suppressPeriodDelta && detectPeriodDelta && !warnedUnorderable) {
+      warnedUnorderable = true;
+      warnings.push({
+        code: "unorderable-timestamp-discontinuity",
+        ...(timeField ? { fieldId: timeField.id } : {}),
+        message:
+          "Unorderable timestamps were present in an unsorted series; period-over-period delta checks were skipped to avoid bridging unknown gaps.",
+      });
     }
 
     const nonNullValues: number[] = [];
@@ -278,8 +374,10 @@ export function detectAnomalies(
         : null,
     );
 
-    const adjustedNonNull = adjustedValues.filter((v): v is number => v !== null);
-    const seriesMadScale = computeMadScale(adjustedNonNull);
+    const sortedAdjustedNonNull = adjustedValues
+      .filter((v): v is number => v !== null)
+      .sort((a, b) => a - b);
+    const seriesMadScale = computeMadScaleSorted(sortedAdjustedNonNull);
     const flaggedRowIndices = new Set<number>();
 
     // Pass 1: Rolling-window median + MAD (with safe fallback to rolling std-dev).
@@ -288,21 +386,20 @@ export function detectAnomalies(
       const adjVal = adjustedValues[pos]!;
       if (slot.value === null || adjVal === null) continue;
 
-      const neighbors = collectSymmetricNeighbors(adjustedValues, pos, maxNeighbors);
-      if (neighbors.length < MIN_WINDOW_SIZE) continue;
+      const neighbors = collectSymmetricNeighbors(adjustedValues, pos, halfNeighbors);
+      if (neighbors.length < minNeighborsRequired) continue;
 
-      const sortedNeighbors = [...neighbors].sort((a, b) => a - b);
+      const sortedNeighbors = neighbors.sort((a, b) => a - b);
       const expectedAdj = median(sortedNeighbors);
       const residual = adjVal - expectedAdj;
 
       const evalResult = evaluateRobustScore(
         residual,
         expectedAdj,
-        neighbors,
-        adjustedNonNull,
+        sortedNeighbors,
+        sortedAdjustedNonNull,
         adjVal,
         seriesMadScale,
-        threshold,
       );
 
       if (evalResult && evalResult.score >= threshold) {
@@ -328,8 +425,8 @@ export function detectAnomalies(
       }
     }
 
-    // Pass 2 (optional): Period-over-period delta anomalies (strictly skipping null gaps).
-    if (detectPeriodDelta) {
+    // Pass 2 (optional): Period-over-period delta anomalies (strictly skipping null & timestamp gaps).
+    if (detectPeriodDelta && !suppressPeriodDelta) {
       const deltaSlots: (number | null)[] = slots.map((_, pos) => {
         if (pos === 0) return null;
         const curr = adjustedValues[pos]!;
@@ -337,9 +434,11 @@ export function detectAnomalies(
         if (curr === null || prev === null) return null;
         return curr - prev;
       });
-      const validDeltas = deltaSlots.filter((v): v is number => v !== null);
-      if (validDeltas.length >= MIN_POINTS_FOR_DETECTION) {
-        const deltaSeriesMadScale = computeMadScale(validDeltas);
+      const sortedValidDeltas = deltaSlots
+        .filter((v): v is number => v !== null)
+        .sort((a, b) => a - b);
+      if (sortedValidDeltas.length >= MIN_POINTS_FOR_DETECTION) {
+        const deltaSeriesMadScale = computeMadScaleSorted(sortedValidDeltas);
 
         for (let pos = 1; pos < slots.length; pos++) {
           const slot = slots[pos]!;
@@ -348,25 +447,25 @@ export function detectAnomalies(
             continue;
           }
 
-          const neighborDeltas = collectSymmetricNeighbors(deltaSlots, pos, maxNeighbors);
-          if (neighborDeltas.length < MIN_WINDOW_SIZE) continue;
+          const neighborDeltas = collectSymmetricNeighbors(deltaSlots, pos, halfNeighbors);
+          if (neighborDeltas.length < minNeighborsRequired) continue;
 
-          const sortedDeltaNeighbors = [...neighborDeltas].sort((a, b) => a - b);
+          const sortedDeltaNeighbors = neighborDeltas.sort((a, b) => a - b);
           const expectedDelta = median(sortedDeltaNeighbors);
           const residual = deltaVal - expectedDelta;
+          const prevRaw = slots[pos - 1]!.value!;
 
           const evalResult = evaluateRobustScore(
             residual,
             expectedDelta,
-            neighborDeltas,
-            validDeltas,
+            sortedDeltaNeighbors,
+            sortedValidDeltas,
             deltaVal,
             deltaSeriesMadScale,
-            deltaThreshold,
+            Math.abs(prevRaw),
           );
 
           if (evalResult && evalResult.score >= deltaThreshold) {
-            const prevRaw = slots[pos - 1]!.value!;
             const seasonalShift = seasonalOffsets
               ? seasonalOffsets[pos % seasonLength!]! - seasonalOffsets[(pos - 1) % seasonLength!]!
               : 0;
@@ -421,56 +520,143 @@ export function detectAnomalies(
 }
 
 /**
- * Collect up to `maxNeighbors` nearest non-null observations around `pos`, expanding
- * symmetrically left/right so interior points on linear trends have balanced windows.
+ * Order slots chronologically while preserving discontinuities from dropped unorderable rows.
+ * - If valid timestamps are already monotonically non-decreasing, preserves exact input positions
+ *   of all discontinuity markers.
+ * - If input timestamps are unsorted and unorderable rows were dropped, sorts valid slots and
+ *   inserts explicit discontinuities at any detected temporal cadence gaps (or suppresses
+ *   period-over-period delta checks if gap placement is unlocatable).
+ */
+function orderGroupSlots(
+  rawSlots: readonly OrderedSlot[],
+  temporalOrdering: boolean,
+): { slots: OrderedSlot[]; suppressPeriodDelta: boolean } {
+  if (!temporalOrdering) {
+    return { slots: [...rawSlots], suppressPeriodDelta: false };
+  }
+
+  let isAlreadyOrdered = true;
+  let prevTimeKey: number | null = null;
+  let unorderableCount = 0;
+
+  for (const s of rawSlots) {
+    if (s.timeKey === null) {
+      unorderableCount++;
+      continue;
+    }
+    if (prevTimeKey !== null && s.timeKey < prevTimeKey) {
+      isAlreadyOrdered = false;
+    }
+    prevTimeKey = s.timeKey;
+  }
+
+  if (isAlreadyOrdered) {
+    return { slots: [...rawSlots], suppressPeriodDelta: false };
+  }
+
+  const ordered = rawSlots
+    .filter((s) => s.timeKey !== null)
+    .sort((a, b) => a.timeKey! - b.timeKey! || a.rowIndex - b.rowIndex);
+
+  if (unorderableCount === 0 || ordered.length < 2) {
+    return { slots: ordered, suppressPeriodDelta: false };
+  }
+
+  const positiveSteps: number[] = [];
+  for (let i = 1; i < ordered.length; i++) {
+    const dt = ordered[i]!.timeKey! - ordered[i - 1]!.timeKey!;
+    if (dt > 0) positiveSteps.push(dt);
+  }
+  if (positiveSteps.length === 0) {
+    return { slots: ordered, suppressPeriodDelta: true };
+  }
+
+  positiveSteps.sort((a, b) => a - b);
+  const medianStep = median(positiveSteps);
+  const withGaps: OrderedSlot[] = [ordered[0]!];
+  let insertedDiscontinuities = 0;
+
+  for (let i = 1; i < ordered.length; i++) {
+    const prev = ordered[i - 1]!;
+    const curr = ordered[i]!;
+    const dt = curr.timeKey! - prev.timeKey!;
+    if (medianStep > 0 && dt > medianStep * 1.5) {
+      withGaps.push({
+        rowIndex: -1,
+        value: null,
+        rawValue: undefined,
+        timeKey: null,
+        label: "",
+      });
+      insertedDiscontinuities++;
+    }
+    withGaps.push(curr);
+  }
+
+  return {
+    slots: withGaps,
+    suppressPeriodDelta: insertedDiscontinuities === 0,
+  };
+}
+
+/**
+ * Collect up to `2 * halfNeighbors` non-null neighbors around `pos` with strict reversal
+ * invariance: takes `halfNeighbors` from each side whenever available, and only borrows extra
+ * neighbors from the opposite side when one side has fewer than `halfNeighbors` non-null points.
  */
 function collectSymmetricNeighbors(
   values: readonly (number | null)[],
   pos: number,
-  maxNeighbors: number,
+  halfNeighbors: number,
 ): number[] {
-  const neighbors: number[] = [];
-  const n = values.length;
-  let dist = 1;
-
-  while (neighbors.length < maxNeighbors && (pos - dist >= 0 || pos + dist < n)) {
-    const leftIdx = pos - dist;
-    if (leftIdx >= 0) {
-      const lv = values[leftIdx]!;
-      if (lv !== null) neighbors.push(lv);
-    }
-    if (neighbors.length >= maxNeighbors) break;
-
-    const rightIdx = pos + dist;
-    if (rightIdx < n) {
-      const rv = values[rightIdx]!;
-      if (rv !== null) neighbors.push(rv);
-    }
-    dist++;
+  const maxNeighbors = halfNeighbors * 2;
+  const left: number[] = [];
+  for (let i = pos - 1; i >= 0 && left.length < maxNeighbors; i--) {
+    const lv = values[i]!;
+    if (lv !== null) left.push(lv);
   }
 
+  const right: number[] = [];
+  for (let i = pos + 1; i < values.length && right.length < maxNeighbors; i++) {
+    const rv = values[i]!;
+    if (rv !== null) right.push(rv);
+  }
+
+  const takeLeft = Math.min(left.length, Math.max(halfNeighbors, maxNeighbors - right.length));
+  const takeRight = Math.min(right.length, Math.max(halfNeighbors, maxNeighbors - left.length));
+
+  const neighbors: number[] = [];
+  for (let i = 0; i < takeLeft; i++) neighbors.push(left[i]!);
+  for (let i = 0; i < takeRight; i++) neighbors.push(right[i]!);
   return neighbors;
 }
 
 /**
- * Compute robust deviation score using rolling MAD (`1.4826 * MAD`), safely falling back to
- * rolling sample standard deviation when `MAD === 0`, and handling strictly constant baselines
- * without `NaN` or `Infinity`.
+ * Compute a finite, threshold-independent robust deviation score using rolling MAD
+ * (`1.4826 * MAD`), safely falling back to rolling sample standard deviation when `MAD === 0`,
+ * and using a scale-invariant relative departure score (`1% departure = 1.0`, capped at `999`)
+ * when every other point in the series is strictly constant.
  */
 function evaluateRobustScore(
   residual: number,
   expected: number,
-  neighbors: readonly number[],
-  allSeriesValues: readonly number[],
+  sortedNeighbors: readonly number[],
+  sortedSeriesValues: readonly number[],
   currentValue: number,
   seriesMadScale: number,
-  threshold: number,
+  fallbackReferenceScale?: number,
 ): ScaleEvaluation | null {
   const absResidual = Math.abs(residual);
-  if (absResidual <= EPS) return null;
+  const scaleRef = Math.max(
+    Math.abs(expected),
+    Math.abs(currentValue),
+    Math.abs(fallbackReferenceScale ?? 0),
+  );
+  const zeroTol = scaleRef > 0 ? scaleRef * EPS : EPS;
+  if (absResidual === 0 || absResidual <= zeroTol) return null;
 
-  const madScale = computeMadScale(neighbors);
-  if (madScale > EPS && Number.isFinite(madScale)) {
+  const madScale = computeMadScaleSorted(sortedNeighbors);
+  if (madScale > zeroTol && Number.isFinite(madScale)) {
     return {
       score: Math.min(MAX_FINITE_SCORE, absResidual / madScale),
       method: "rolling-mad",
@@ -478,8 +664,8 @@ function evaluateRobustScore(
   }
 
   // MAD is 0 (at least half of the window equals the median): fall back to rolling sample std-dev.
-  const rollingStd = computeSampleStdDev(neighbors);
-  if (rollingStd > EPS && Number.isFinite(rollingStd)) {
+  const rollingStd = computeSampleStdDev(sortedNeighbors);
+  if (rollingStd > zeroTol && Number.isFinite(rollingStd)) {
     return {
       score: Math.min(MAX_FINITE_SCORE, absResidual / rollingStd),
       method: "rolling-stddev",
@@ -487,7 +673,7 @@ function evaluateRobustScore(
   }
 
   // All local neighbors are identical (both MAD and rolling std-dev are 0).
-  if (seriesMadScale > EPS && Number.isFinite(seriesMadScale)) {
+  if (seriesMadScale > zeroTol && Number.isFinite(seriesMadScale)) {
     return {
       score: Math.min(MAX_FINITE_SCORE, absResidual / seriesMadScale),
       method: "rolling-mad",
@@ -495,32 +681,37 @@ function evaluateRobustScore(
   }
 
   // Check if remaining series excluding one occurrence of currentValue has positive std-dev.
-  const othersStd = computeSeriesStdExcludingOne(allSeriesValues, currentValue);
-  if (othersStd > EPS && Number.isFinite(othersStd)) {
+  const othersStd = computeSeriesStdExcludingOne(sortedSeriesValues, currentValue);
+  if (othersStd > zeroTol && Number.isFinite(othersStd)) {
     return {
       score: Math.min(MAX_FINITE_SCORE, absResidual / othersStd),
       method: "rolling-stddev",
     };
   }
 
-  // Every other point in the entire series is strictly constant: flag material departures safely.
-  const baseMag = Math.abs(expected);
-  const relJump = baseMag > EPS ? absResidual / baseMag : Number.POSITIVE_INFINITY;
-  if (relJump >= CONSTANT_RELATIVE_JUMP_MIN) {
-    const score = Math.min(
-      MAX_FINITE_SCORE,
-      Math.max(threshold * 2, absResidual / Math.max(baseMag * 0.01, EPS)),
-    );
+  // Every other point in the entire series is strictly constant: compute a finite,
+  // threshold-independent relative departure score (each 1% departure = 1.0 score unit).
+  const baseMag = Math.max(Math.abs(expected), Math.abs(fallbackReferenceScale ?? 0));
+  if (baseMag > 0) {
+    const score = Math.min(MAX_FINITE_SCORE, (absResidual / baseMag) * 100);
     return { score, method: "rolling-mad" };
   }
 
-  return null;
+  return { score: MAX_FINITE_SCORE, method: "rolling-mad" };
 }
 
 function computeSeasonalOffsets(
   slots: readonly OrderedSlot[],
   seasonLength: number,
 ): number[] | null {
+  if (
+    !Number.isInteger(seasonLength) ||
+    seasonLength < MIN_SEASON_LENGTH ||
+    seasonLength > Math.floor(slots.length / 2)
+  ) {
+    return null;
+  }
+
   const phaseCounts = new Array<number>(seasonLength).fill(0);
   let totalNonNull = 0;
 
@@ -573,11 +764,10 @@ function median(sorted: readonly number[]): number {
   return (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
-function computeMadScale(values: readonly number[]): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
+function computeMadScaleSorted(sorted: readonly number[]): number {
+  if (sorted.length === 0) return 0;
   const med = median(sorted);
-  const absDevs = values.map((v) => Math.abs(v - med)).sort((a, b) => a - b);
+  const absDevs = sorted.map((v) => Math.abs(v - med)).sort((a, b) => a - b);
   return MAD_SCALE_FACTOR * median(absDevs);
 }
 
@@ -595,10 +785,10 @@ function computeSampleStdDev(values: readonly number[]): number {
   return Math.sqrt(sq / (n - 1));
 }
 
-function computeSeriesStdExcludingOne(values: readonly number[], target: number): number {
+function computeSeriesStdExcludingOne(sortedValues: readonly number[], target: number): number {
   let removed = false;
   const rest: number[] = [];
-  for (const v of values) {
+  for (const v of sortedValues) {
     if (!removed && v === target) {
       removed = true;
       continue;
