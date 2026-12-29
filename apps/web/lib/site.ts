@@ -54,7 +54,32 @@ export const DESTINATIONS: Destination[] = [
     blurb: "Setup, MCP Apps, and schemas for coding agents",
     icon: "agents",
   },
+  {
+    href: "/cloud",
+    label: "Cloud",
+    blurb: "Early access: privacy proxy and connectors",
+    icon: "no-peeking",
+  },
 ];
+
+/** Where people without a working waitlist, or with a question, can go. Posts there are public. */
+export const DISCUSSIONS_URL = `${GITHUB_URL}/discussions`;
+
+/**
+ * The founder's booking page, for example a Cal.com link. Set `NEXT_PUBLIC_FOUNDER_BOOKING_URL`
+ * before the build; until then every "Talk to the founder" button leads to the form on /cloud.
+ */
+export function founderBookingUrl(): string | null {
+  // A static read, so Next.js can inline the value in the browser bundle.
+  const raw = process.env.NEXT_PUBLIC_FOUNDER_BOOKING_URL?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Six interactive examples grouped by job. Shared by the Examples menu, /examples, and footer. */
 export const EXAMPLE_GROUPS: ExampleGroup[] = [

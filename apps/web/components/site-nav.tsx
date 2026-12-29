@@ -145,6 +145,9 @@ export function SiteNav() {
             <Link href="/docs" className={item}>
               Docs
             </Link>
+            <Link href="/cloud" className={item}>
+              Cloud
+            </Link>
             <button
               type="button"
               aria-expanded={exploreOpen}

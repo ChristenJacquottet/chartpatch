@@ -17,13 +17,20 @@ export interface HeroRow {
   revenue: string;
 }
 
+export interface Starter {
+  item: string;
+  label: string;
+  command: string;
+}
+
+/** Patch works the door: it knows good charts, turns away bad ones, and keeps raw rows inside. */
 const LINES = [
   "3 fields, 36 rows. I’d draw a line.",
-  "Split it by region. Trust me.",
-  "The numbers? Ask your server.",
-  "My strap is a line chart. Obviously.",
+  "Donut of averages? Blocked.",
+  "Vault on: Kestrel Studio became [[E01]].",
+  "14 chart blocks, zero iframes.",
 ];
-const NOPE = "Nope. Not allowed to look at that.";
+const NOPE = "Raw rows? Not past this door.";
 
 const ZZZ = "Zzz. Wake me when there’s a chart.";
 
@@ -38,19 +45,29 @@ const TRICKS: { act: ActName; says: string }[] = [
   { act: "donut", says: "My eye does donuts, too." },
   { act: "tick", says: "My strap is a line chart. Obviously." },
   POKES.bars,
-  { act: "wink", says: "36 rows. Didn’t see a thing." },
+  { act: "wink", says: "14 chart blocks, zero iframes." },
   { act: "squint", says: "Does that axis start at zero?" },
-  { act: "dance", says: "Good quarter? I wouldn’t know." },
+  { act: "dance", says: "Stacked percentages? Not on the list." },
   { act: "eye roll", says: "Another 3D pie. Lovely." },
   POKES.patch,
 ];
 
 /**
- * Patch holds a table it may not read. On load its strap comes around its head from behind: the
+ * Patch guards a table of raw rows. On load its strap comes around its head from behind: the
  * chart line climbs across the face and pulls the eyepatch into place. Point at the table and a
  * spare patch comes around the other side. Poke Patch and it does something.
  */
-export function Hero({ rows, command }: { rows: HeroRow[]; command: string }) {
+export function Hero({
+  rows,
+  starters,
+  bookingUrl,
+}: {
+  rows: HeroRow[];
+  starters: Starter[];
+  /** The founder's booking page, once there is one. */
+  bookingUrl: string | null;
+}) {
+  const [starter, setStarter] = React.useState(starters[0]!);
   const [hiding, setHiding] = React.useState(false);
   const [landed, setLanded] = React.useState(false);
   const [asleep, setAsleep] = React.useState(false);
@@ -96,30 +113,57 @@ export function Hero({ rows, command }: { rows: HeroRow[]; command: string }) {
       <div className={s.in}>
         <div className={s.copy}>
           <h1>
-            The model <br />
-            wears <br />
-            the patch.
+            The shadcn/ui <br />
+            for AI analytics <br />
+            &amp; embedded BI.
           </h1>
           <p className={s.sub}>
-            Chart blocks for AI chat and dashboards. The model picks the chart, your server brings
-            the numbers, and not one row passes in front of its good eye.
+            Copy-and-own charts, right-click Patchboards, and AI analyst UI for Postgres, Snowflake
+            Cortex, Databricks Genie, ThoughtSpot Spotter, and the Vercel AI SDK. Every chart is
+            validated, and a privacy dial sets what the model reads: Zero-Row, Pseudonymized Vault,
+            or Aggregated.
           </p>
           <div className={s.btns}>
             <Link className={s.btn} href="/docs">
               Get started
             </Link>
-            <a className={cn(s.btn, s.ghost)} href="#chat">
-              Boss a chart around
-            </a>
+            <Link className={cn(s.btn, s.ghost)} href="/examples/patchboard">
+              Try Patchboard
+            </Link>
+            {bookingUrl ? (
+              <a className={s.talk} href={bookingUrl}>
+                Talk to the founder
+              </a>
+            ) : (
+              <Link className={s.talk} href="/cloud">
+                Cloud &amp; talk to the founder
+              </Link>
+            )}
           </div>
           <div className={s.quick}>
-            <code>{command}</code>
-            <CopyButton
-              text={command}
-              label="Copy install command"
-              compact
-              trackInstallCopy={{ item: "bar-basic", surface: "home-hero" }}
-            />
+            <fieldset>
+              <legend className="sr-only">Start with</legend>
+              {starters.map((option) => (
+                <button
+                  key={option.item}
+                  type="button"
+                  className={s.pick}
+                  aria-pressed={option === starter}
+                  onClick={() => setStarter(option)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </fieldset>
+            <div>
+              <code>{starter.command}</code>
+              <CopyButton
+                text={starter.command}
+                label="Copy install command"
+                compact
+                trackInstallCopy={{ item: starter.item, surface: "home-hero" }}
+              />
+            </div>
           </div>
           <p className={s.small}>
             Open source, MIT, v0.1 preview.{" "}
@@ -129,6 +173,9 @@ export function Hero({ rows, command }: { rows: HeroRow[]; command: string }) {
             >
               <span aria-hidden="true">★ </span>Star on GitHub
             </GitHubLink>
+            <br />
+            In development: the vault, aggregated mode, and the Cortex, Genie, and Spotter
+            connectors.
           </p>
         </div>
       </div>
@@ -152,7 +199,7 @@ export function Hero({ rows, command }: { rows: HeroRow[]; command: string }) {
           style={{ clipPath: "none" }}
           role="img"
           aria-hidden={false}
-          aria-label="Patch, a bar chart character wearing an eyepatch, holding a data table it cannot read"
+          aria-label="Patch, a bar chart character wearing an eyepatch, guarding a table of raw data"
         />
         <button type="button" className={s.poke} onClick={poke} aria-label="Poke Patch" />
         <p className={s.say} aria-live="polite">

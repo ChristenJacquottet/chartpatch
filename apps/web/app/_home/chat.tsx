@@ -29,27 +29,39 @@ const bars: ChartSpec = {
   stacking: "none",
 };
 const donut: ChartSpec = { ...base, type: "donut", category: "region", value: "revenue" };
+const kpi: ChartSpec = { ...base, type: "kpi", value: "revenue" };
 
-/** What Patch says never quotes a value: it stands in for a model that cannot see the rows. */
-const ORDERS: { ask: string; spec: ChartSpec; reply: string }[] = [
+interface Order {
+  ask: string;
+  spec: ChartSpec;
+  reply: string;
+}
+
+/** What Patch says never quotes a value: this demo runs in Zero-Row mode. */
+const ORDERS: Order[] = [
   { ask: "Show it as bars", spec: bars, reply: "Bars it is. Same rows, no new query." },
   { ask: "Back to lines", spec: lines, reply: "Lines again. Still the same 36 rows." },
   {
     ask: "Dash the lines",
     spec: { ...lines, presentation: { variant: "dashed" } },
-    reply: "Dashed. Purely cosmetic.",
+    reply: "Dashed. The numbers didn’t notice.",
   },
   {
     ask: "Hatch the bars",
     spec: { ...bars, presentation: { variant: "hatched" } },
     reply: "Hatched. Reads fine in black and white, too.",
   },
-  { ask: "Make it a donut", spec: donut, reply: "A donut. Who knew." },
+];
+
+/** Specs the validator turns away: a region has twelve rows here, and a KPI needs exactly one. */
+const CRIMES: Order[] = [
+  { ask: "Make it a donut", spec: donut, reply: "That one checks out. Donut it is." },
+  { ask: "Make it one big number", spec: kpi, reply: "That one checks out. One number it is." },
 ];
 
 const START = {
   ask: "Show monthly revenue by region",
-  reply: "Here you go: one line per region. You’ll have to read the numbers, I can’t.",
+  reply: "Three regions, twelve months, no gaps. One line per region shows the trend best.",
   mood: "idle" as Mood,
 };
 
@@ -58,8 +70,9 @@ export function BossItAround() {
   const editor = useChartEditor(dataset, lines);
   const [turn, setTurn] = React.useState(START);
   const [edits, setEdits] = React.useState(0);
+  const [blocked, setBlocked] = React.useState(0);
 
-  function order({ ask, spec, reply }: (typeof ORDERS)[number]) {
+  function order({ ask, spec, reply }: Order) {
     const result = editor.apply({ op: "replaceSpec", value: spec });
     if (result.ok) {
       setEdits((n) => n + 1);
@@ -68,6 +81,7 @@ export function BossItAround() {
       return;
     }
     const why = result.issues[0]?.message ?? "That spec does not fit this data.";
+    setBlocked((n) => n + 1);
     setTurn({ ask, reply: `Refused. ${why} I kept the last good chart.`, mood: "refused" });
     cue("nope");
   }
@@ -79,7 +93,8 @@ export function BossItAround() {
           <h2>Boss it around. Nothing reruns.</h2>
           <p className={s.sub}>
             “Show it as bars” changes the drawing, not the data. One query, as many opinions as you
-            like, and ten steps of undo.
+            like, and ten steps of undo. Ask for a chart that would lie, and it gets stopped at the
+            door.
           </p>
           <div className={s.chips}>
             {ORDERS.map((o) => (
@@ -99,6 +114,16 @@ export function BossItAround() {
               Undo
             </button>
           </div>
+          <fieldset className={s.crimes}>
+            <legend>Or try a chart crime</legend>
+            <div className={s.chips}>
+              {CRIMES.map((o) => (
+                <button key={o.ask} type="button" className={s.chip} onClick={() => order(o)}>
+                  {o.ask}
+                </button>
+              ))}
+            </div>
+          </fieldset>
         </div>
         <div className={cn("dark", s.win)}>
           <p className={s.me}>{turn.ask}</p>
@@ -113,6 +138,9 @@ export function BossItAround() {
             </li>
             <li>
               <b>{edits}</b> {edits === 1 ? "edit" : "edits"} made
+            </li>
+            <li>
+              <b>{blocked}</b> bad {blocked === 1 ? "chart" : "charts"} blocked
             </li>
             <li>
               <b>0</b> rows shown to the model
