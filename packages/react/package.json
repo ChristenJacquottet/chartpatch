@@ -1,6 +1,6 @@
 {
   "name": "@chartpatch/react",
-  "version": "0.1.0-preview.2",
+  "version": "0.1.0-preview.3",
   "description": "Chartpatch React layer: useChartModel maps a validated dataset and ChartSpec to series data, ChartConfig colors, formatters, accessible text, and table rows.",
   "license": "MIT",
   "author": "Christen Jacquottet",
@@ -71,7 +71,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@chartpatch/core": "workspace:0.1.0-preview.2"
+    "@chartpatch/core": "workspace:0.1.0-preview.3"
   },
   "peerDependencies": {
     "react": "^19.0.0",

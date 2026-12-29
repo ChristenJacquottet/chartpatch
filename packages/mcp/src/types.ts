@@ -344,7 +344,7 @@ export interface ChartpatchMcpServerOptions {
   defaultPrincipal?: McpPrincipal;
   /** Server name announced in `initialize`. Defaults to `"chartpatch-mcp"`. */
   name?: string;
-  /** Server version announced in `initialize`. Defaults to `"0.1.0-preview.2"`. */
+  /** Server version announced in `initialize`. Defaults to `"0.1.0-preview.3"`. */
   version?: string;
   /** Maximum number of validated results kept in the bounded LRU store. Defaults to 50. */
   maxStoredResults?: number;

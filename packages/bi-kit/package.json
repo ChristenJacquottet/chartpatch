@@ -1,6 +1,6 @@
 {
   "name": "@chartpatch/bi-kit",
-  "version": "0.1.0-preview.2",
+  "version": "0.1.0-preview.3",
   "private": true,
   "description": "Toggleable BI and Liveboard primitives for Chartpatch: feature flags, drill-down, pin-to-board persistence, cross-filtering, formula-safe exports, underlying data inspection, cache freshness badges, and reference line evaluation.",
   "license": "MIT",
@@ -35,7 +35,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@chartpatch/core": "workspace:0.1.0-preview.2"
+    "@chartpatch/core": "workspace:0.1.0-preview.3"
   },
   "peerDependencies": {
     "react": "^19.0.0"

@@ -1,6 +1,6 @@
 {
   "name": "@chartpatch/cache",
-  "version": "0.1.0-preview.2",
+  "version": "0.1.0-preview.3",
   "private": true,
   "description": "Tenant-safe, pluggable dataset caching for Chartpatch: mandatory scope-bound keys, canonical filter hashing, singleflight coalescing, stale-while-revalidate, and memory/KV/Redis/Upstash adapters.",
   "license": "MIT",

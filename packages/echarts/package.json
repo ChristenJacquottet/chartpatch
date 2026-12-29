@@ -1,6 +1,6 @@
 {
   "name": "@chartpatch/echarts",
-  "version": "0.1.0-preview.2",
+  "version": "0.1.0-preview.3",
   "private": true,
   "description": "Opt-in Apache ECharts Canvas and DOM-free server-side SVG engine for Chartpatch: compiles validated ChartSpec objects with modular echarts/core imports, 50,000+ point Canvas support, and a zero-remount CSS-variable theme bridge.",
   "license": "MIT",
@@ -60,7 +60,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@chartpatch/core": "workspace:0.1.0-preview.2",
+    "@chartpatch/core": "workspace:0.1.0-preview.3",
     "echarts": "6.1.0"
   },
   "peerDependencies": {

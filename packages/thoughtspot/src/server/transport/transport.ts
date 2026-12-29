@@ -4,7 +4,7 @@ import { classifyErrorBody, type KnownUpstreamCode } from "../upstream-schemas/e
 import { buildPath, CONVERSATION_ID_PATTERN, ROUTES, type RouteName } from "./routes.js";
 import { assertAuthContext, TokenCache } from "./token-cache.js";
 
-export const PACKAGE_VERSION = "0.1.0-preview.2";
+export const PACKAGE_VERSION = "0.1.0-preview.3";
 export const DEFAULT_USER_AGENT = `chartpatch/${PACKAGE_VERSION} (+https://github.com/christenjacquottet/chartpatch)`;
 export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 export const DEFAULT_MAX_RESPONSE_BYTES = 5 * 1024 * 1024;

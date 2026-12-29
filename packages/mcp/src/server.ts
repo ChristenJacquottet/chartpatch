@@ -69,7 +69,7 @@ import {
 } from "./types.js";
 
 const DEFAULT_SERVER_NAME = "chartpatch-mcp";
-const DEFAULT_SERVER_VERSION = "0.1.0-preview.2";
+const DEFAULT_SERVER_VERSION = "0.1.0-preview.3";
 
 const APP_SHELL_RESOURCE: McpResourceDescriptor = {
   uri: MCP_APP_VIEW_URI,
