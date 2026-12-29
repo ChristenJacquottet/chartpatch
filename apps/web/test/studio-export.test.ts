@@ -961,7 +961,7 @@ describe("decodeShareHash — malformed, corrupt, and hostile hash rejection", (
         source: "sample",
         fixtureId: EXAMPLES["donut-share"].dataset.id,
         spec: EXAMPLES["donut-share"].spec,
-        variant: "hatched",
+        variant: "dashed",
         size: "md",
       }),
       // Invalid size / palette
