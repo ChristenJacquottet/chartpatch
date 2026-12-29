@@ -22,8 +22,11 @@ export const ZERO_DECIMAL: ExactDecimal = { coeff: 0n, exp: 0 };
 export const ZERO_RAT: ExactRational = { num: 0n, den: 1n };
 
 const DECIMAL_RE = /^([+-])?(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/;
-const MAX_ABS_EXP = 1000;
-const DIV_SIGNIFICANT_DIGITS = 30;
+const MAX_ABS_EXP = 10_000;
+const MAX_IEEE754_EXP = 1023;
+const MIN_SUBNORMAL_EXP = -1074;
+const ONE_SHIFT_52 = 1n << 52n;
+const ONE_SHIFT_53 = 1n << 53n;
 
 function normalizeDecimal(coeff: bigint, exp: number): ExactDecimal {
   if (coeff === 0n) return ZERO_DECIMAL;
@@ -43,32 +46,46 @@ function normalizeDecimal(coeff: bigint, exp: number): ExactDecimal {
   };
 }
 
-/** Parse a finite number or decimal/scientific string into a canonical exact decimal. */
-export function parseExactDecimal(input: number | string): ExactDecimal | null {
+export type ParseDecimalResult =
+  | { status: "ok"; value: ExactDecimal }
+  | { status: "invalid" }
+  | { status: "precision-limit" };
+
+/**
+ * Parse a finite number or decimal/scientific string into a canonical exact decimal,
+ * distinguishing malformed/null input from valid decimals that exceed the safety cap.
+ */
+export function parseExactDecimalChecked(input: number | string): ParseDecimalResult {
   let str: string;
   if (typeof input === "number") {
-    if (!Number.isFinite(input)) return null;
-    if (input === 0) return ZERO_DECIMAL;
+    if (!Number.isFinite(input)) return { status: "invalid" };
+    if (input === 0) return { status: "ok", value: ZERO_DECIMAL };
     str = String(input);
   } else {
     str = input.trim();
   }
 
   const match = DECIMAL_RE.exec(str);
-  if (!match) return null;
+  if (!match) return { status: "invalid" };
   const sign = match[1] === "-" ? -1n : 1n;
   const intPart = match[2]!;
   const fracPart = match[3] ?? "";
   const expPart = match[4] ? Number.parseInt(match[4], 10) : 0;
-  if (!Number.isSafeInteger(expPart)) return null;
+  if (!Number.isSafeInteger(expPart)) return { status: "precision-limit" };
 
   const coeff = BigInt(intPart + fracPart) * sign;
   const exp = expPart - fracPart.length;
   const normalized = normalizeDecimal(coeff, exp);
   if (normalized.coeff !== 0n && Math.abs(normalized.exp) > MAX_ABS_EXP) {
-    return null;
+    return { status: "precision-limit" };
   }
-  return normalized;
+  return { status: "ok", value: normalized };
+}
+
+/** Parse a finite number or decimal/scientific string into a canonical exact decimal. */
+export function parseExactDecimal(input: number | string): ExactDecimal | null {
+  const res = parseExactDecimalChecked(input);
+  return res.status === "ok" ? res.value : null;
 }
 
 /**
@@ -145,44 +162,125 @@ export function mulDecimal(a: ExactDecimal, b: ExactDecimal): ExactDecimal {
   return normalizeDecimal(a.coeff * b.coeff, a.exp + b.exp);
 }
 
-/** Convert an exact decimal to its nearest IEEE-754 double without -0. */
+/** Convert an exact decimal to its exact IEEE-754 binary64 round-half-to-even double without -0. */
 export function decimalToNumber(d: ExactDecimal): number {
   if (d.coeff === 0n) return 0;
-  const n = Number(`${d.coeff.toString()}e${d.exp}`);
-  return Object.is(n, -0) ? 0 : n;
+  const negative = d.coeff < 0n;
+  const absCoeff = negative ? -d.coeff : d.coeff;
+  const decDigits = absCoeff.toString().length;
+  const topDecPower = decDigits + d.exp;
+
+  if (topDecPower > 310) {
+    return negative ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY;
+  }
+  if (topDecPower < -325) {
+    return 0;
+  }
+
+  if (d.exp >= 0) {
+    return ratioToNumber(d.coeff * 10n ** BigInt(d.exp), 1n);
+  }
+  return ratioToNumber(d.coeff, 10n ** BigInt(-d.exp));
 }
 
 /**
- * Divide two exact decimals directly to an IEEE-754 double without intermediate overflow
- * or underflow on subnormal/large scales (e.g. `1 / 5e-324` or `1e-320 / 5e-324`).
+ * Divide two exact decimals directly to their exact IEEE-754 binary64 round-half-to-even double.
  */
 export function divDecimalToNumber(num: ExactDecimal, denom: ExactDecimal): number {
   if (denom.coeff === 0n) return Number.NaN;
   if (num.coeff === 0n) return 0;
 
-  const negative = num.coeff < 0n !== denom.coeff < 0n;
-  const a = num.coeff < 0n ? -num.coeff : num.coeff;
-  const b = denom.coeff < 0n ? -denom.coeff : denom.coeff;
+  const netExp = num.exp - denom.exp;
+  const numNeg = num.coeff < 0n;
+  const denNeg = denom.coeff < 0n;
+  const sign = numNeg !== denNeg ? -1n : 1n;
+  const a = numNeg ? -num.coeff : num.coeff;
+  const b = denNeg ? -denom.coeff : denom.coeff;
 
-  const aDigits = a.toString().length;
-  const bDigits = b.toString().length;
-  const shift = Math.max(0, DIV_SIGNIFICANT_DIGITS + bDigits - aDigits);
-  const scaledA = shift > 0 ? a * 10n ** BigInt(shift) : a;
-  const quotient = scaledA / b;
-  const remainder = scaledA % b;
-
-  // Append a nonzero sticky digit when division is inexact so Number() rounds accurately.
-  const finalCoeff = remainder !== 0n ? quotient * 10n + 1n : quotient;
-  const finalExp = num.exp - denom.exp - shift - (remainder !== 0n ? 1 : 0);
-
-  const str = `${negative ? "-" : ""}${finalCoeff.toString()}e${finalExp}`;
-  const n = Number(str);
-  return Object.is(n, -0) ? 0 : n;
+  if (netExp >= 0) {
+    return ratioToNumber(sign * a * 10n ** BigInt(netExp), b);
+  }
+  return ratioToNumber(sign * a, b * 10n ** BigInt(-netExp));
 }
 
 // ---------------------------------------------------------------------------
-// Exact BigInt Rational Arithmetic (for PVM Ratio Decomposition)
+// Exact BigInt Rational Arithmetic & IEEE-754 Binary64 Conversion
 // ---------------------------------------------------------------------------
+
+function bitLength(n: bigint): number {
+  if (n === 0n) return 0;
+  const hex = n.toString(16);
+  const firstNibble = Number.parseInt(hex[0]!, 16);
+  const topBits = 32 - Math.clz32(firstNibble);
+  return (hex.length - 1) * 4 + topBits;
+}
+
+/**
+ * Convert any exact integer ratio `num / den` (`den > 0n`) to its exact nearest IEEE-754
+ * binary64 double using round-half-to-even, handling subnormals down to `2^-1074` and
+ * overflow to `±Infinity` with zero double-rounding.
+ */
+function ratioToNumber(num: bigint, den: bigint): number {
+  if (den === 0n) return Number.NaN;
+  if (num === 0n) return 0;
+
+  const negative = num < 0n !== den < 0n;
+  const a = num < 0n ? -num : num;
+  const b = den < 0n ? -den : den;
+
+  // Find exact binary exponent e such that 2^e <= a / b < 2^(e + 1).
+  // Since e is guaranteed to be either e0 or e0 - 1, reject extreme exponents before shifting.
+  const e0 = bitLength(a) - bitLength(b);
+  if (e0 > MAX_IEEE754_EXP + 1) {
+    return negative ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY;
+  }
+  if (e0 < MIN_SUBNORMAL_EXP - 1) {
+    return 0;
+  }
+
+  let e = e0;
+  if (e >= 0) {
+    if (a < b << BigInt(e)) e--;
+  } else if (a << BigInt(-e) < b) {
+    e--;
+  }
+
+  if (e > MAX_IEEE754_EXP) {
+    return negative ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY;
+  }
+  // Values strictly below 2^-1075 always round to 0; exact 2^-1075 is an even tie to 0.
+  if (e < MIN_SUBNORMAL_EXP - 1) {
+    return 0;
+  }
+
+  // Target LSB exponent p: normal uses 53-bit significand [2^52, 2^53), subnormal fixes p = -1074.
+  let p = Math.max(e - 52, MIN_SUBNORMAL_EXP);
+  const scaledNum = p < 0 ? a << BigInt(-p) : a;
+  const scaledDen = p > 0 ? b << BigInt(p) : b;
+
+  let q = scaledNum / scaledDen;
+  const rem = scaledNum % scaledDen;
+  const twiceRem = rem << 1n;
+  if (twiceRem > scaledDen || (twiceRem === scaledDen && (q & 1n) === 1n)) {
+    q += 1n;
+  }
+
+  if (q === 0n) return 0;
+
+  if (q === ONE_SHIFT_53) {
+    q = ONE_SHIFT_52;
+    p += 1;
+  }
+
+  if (p > MAX_IEEE754_EXP - 52) {
+    return negative ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY;
+  }
+
+  // Number(q) is exact (< 2^53) and powers of 2 in [-1022, 971] / [-52, 0] are exact in IEEE-754.
+  const mag = p < -1022 ? Number(q) * 2 ** -52 * 2 ** (p + 52) : Number(q) * 2 ** p;
+  if (mag === 0) return 0;
+  return negative ? -mag : mag;
+}
 
 function bigintGcd(a: bigint, b: bigint): bigint {
   let x = a < 0n ? -a : a;
@@ -215,6 +313,10 @@ export function decimalToRational(d: ExactDecimal): ExactRational {
 
 export function isZeroRat(r: ExactRational): boolean {
   return r.num === 0n;
+}
+
+export function equalsRat(a: ExactRational, b: ExactRational): boolean {
+  return a.num === b.num && a.den === b.den;
 }
 
 export function signRat(r: ExactRational): -1 | 0 | 1 {
@@ -289,26 +391,7 @@ export function compareAbsRat(a: ExactRational, b: ExactRational): number {
   return lhs < rhs ? -1 : lhs > rhs ? 1 : 0;
 }
 
-/** Convert an exact rational directly to its nearest IEEE-754 double without -0. */
+/** Convert an exact rational directly to its exact IEEE-754 binary64 double without -0. */
 export function rationalToNumber(r: ExactRational): number {
-  if (r.den === 0n) return Number.NaN;
-  if (r.num === 0n) return 0;
-
-  const negative = r.num < 0n;
-  const a = negative ? -r.num : r.num;
-  const b = r.den;
-
-  const aDigits = a.toString().length;
-  const bDigits = b.toString().length;
-  const shift = Math.max(0, DIV_SIGNIFICANT_DIGITS + bDigits - aDigits);
-  const scaledA = shift > 0 ? a * 10n ** BigInt(shift) : a;
-  const quotient = scaledA / b;
-  const remainder = scaledA % b;
-
-  const finalCoeff = remainder !== 0n ? quotient * 10n + 1n : quotient;
-  const finalExp = -shift - (remainder !== 0n ? 1 : 0);
-
-  const str = `${negative ? "-" : ""}${finalCoeff.toString()}e${finalExp}`;
-  const n = Number(str);
-  return Object.is(n, -0) ? 0 : n;
+  return ratioToNumber(r.num, r.den);
 }

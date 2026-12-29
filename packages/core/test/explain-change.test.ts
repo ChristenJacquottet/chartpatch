@@ -7,6 +7,7 @@ import {
   validateChart,
   validateDataset,
 } from "../src/index.js";
+import { rationalToNumber } from "../src/insights/decimal.js";
 import { dataset } from "./helpers.js";
 
 function assertValidResult(res: ReturnType<typeof explainChange>) {
@@ -1135,28 +1136,31 @@ describe("explainChange — PR #52 regression suite (reconciliation, precision, 
       expect(d.formattedContributionPct).toBeNull();
     }
 
-    // Also verify pre-noised float input (0.1 + 0.2 = 0.30000000000000004 vs 0.3) is snapped cleanly
-    const noisyDs = dataset({
-      id: "ratio-noisy-equal",
+    // Also verify mathematically equal decimal-fraction ratios where float division differs
+    // (0.1 / 0.3 === 0.33333333333333337 vs 1 / 3 === 0.3333333333333333 in raw IEEE-754)
+    const exactFracDs = dataset({
+      id: "ratio-exact-frac-equal",
       fields: ds.fields,
       rows: [
-        { p: "B", seg: "A", num: 0.1 + 0.2, den: 2 },
-        { p: "B", seg: "B", num: 0, den: 2 },
-        { p: "C", seg: "A", num: 0.1, den: 2 },
-        { p: "C", seg: "B", num: 0.2, den: 2 },
+        { p: "B", seg: "A", num: 0.1, den: 0.3 },
+        { p: "B", seg: "B", num: 0, den: 0.3 },
+        { p: "C", seg: "A", num: 1, den: 3 },
+        { p: "C", seg: "B", num: 0, den: 3 },
       ],
     });
-    const noisyRes = explainChange(noisyDs, {
+    const exactFracRes = explainChange(exactFracDs, {
       measure: "num",
       denominator: "den",
       compareField: "p",
       baseline: "B",
       current: "C",
     });
-    assertValidResult(noisyRes);
-    expect(noisyRes.netDelta).toBe(0);
-    expect(noisyRes.modelFacts.direction).toBe("flat");
-    for (const d of noisyRes.primaryDimension!.drivers) {
+    assertValidResult(exactFracRes);
+    expect(exactFracRes.netDelta).toBe(0);
+    expect(exactFracRes.mixEffectTotal).toBe(0);
+    expect(exactFracRes.rateEffectTotal).toBe(0);
+    expect(exactFracRes.modelFacts.direction).toBe("flat");
+    for (const d of exactFracRes.primaryDimension!.drivers) {
       expect(d.contributionPct).toBeNull();
     }
   });
@@ -1636,6 +1640,176 @@ describe("explainChange — PR #52 regression suite (reconciliation, precision, 
     assertValidResult(downRes);
     expect(downRes.netDeltaPct).toBeNull();
     expect(downRes.modelFacts.direction).toBe("down");
+  });
+
+  it("preserves exact PVM effects on large baselines without scale-based snap-to-zero (Round 3 #1)", () => {
+    // Baseline: A=999999999998/1, B=1000000000002/1 -> R0 = 1e12
+    // Current:  A=999999999999/1, B=3000000000009/3 -> R1 = 1e12 + 2
+    // Exact: netDelta = 2, mixEffectTotal = 1, rateEffectTotal = 1 (A: mix 0.5, rate 0.25; B: mix 0.5, rate 0.75)
+    const ds = dataset({
+      id: "pvm-large-scale-exact",
+      fields: [
+        { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
+        { id: "seg", label: "Segment", type: "string", role: "dimension", nullable: false },
+        { id: "num", label: "Num", type: "number", role: "measure", nullable: false },
+        { id: "den", label: "Den", type: "number", role: "measure", nullable: false },
+      ],
+      rows: [
+        { p: "B", seg: "A", num: 999999999998, den: 1 },
+        { p: "B", seg: "B", num: 1000000000002, den: 1 },
+        { p: "C", seg: "A", num: 999999999999, den: 1 },
+        { p: "C", seg: "B", num: 3000000000009, den: 3 },
+      ],
+    });
+
+    expect(validateDataset(ds).ok).toBe(true);
+    const res = explainChange(ds, {
+      measure: "num",
+      denominator: "den",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+
+    assertValidResult(res);
+    assertValidWaterfall(res);
+    expect(res.warnings).toEqual([]);
+    expect(res.baselineTotal).toBe(1e12);
+    expect(res.currentTotal).toBe(1e12 + 2);
+    expect(res.netDelta).toBe(2);
+    expect(res.mixEffectTotal).toBe(1);
+    expect(res.rateEffectTotal).toBe(1);
+    expect(res.dominantEffect).toBe("balanced");
+
+    const primary = res.primaryDimension!;
+    const segA = primary.drivers.find((d) => d.label === "A")!;
+    const segB = primary.drivers.find((d) => d.label === "B")!;
+    expect(segA.mixContribution).toBe(0.5);
+    expect(segA.rateContribution).toBe(0.25);
+    expect(segA.totalContribution).toBe(0.75);
+    expect(segA.rateDelta).toBe(1);
+    expect(segB.mixContribution).toBe(0.5);
+    expect(segB.rateContribution).toBe(0.75);
+    expect(segB.totalContribution).toBe(1.25);
+    expect(segB.rateDelta).toBe(1);
+  });
+
+  it("rounds exact rationals to IEEE-754 binary64 with exact round-half-to-even (Round 3 #2)", () => {
+    // Counterexample: 2^52 / MAX_SAFE_INTEGER is strictly above 0.5 + 2^-54 -> 0.5000000000000001
+    const exactHalfPlus = rationalToNumber({
+      num: 1n << 52n,
+      den: BigInt(Number.MAX_SAFE_INTEGER),
+    });
+    expect(exactHalfPlus).toBe(2 ** 52 / Number.MAX_SAFE_INTEGER);
+    expect(exactHalfPlus).toBe(0.5000000000000001);
+
+    // Exact midpoint tie-to-even: 0.5 + 2^-54 rounds to even 0.5; 0.5 + 3*2^-54 rounds up to 0.5 + 2^-52
+    expect(rationalToNumber({ num: (1n << 53n) + 1n, den: 1n << 54n })).toBe(0.5);
+    expect(rationalToNumber({ num: (1n << 53n) + 3n, den: 1n << 54n })).toBe(0.5 + 2 ** -52);
+
+    // Subnormal boundaries: exact half of MIN_VALUE ties to 0; strictly above rounds to MIN_VALUE
+    expect(rationalToNumber({ num: 1n, den: 1n << 1075n })).toBe(0);
+    expect(rationalToNumber({ num: (1n << 100n) + 1n, den: 1n << 1175n })).toBe(Number.MIN_VALUE);
+    expect(rationalToNumber({ num: (1n << 52n) - 1n, den: 1n << 1074n })).toBe(
+      (2 ** 52 - 1) * 2 ** -1074,
+    );
+    expect(rationalToNumber({ num: 1n << 52n, den: 1n << 1074n })).toBe(2 ** -1022);
+
+    // Overflow boundary: MAX_VALUE exact, 2^1024 -> Infinity
+    expect(
+      rationalToNumber({
+        num: ((1n << 53n) - 1n) << 971n,
+        den: 1n,
+      }),
+    ).toBe(Number.MAX_VALUE);
+    expect(rationalToNumber({ num: 1n << 1024n, den: 1n })).toBe(Number.POSITIVE_INFINITY);
+
+    // End-to-end ratio mode check with 2^52 / MAX_SAFE_INTEGER
+    const ds = dataset({
+      id: "ratio-half-even-e2e",
+      fields: [
+        { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
+        { id: "seg", label: "Segment", type: "string", role: "dimension", nullable: false },
+        { id: "num", label: "Num", type: "number", role: "measure", nullable: false },
+        { id: "den", label: "Den", type: "number", role: "measure", nullable: false },
+      ],
+      rows: [
+        { p: "B", seg: "A", num: 0, den: 1 },
+        { p: "C", seg: "A", num: 2 ** 52, den: Number.MAX_SAFE_INTEGER },
+      ],
+    });
+    const res = explainChange(ds, {
+      measure: "num",
+      denominator: "den",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(res);
+    expect(res.currentTotal).toBe(0.5000000000000001);
+    expect(res.netDelta).toBe(0.5000000000000001);
+  });
+
+  it("supports validated >1000-digit decimal strings without dropping them as null (Round 3 #3)", () => {
+    const longDecimal = `1.${"0".repeat(1000)}1`;
+    const ds = dataset({
+      id: "long-validated-decimal",
+      fields: [
+        { id: "p", label: "Period", type: "string", role: "dimension", nullable: false },
+        { id: "seg", label: "Segment", type: "string", role: "dimension", nullable: false },
+        {
+          id: "amt",
+          label: "Amount",
+          type: "decimal",
+          role: "measure",
+          nullable: false,
+          aggregation: "sum",
+        },
+      ],
+      rows: [
+        { p: "B", seg: "A", amt: "0" },
+        { p: "B", seg: "B", amt: "0" },
+        { p: "C", seg: "A", amt: "42" },
+        { p: "C", seg: "B", amt: longDecimal },
+      ],
+    });
+
+    expect(validateDataset(ds).ok).toBe(true);
+    const res = explainChange(ds, {
+      measure: "amt",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+
+    assertValidResult(res);
+    assertValidWaterfall(res);
+    expect(res.nullRowsSkipped).toBe(0);
+    expect(res.baselineTotal).toBe(0);
+    expect(res.currentTotal).toBe(43);
+    expect(res.netDelta).toBe(43);
+    expect(res.modelFacts.hasNullRows).toBe(false);
+    expect(res.warnings.some((w) => w.code === "null-rows-skipped")).toBe(false);
+
+    // Extremely long decimal beyond the 10,000-digit safety cap emits numeric-overflow (never nullRowsSkipped)
+    const extremeDecimal = `1.${"0".repeat(10_500)}1`;
+    const extremeDs = dataset({
+      id: "extreme-decimal-cap",
+      fields: ds.fields,
+      rows: [
+        { p: "B", seg: "A", amt: "0" },
+        { p: "C", seg: "A", amt: extremeDecimal },
+      ],
+    });
+    const extremeRes = explainChange(extremeDs, {
+      measure: "amt",
+      compareField: "p",
+      baseline: "B",
+      current: "C",
+    });
+    assertValidResult(extremeRes);
+    expect(extremeRes.nullRowsSkipped).toBe(0);
+    expect(extremeRes.warnings.some((w) => w.code === "numeric-overflow")).toBe(true);
   });
 
   it("rejects invalid maxDrivers numeric options cleanly without throwing (Nit #2)", () => {

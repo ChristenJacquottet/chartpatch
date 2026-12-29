@@ -29,11 +29,13 @@ import {
   divRat,
   type ExactDecimal,
   type ExactRational,
+  equalsRat,
   isZeroDecimal,
   isZeroRat,
   mulRat,
   negRat,
-  parseExactDecimal,
+  type ParseDecimalResult,
+  parseExactDecimalChecked,
   rationalToNumber,
   signDecimal,
   signRat,
@@ -111,7 +113,6 @@ interface OverallTotals {
   netDeltaExact: ExactDecimal | null;
   netDeltaSign: -1 | 0 | 1;
   netDeltaPct: number | null;
-  rateScale: number;
 }
 
 /**
@@ -362,20 +363,45 @@ export function explainChange(
       continue;
     }
 
-    const mExact = parseFieldExactDecimal(measureField, row[measureField.id]);
-    if (!mExact) {
+    const mParsed = parseFieldExactDecimal(measureField, row[measureField.id]);
+    if (mParsed.status === "precision-limit") {
+      const msg = `Field "${measureField.id}" contains a decimal value exceeding exact decomposition precision bounds.`;
+      warnings.push({ code: "numeric-overflow", fieldId: measureField.id, message: msg });
+      cautions.push(msg);
+      return emptyResult({
+        nullRowsSkipped,
+        baselineRowCount,
+        currentRowCount,
+        headline: "Decimal precision limit exceeded",
+        detail: msg,
+      });
+    }
+    if (mParsed.status !== "ok") {
       nullRowsSkipped++;
       continue;
     }
+    const mExact = mParsed.value;
 
     let dExact: ExactDecimal = ZERO_DECIMAL;
     if (denominatorField) {
-      const parsedD = parseFieldExactDecimal(denominatorField, row[denominatorField.id]);
-      if (!parsedD) {
+      const dParsed = parseFieldExactDecimal(denominatorField, row[denominatorField.id]);
+      if (dParsed.status === "precision-limit") {
+        const msg = `Field "${denominatorField.id}" contains a decimal value exceeding exact decomposition precision bounds.`;
+        warnings.push({ code: "numeric-overflow", fieldId: denominatorField.id, message: msg });
+        cautions.push(msg);
+        return emptyResult({
+          nullRowsSkipped,
+          baselineRowCount,
+          currentRowCount,
+          headline: "Decimal precision limit exceeded",
+          detail: msg,
+        });
+      }
+      if (dParsed.status !== "ok") {
         nullRowsSkipped++;
         continue;
       }
-      dExact = parsedD;
+      dExact = dParsed.value;
     }
 
     validRows.push({ row, isBase, isCurr, mExact, dExact });
@@ -492,7 +518,6 @@ export function explainChange(
   let netDelta: number;
   let netDeltaExact: ExactDecimal | null = null;
   let netDeltaSign: -1 | 0 | 1 = 0;
-  let rateScale = 0;
 
   if (mode === "ratio") {
     baseNumRat = decimalToRational(overallBaseNum);
@@ -520,7 +545,6 @@ export function explainChange(
       });
     }
 
-    rateScale = Math.max(Math.abs(baselineTotal), Math.abs(currentTotal));
     const rawDelta = rationalToNumber(netDeltaRat);
     if (!Number.isFinite(rawDelta)) {
       warnings.push({
@@ -539,12 +563,12 @@ export function explainChange(
         detail: "The overall ratio delta overflowed IEEE-754 finite bounds.",
       });
     }
-    if (isZeroRat(netDeltaRat) || isEffectivelyZero(rawDelta, rateScale)) {
+    if (isZeroRat(netDeltaRat)) {
       netDelta = 0;
       netDeltaSign = 0;
     } else {
       netDelta = rawDelta;
-      netDeltaSign = signRat(netDeltaRat);
+      netDeltaSign = rawDelta === 0 ? 0 : signRat(netDeltaRat);
     }
   } else {
     baselineTotal = decimalToNumber(overallBaseNum);
@@ -592,7 +616,6 @@ export function explainChange(
     netDeltaExact,
     netDeltaSign,
     netDeltaPct,
-    rateScale,
   };
 
   // Determine whether ratio formatting should display percentages (e.g. conversion rate in [0, 1]).
@@ -793,15 +816,17 @@ export function explainChange(
   };
 }
 
-function parseFieldExactDecimal(field: Field, raw: Scalar | undefined): ExactDecimal | null {
-  if (raw === null || raw === undefined) return null;
+function parseFieldExactDecimal(field: Field, raw: Scalar | undefined): ParseDecimalResult {
+  if (raw === null || raw === undefined) return { status: "invalid" };
   if (field.type === "decimal") {
-    return typeof raw === "string" ? parseExactDecimal(raw) : null;
+    return typeof raw === "string" ? parseExactDecimalChecked(raw) : { status: "invalid" };
   }
   if (field.type === "number") {
-    return typeof raw === "number" && Number.isFinite(raw) ? parseExactDecimal(raw) : null;
+    return typeof raw === "number" && Number.isFinite(raw)
+      ? parseExactDecimalChecked(raw)
+      : { status: "invalid" };
   }
-  return null;
+  return { status: "invalid" };
 }
 
 /**
@@ -1046,8 +1071,6 @@ function analyzeDimension(
   const netDelta = overall.netDelta;
   const netDeltaPct = overall.netDeltaPct;
   const netDeltaSign = overall.netDeltaSign;
-  const rateScale = overall.rateScale;
-  const reconcileTol = Math.max(rateScale, Math.abs(netDelta)) * RECONCILE_REL_TOL;
 
   let segmentsWithBothRates = 0;
   let segmentsOppositeToOverall = 0;
@@ -1151,7 +1174,11 @@ function analyzeDimension(
       return null;
     }
 
-    const segTol = Math.max(rateScale, Math.abs(totalContribution)) * RECONCILE_REL_TOL;
+    const segScale =
+      totalContribution !== 0
+        ? Math.abs(totalContribution)
+        : Math.max(Math.abs(mixContribution), Math.abs(rateContribution));
+    const segTol = segScale * RECONCILE_REL_TOL;
     if (Math.abs(mixContribution + rateContribution - totalContribution) > segTol) {
       const msg = `Dimension "${dimField.id}" PVM decomposition omitted because IEEE-754 float64 mix/rate cancellation prevented reconciliation with segment contribution.`;
       warnings.push({ code: "ratio-precision-mismatch", fieldId: dimField.id, message: msg });
@@ -1164,9 +1191,7 @@ function analyzeDimension(
       const rateDeltaRat = subRat(r1Rat, r0Rat);
       const rawRateDelta = rationalToNumber(rateDeltaRat);
       if (Number.isFinite(rawRateDelta)) {
-        const segScale = Math.max(Math.abs(r0), Math.abs(r1));
-        rateDelta =
-          isZeroRat(rateDeltaRat) || isEffectivelyZero(rawRateDelta, segScale) ? 0 : rawRateDelta;
+        rateDelta = isZeroRat(rateDeltaRat) ? 0 : rawRateDelta;
       }
     }
 
@@ -1233,33 +1258,27 @@ function analyzeDimension(
 
   const mixEffectTotalRat = sumRationals(mixRats);
   const rateEffectTotalRat = subRat(overall.netDeltaRat, mixEffectTotalRat);
-  const rawMixEffectTotal = rationalToNumber(mixEffectTotalRat);
-  const rawRateEffectTotal = rationalToNumber(rateEffectTotalRat);
+  const mixEffectTotal = isZeroRat(mixEffectTotalRat) ? 0 : rationalToNumber(mixEffectTotalRat);
+  const rateEffectTotal = isZeroRat(rateEffectTotalRat) ? 0 : rationalToNumber(rateEffectTotalRat);
 
-  if (!Number.isFinite(rawMixEffectTotal) || !Number.isFinite(rawRateEffectTotal)) {
+  if (!Number.isFinite(mixEffectTotal) || !Number.isFinite(rateEffectTotal)) {
     const msg = `Dimension "${dimField.id}" produced non-finite mix/rate totals and was skipped.`;
     warnings.push({ code: "non-finite-decomposition", fieldId: dimField.id, message: msg });
     cautions.push(msg);
     return null;
   }
 
-  // Apply numerical-zero snapping ONLY relative to rateScale and ONLY when reconciliation holds.
-  let mixEffectTotal = rawMixEffectTotal;
-  let rateEffectTotal = rawRateEffectTotal;
+  // Enforce BOTH exact rational identity and float64 reconciliation relative strictly to |netDelta|
+  // (never scaled by baseline magnitude so genuine changes on large baselines cannot be erased).
+  const reconcileScale =
+    netDelta !== 0
+      ? Math.abs(netDelta)
+      : Math.max(Math.abs(mixEffectTotal), Math.abs(rateEffectTotal));
+  const reconcileTol = reconcileScale * RECONCILE_REL_TOL;
   if (
-    (isZeroRat(mixEffectTotalRat) || isEffectivelyZero(mixEffectTotal, rateScale)) &&
-    Math.abs(rateEffectTotal - netDelta) <= reconcileTol
+    !equalsRat(addRat(mixEffectTotalRat, rateEffectTotalRat), overall.netDeltaRat) ||
+    Math.abs(mixEffectTotal + rateEffectTotal - netDelta) > reconcileTol
   ) {
-    mixEffectTotal = 0;
-  }
-  if (
-    (isZeroRat(rateEffectTotalRat) || isEffectivelyZero(rateEffectTotal, rateScale)) &&
-    Math.abs(mixEffectTotal - netDelta) <= reconcileTol
-  ) {
-    rateEffectTotal = 0;
-  }
-
-  if (Math.abs(mixEffectTotal + rateEffectTotal - netDelta) > reconcileTol) {
     const msg = `Dimension "${dimField.id}" PVM decomposition omitted because IEEE-754 float64 mix/rate totals could not reconcile with netDelta.`;
     warnings.push({ code: "ratio-precision-mismatch", fieldId: dimField.id, message: msg });
     cautions.push(msg);
@@ -1274,7 +1293,7 @@ function analyzeDimension(
     });
   }
 
-  const dominantEffect = classifyDominantEffect(mixEffectTotal, rateEffectTotal, rateScale);
+  const dominantEffect = classifyDominantEffect(mixEffectTotal, rateEffectTotal);
 
   sortDriversWithExact(allDriversWithExact, mode, netDeltaSign);
   const included = allDriversWithExact.slice(0, maxDrivers);
@@ -1478,15 +1497,11 @@ function classifyDirection(
   return netDeltaSign > 0 ? "up" : "down";
 }
 
-function classifyDominantEffect(
-  mixTotal: number,
-  rateTotal: number,
-  scale: number,
-): DominantEffect {
+function classifyDominantEffect(mixTotal: number, rateTotal: number): DominantEffect {
   const absMix = Math.abs(mixTotal);
   const absRate = Math.abs(rateTotal);
   const totalMag = absMix + absRate;
-  if (totalMag === 0 || isEffectivelyZero(totalMag, scale)) return "balanced";
+  if (totalMag === 0) return "balanced";
   const mixShare = absMix / totalMag;
   if (mixShare >= 0.6) return "mix";
   if (mixShare <= 0.4) return "rate";
@@ -1967,12 +1982,6 @@ function formatSignedMetric(
     signDisplay: "exceptZero",
   }).format(normalized);
   return numStr;
-}
-
-function isEffectivelyZero(value: number, referenceScale: number): boolean {
-  if (value === 0) return true;
-  if (referenceScale <= 0) return false;
-  return Math.abs(value) <= referenceScale * REL_EPS;
 }
 
 function safeFiniteDiv(num: number, denom: number): number | null {
