@@ -18,9 +18,9 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.63.0-noble
       options: --user 1001
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -31,7 +31,7 @@ jobs:
       # Then check the fresh set: no variant may render byte-identically to another.
       - run: pnpm --filter @chartpatch/web test:visual -g "every variant baseline"
       - if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: visual-baselines
           path: apps/web/e2e/visual.spec.ts-snapshots
