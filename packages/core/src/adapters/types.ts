@@ -110,4 +110,170 @@ export interface MetabaseDatasetPayload {
   status?: string;
 }
 
+export interface SnowflakeRowType {
+  name: string;
+  type: string;
+  length?: number | null;
+  precision?: number | null;
+  scale?: number | null;
+  nullable?: boolean;
+  byteLength?: number | null;
+  collation?: string | null;
+  database?: string;
+  schema?: string;
+  table?: string;
+}
+
+export interface SnowflakePartitionInfo {
+  rowCount: number;
+  uncompressedSize?: number;
+  compressedSize?: number;
+}
+
+export interface SnowflakeCortexVerifiedQuery {
+  name?: string;
+  question?: string;
+  sql?: string;
+  verifiedBy?: string;
+  verified_by?: string;
+  verifiedAt?: number;
+  verified_at?: number;
+}
+
+export interface SnowflakeResultSetMetaData {
+  numRows?: number;
+  format?: string;
+  rowType: readonly SnowflakeRowType[];
+  partitionInfo?: readonly SnowflakePartitionInfo[];
+}
+
+export interface SnowflakeSqlResult {
+  resultSetMetaData?: SnowflakeResultSetMetaData;
+  data?: readonly (readonly (string | number | boolean | null)[])[];
+  code?: string;
+  sqlState?: string;
+  statementHandle?: string;
+  statementStatusUrl?: string;
+  message?: string;
+  createdOn?: number;
+  /** Optional Cortex Analyst provenance metadata preserved in `dataset.source`. */
+  sql?: string;
+  verifiedQueryUsed?: SnowflakeCortexVerifiedQuery | boolean | string | null;
+  requestId?: string;
+  /** Optional snake_case aliases from raw Cortex Analyst REST responses. */
+  verified_query_used?: SnowflakeCortexVerifiedQuery | boolean | string | null;
+  request_id?: string;
+}
+
+export interface DatabricksColumnInfo {
+  name: string;
+  position?: number;
+  type_name?: string;
+  type_text?: string;
+  type_precision?: number;
+  type_scale?: number;
+  type_interval_type?: string;
+}
+
+export interface DatabricksChunkInfo {
+  chunk_index?: number;
+  row_offset?: number;
+  row_count?: number;
+  byte_count?: number;
+}
+
+export interface DatabricksManifest {
+  format?: string;
+  schema: {
+    column_count?: number;
+    columns: readonly DatabricksColumnInfo[];
+  };
+  total_row_count?: number;
+  total_chunk_count?: number;
+  total_byte_count?: number;
+  truncated?: boolean;
+  chunks?: readonly DatabricksChunkInfo[];
+}
+
+export interface DatabricksStatementStatus {
+  state: string;
+  error?: {
+    error_code?: string;
+    message?: string;
+  };
+}
+
+export interface DatabricksResultData {
+  chunk_index?: number;
+  row_offset?: number;
+  row_count?: number;
+  data_array?: readonly (readonly (string | number | boolean | null)[])[];
+  next_chunk_index?: number;
+  next_chunk_internal_link?: string;
+  external_links?: readonly unknown[];
+}
+
+export interface DatabricksStatementResponse {
+  statement_id?: string;
+  status?: DatabricksStatementStatus;
+  manifest?: DatabricksManifest;
+  result?: DatabricksResultData;
+}
+
+/**
+ * Accepts either a Databricks AI/BI Genie attachment query-result envelope
+ * (`{ statement_response }`) or a direct Databricks SQL Statement Execution API v2 response.
+ */
+export type DatabricksGenieQueryResult =
+  | {
+      statement_response: DatabricksStatementResponse;
+    }
+  | DatabricksStatementResponse;
+
+export interface BigQueryFieldSchema {
+  name: string;
+  type: string;
+  mode?: string;
+  description?: string;
+  precision?: string | number;
+  scale?: string | number;
+  fields?: readonly BigQueryFieldSchema[];
+}
+
+export interface BigQueryTableCell {
+  v: unknown;
+}
+
+export interface BigQueryTableRow {
+  f: readonly BigQueryTableCell[];
+}
+
+export interface BigQueryErrorProto {
+  reason?: string;
+  location?: string;
+  debugInfo?: string;
+  message?: string;
+}
+
+export interface BigQueryJobReference {
+  projectId?: string;
+  jobId?: string;
+  location?: string;
+}
+
+export interface BigQueryQueryResultsPayload {
+  kind?: string;
+  etag?: string;
+  schema?: {
+    fields: readonly BigQueryFieldSchema[];
+  };
+  jobReference?: BigQueryJobReference;
+  totalRows?: string | number;
+  pageToken?: string;
+  rows?: readonly BigQueryTableRow[];
+  jobComplete?: boolean;
+  cacheHit?: boolean;
+  errors?: readonly BigQueryErrorProto[];
+}
+
 export type AdapterResult = Result<ChartDataset>;
