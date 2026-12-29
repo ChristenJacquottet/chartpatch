@@ -96,6 +96,7 @@ describe("sitemap", () => {
       "https://chartpatch.dev/examples/ai-sdk-starter",
       "https://chartpatch.dev/docs",
       ...DOC_ORDER.filter(Boolean).map((slug) => `https://chartpatch.dev/docs/${slug}`),
+      "https://chartpatch.dev/cloud",
       "https://chartpatch.dev/blog",
       ...BLOG_SLUGS.map((slug) => `https://chartpatch.dev/blog/${slug}`),
     ];

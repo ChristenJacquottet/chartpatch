@@ -9,9 +9,49 @@ export interface Band {
   values: number[];
 }
 
+/** Part of a sentence: plain text, or a customer the model knows only by its token. */
+export type Said = string | { token: string; name: string };
+
+type Mode = "strict" | "vault" | "aggregated";
+
+/**
+ * The privacy dial: `PRIVACY_MODES` in `@chartpatch/agent`. The page opens on the vault because it
+ * shows both sides best; the badge says which mode you get without asking.
+ */
+const DIAL: {
+  mode: Mode;
+  /** Phones drop the words around the short name. */
+  name: [before: string, short: string, after: string];
+  status: string;
+  what: string;
+  never: string;
+}[] = [
+  {
+    mode: "strict",
+    name: ["Strict ", "Zero-Row", ""],
+    status: "Default",
+    what: "The floor, where HIPAA and PCI teams start. The model gets the schema, a row count, and structural tags. Exact figures are worked out without it and shown in the browser.",
+    never: "Your model will never see",
+  },
+  {
+    mode: "vault",
+    name: ["Pseudonymized ", "Vault", ""],
+    status: "New",
+    what: "Smart and private. Names turn into tokens and dollars into percentages before the model reads them. Your server puts the names back while the answer streams.",
+    never: "Your model will never meet",
+  },
+  {
+    mode: "aggregated",
+    name: ["", "Aggregated", " Only"],
+    status: "New",
+    what: "For a model inside your warehouse or under zero data retention: Cortex, Genie, Spotter, or your own VPC. It gets totals the viewer may see, with PII columns dropped.",
+    never: "Your model gets totals, never",
+  },
+];
+
 /** One dithered pixel, in CSS px. */
 const PX = 4;
-const LAND = 0.47;
+const LAND = 0.42;
 /** Bayer 8×8 ordered-dither thresholds. */
 const BAYER = [
   0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28,
@@ -39,7 +79,10 @@ function bandPath(values: number[], top: number) {
   return `${d}L1100 400L0 400Z`;
 }
 
-/** The user's screen on the left, the model's on the right, and a patch to drag between them. */
+/**
+ * The user's screen on the left, the model's on the right, and a patch to drag between them. The
+ * dial on top sets how much the model gets, and both sides follow.
+ */
 export function TwoViews({
   total,
   bands,
@@ -47,15 +90,21 @@ export function TwoViews({
 }: {
   total: string;
   bands: Band[];
-  /** Lines from `summarizeDataset`: exactly what the model is given. */
-  sees: string[];
+  /** What the model is given in each mode. */
+  sees: { strict: string[]; vault: Said[]; aggregated: string[] };
 }) {
+  const [mode, setMode] = React.useState<Mode>("vault");
+  const setting = DIAL.find((d) => d.mode === mode)!;
+  const vaulted = sees.vault.find((part) => typeof part !== "string");
+  /** The big text: what this mode keeps from the model. */
+  const kept = { strict: total, vault: vaulted?.name ?? "", aggregated: "raw rows" }[mode];
   const root = React.useRef<HTMLElement>(null);
   const land = React.useRef<HTMLCanvasElement>(null);
   const redacted = React.useRef<HTMLCanvasElement>(null);
   const number = React.useRef<HTMLDivElement>(null);
   const note = React.useRef<HTMLParagraphElement>(null);
   const touched = React.useRef(false);
+  const repaint = React.useRef(() => {});
   const [position, setPosition] = React.useState(58);
   const paths = React.useMemo(
     () => bands.map((band, i) => bandPath(band.values, LOOKS[i]!.top)),
@@ -183,6 +232,10 @@ export function TwoViews({
       if (!frame) frame = requestAnimationFrame(tick);
     };
 
+    repaint.current = () => {
+      drawNumber();
+      wake();
+    };
     slide(rest());
     draw();
     document.fonts.ready.then(draw);
@@ -210,6 +263,9 @@ export function TwoViews({
     };
   }, [paths, slide]);
 
+  // Another mode keeps something else from the model, so the noise needs a new shape.
+  React.useLayoutEffect(() => repaint.current(), [kept]);
+
   return (
     <section
       ref={root}
@@ -217,13 +273,40 @@ export function TwoViews({
       className={s.views}
       style={{ "--x": `${position}%` } as React.CSSProperties}
       aria-label="What your user sees next to what the model sees"
-      onPointerMove={(e) => e.pointerType === "mouse" && follow(e.clientX)}
+      onPointerMove={(e) => {
+        // The divider holds still while someone reaches for the dial.
+        if (e.pointerType === "mouse" && !(e.target as Element).closest("fieldset"))
+          follow(e.clientX);
+      }}
     >
+      <fieldset className={s.dial}>
+        <legend className="sr-only">Privacy dial</legend>
+        <div>
+          {DIAL.map((d) => (
+            <label key={d.mode}>
+              <input
+                type="radio"
+                name="privacy-dial"
+                value={d.mode}
+                checked={d.mode === mode}
+                onChange={() => setMode(d.mode)}
+              />
+              <b>
+                <i className={s.extra}>{d.name[0]}</i>
+                {d.name[1]}
+                <i className={s.extra}>{d.name[2]}</i>
+              </b>
+              <span>{d.status}</span>
+            </label>
+          ))}
+        </div>
+        <p aria-live="polite">{setting.what}</p>
+      </fieldset>
       <div className={s.lay}>
         <div className={s.t}>
-          <h2 className={s.q}>Your model will never see</h2>
-          <div className={s.num} ref={number}>
-            {total}
+          <h2 className={s.q}>{setting.never}</h2>
+          <div className={cn(s.num, mode === "vault" && s.name)} ref={number}>
+            {kept}
           </div>
         </div>
         <svg
@@ -237,14 +320,25 @@ export function TwoViews({
           ))}
         </svg>
         <p className={s.note}>
-          Your user sees a year of revenue in three regions, down to the dollar.
+          {mode === "strict" ? (
+            "Your user sees a year of revenue in three regions, down to the dollar."
+          ) : mode === "vault" ? (
+            <>
+              <b className={s.noteTitle}>Your user sees</b>
+              {sees.vault.map((part, i) =>
+                typeof part === "string" ? part : <mark key={i}>{part.name}</mark>,
+              )}
+            </>
+          ) : (
+            "Your user still sees every row they are allowed to, down to the dollar."
+          )}
         </p>
       </div>
       <div className={cn(s.lay, s.it)}>
         <div className={s.t} aria-hidden="true">
-          <p className={s.q}>Your model will never see</p>
-          <div className={s.num}>
-            {total}
+          <p className={s.q}>{setting.never}</p>
+          <div className={cn(s.num, mode === "vault" && s.name)}>
+            {kept}
             <canvas className={s.redacted} ref={redacted} />
           </div>
         </div>
@@ -253,11 +347,15 @@ export function TwoViews({
         </div>
         <p className={s.note} ref={note}>
           <b className={s.noteTitle}>The model sees</b>
-          {sees.map((text) => (
-            <span className={s.noteLine} key={text}>
-              {text}
-            </span>
-          ))}
+          {mode === "vault"
+            ? sees.vault.map((part, i) =>
+                typeof part === "string" ? part : <mark key={i}>{part.token}</mark>,
+              )
+            : sees[mode].map((text) => (
+                <span className={s.noteLine} key={text}>
+                  {text}
+                </span>
+              ))}
         </p>
       </div>
       <div className={s.cut}>

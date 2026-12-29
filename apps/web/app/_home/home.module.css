@@ -64,9 +64,14 @@
 
 /* ---------- Hero ---------- */
 
+/* Short enough that the next section shows above the fold. */
 .home .hero {
-  height: min(920px, calc(100svh - var(--header)));
-  min-height: 680px;
+  --h: clamp(540px, calc(100svh - var(--header) - 88px), 640px);
+  /* Patch's size and place. The table takes its own from these, so the hands stay on the body. */
+  --tall: min(0.9 * var(--h), 56vw);
+  --wide: calc(var(--tall) * 640 / 720);
+  --side: max(-1vw, calc(50% - 720px));
+  height: var(--h);
   padding: 0;
   overflow: clip;
 }
@@ -74,47 +79,146 @@
   position: relative;
   z-index: 3;
   width: min(700px, 54%);
-  padding-top: clamp(16px, 7vh, 84px);
+  /* Centered, and a touch above. */
+  padding-top: calc(var(--h) / 2 - 215px);
 }
 .home h1 {
-  font-size: clamp(46px, min(6.7vw, 11.4vh), 108px);
+  font-size: min(4.9vw, 78px);
+  /* Two lines, always: the second may run past the column. */
+  white-space: nowrap;
 }
 .copy .sub {
-  max-width: min(560px, 42vw);
+  max-width: 46vw;
+  margin-top: 28px;
+  font-size: clamp(17px, 1.45vw, 21px);
+  text-wrap: balance;
 }
 .btns {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  align-items: center;
+  gap: 12px 16px;
   margin-top: 28px;
 }
+.talk {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+  font-weight: 700;
+}
+.arrow {
+  width: 20px;
+  transition: translate 0.15s;
+}
+.talk:hover .arrow {
+  translate: 4px 0;
+}
+/* One row: the command, a copy button, and a menu with the other starters. */
 .quick {
   display: flex;
   align-items: center;
-  max-width: min(520px, 42vw);
-  margin-top: 16px;
-  padding: 3px 4px 3px 16px;
+  width: fit-content;
+  max-width: 47vw;
+  margin-top: 18px;
+  padding: 5px 5px 5px 14px;
   border-radius: 14px;
   background: color-mix(in srgb, var(--on-ground) 9%, transparent);
 }
 .quick code {
-  flex: 1;
+  display: flex;
   min-width: 0;
+  margin-right: 5px;
+  /* Small enough that the longest command fits on a laptop. */
+  font-size: clamp(12px, 0.88vw, 13px);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.quick code > :first-child {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
+}
+.more {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-left: 5px;
+  border-radius: 10px;
+}
+.more::before {
+  content: "";
+  position: absolute;
+  inset: 6px auto 6px -3px;
+  width: 1px;
+  background: color-mix(in srgb, var(--on-ground) 24%, transparent);
+}
+.more:hover {
+  background: color-mix(in srgb, var(--on-ground) 9%, transparent);
+}
+.more:has(:focus-visible) {
+  outline: 3px solid var(--on-ground);
+}
+.more > svg {
+  width: 18px;
+}
+/* A real select under the arrow. Its own text stays invisible: the command says what is picked. */
+.more select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  appearance: none;
+  outline: none;
+  color: transparent;
+  cursor: pointer;
+}
+.more option {
+  background: var(--paper);
+  color: var(--on-paper);
+  font-weight: 700;
+}
+/* Browsers that can style the list get ours; the others show their own. */
+@supports (appearance: base-select) {
+  .more select,
+  .more select::picker(select) {
+    appearance: base-select;
+  }
+  .more select::picker-icon {
+    display: none;
+  }
+  .more select::picker(select) {
+    /* Below, ending where the button ends, even when there is more room above. */
+    position-area: block-end span-inline-start;
+    position-try-order: normal;
+    margin-top: 10px;
+    padding: 5px;
+    border: 3px solid var(--edge);
+    border-radius: 16px;
+    background: var(--paper);
+  }
+  .more option {
+    padding: 8px 14px 8px 10px;
+    border-radius: 9px;
+    font-size: 15px;
+    cursor: pointer;
+  }
+  .more option:is(:hover, :focus-visible) {
+    outline: none;
+    background: color-mix(in srgb, var(--on-paper) 12%, transparent);
+  }
 }
 .small {
-  margin-top: 10px;
+  margin-top: 14px;
   font-size: 15px;
+  white-space: nowrap;
 }
 /* Patch and its speech bubble share one box, so the bubble's tail always meets the head. */
 .stage {
-  --tall: min(90%, 820px, 56vw);
   position: absolute;
   z-index: 1;
-  right: max(-1vw, calc(50% - 720px));
+  right: var(--side);
   height: var(--tall);
   aspect-ratio: 640 / 720;
   /* Raise a small Patch, so the hands holding the table never cover its mouth. */
@@ -134,9 +238,9 @@
 .sheet {
   position: absolute;
   z-index: 2;
-  right: max(7vw, calc(50% - 590px));
+  right: calc(var(--side) + 0.08 * var(--wide));
   bottom: -6px;
-  width: min(430px, 34vw);
+  width: calc(0.84 * var(--wide));
   padding: 28px 20px 20px;
   border: 4px solid var(--edge);
   border-radius: 18px 18px 0 0;
@@ -149,11 +253,8 @@
 }
 /* Room to spare: move over, so the bubble keeps clear of the headline. */
 @media (min-width: 1600px) {
-  .stage {
-    right: calc(50% - 770px);
-  }
-  .sheet {
-    right: calc(50% - 640px);
+  .home .hero {
+    --side: calc(50% - 770px);
   }
 }
 
@@ -233,6 +334,69 @@
 
 /* ---------- Two views ---------- */
 
+/* The dial sits over the divider, on ink, so it reads the same on both sides. */
+.dial {
+  position: absolute;
+  z-index: 6;
+  inset-inline: var(--gut);
+  top: clamp(14px, 2.6vh, 28px);
+  max-width: 1060px;
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--slab);
+  color: var(--on-slab);
+}
+.dial > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.dial label {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.dial label:hover {
+  background: color-mix(in srgb, var(--on-slab) 12%, transparent);
+}
+.dial label:has(:checked) {
+  background: var(--patch);
+  color: var(--on-patch);
+}
+.dial label:has(:focus-visible) {
+  outline: 3px solid var(--on-slab);
+  outline-offset: 2px;
+}
+.dial input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.dial label span {
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, currentcolor 14%, transparent);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.extra {
+  font-style: normal;
+}
+.dial p {
+  padding: 10px 14px 8px;
+  font-size: 16px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
 .home .views {
   --x: 58%;
   height: min(900px, calc(100svh - var(--header)));
@@ -257,7 +421,7 @@
   position: absolute;
   z-index: 2;
   inset-inline: var(--gut);
-  top: clamp(40px, 8vh, 84px);
+  top: clamp(154px, 21.5vh, 196px);
 }
 .home .q {
   font: 400 clamp(25px, 4vw, 60px) / 1.05 var(--font-dela);
@@ -271,9 +435,13 @@
 .num {
   position: relative;
   margin-left: -0.03em;
-  font: 400 min(14vw, 31vh) / 1.12 var(--font-dela);
+  font: 400 min(12.6vw, 23vh) / 1.12 var(--font-dela);
   letter-spacing: -0.05em;
   white-space: nowrap;
+}
+/* A customer's name is longer than a dollar figure. */
+.name {
+  font-size: min(9.2vw, 20vh);
 }
 .it .num {
   color: transparent;
@@ -293,7 +461,7 @@
   left: 0;
   bottom: 0;
   width: 100%;
-  height: 47%;
+  height: 42%;
 }
 .pixels {
   image-rendering: pixelated;
@@ -318,6 +486,21 @@
   width: min(390px, 40vw);
   border-radius: 0;
   font-size: 17px;
+}
+.note mark {
+  padding-inline: 4px;
+  border-radius: 5px;
+  background: var(--patch);
+  color: var(--on-patch);
+  white-space: nowrap;
+}
+/* The token is something people will type and search for, so it is set in the code font. */
+.it .note mark {
+  border-radius: 0;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 0.94em;
+  background: var(--on-paper);
+  color: var(--paper);
 }
 .noteLine {
   display: block;
@@ -476,6 +659,15 @@
   opacity: 0.45;
   pointer-events: none;
 }
+.crimes {
+  margin-top: 26px;
+}
+.crimes legend {
+  font-weight: 700;
+}
+.crimes .chips {
+  margin-top: 10px;
+}
 .win {
   padding: 22px;
   border-radius: 26px;
@@ -564,6 +756,31 @@
   --accent: var(--secondary);
   --chart-1: var(--on-pop);
 }
+.board {
+  grid-column: 1 / -1;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 16px 24px;
+  padding: 26px 28px;
+  background: var(--slab);
+  color: var(--on-slab);
+}
+.board > div {
+  flex: 1 1 300px;
+}
+.boardTitle {
+  font: 400 clamp(22px, 2.2vw, 30px) / 1.15 var(--font-dela);
+  letter-spacing: -0.02em;
+}
+.board p {
+  max-width: 640px;
+  margin-top: 6px;
+}
+.board .btn {
+  border-color: var(--patch);
+  background: var(--patch);
+  color: var(--on-patch);
+}
 .tag {
   display: flex;
   align-items: center;
@@ -604,13 +821,19 @@
 }
 /* ---------- Logo strip ---------- */
 
+.works {
+  padding-inline: max(var(--gut), calc(50% - 680px + var(--gut)));
+  background: var(--paper);
+  color: var(--on-paper);
+}
+.next {
+  padding-bottom: 22px;
+  font-size: 16px;
+}
 .strip {
   display: flex;
   align-items: center;
   height: 84px;
-  padding-inline: max(var(--gut), calc(50% - 680px + var(--gut)));
-  background: var(--paper);
-  color: var(--on-paper);
   font-weight: 700;
 }
 .strip > p {
@@ -635,7 +858,7 @@
   padding-right: clamp(36px, 4.4vw, 68px);
   font-size: 21px;
   letter-spacing: -0.02em;
-  animation: belt 55s linear infinite;
+  animation: belt 75s linear infinite;
 }
 @keyframes belt {
   to {
@@ -685,7 +908,8 @@
     justify-content: flex-start;
     min-width: 0;
   }
-  .belt [aria-hidden="true"],
+  /* The second list only: every logo inside the first one is hidden from screen readers too. */
+  .belt > [aria-hidden="true"],
   .strip button {
     display: none;
   }
@@ -800,6 +1024,26 @@
   }
 }
 
+/* The speech bubble keeps its size while the hero shrinks, so the text makes room. */
+@media (min-width: 901px) and (max-width: 1240px) {
+  .home h1 {
+    font-size: calc(8vw - 41px);
+  }
+  .copy .sub {
+    max-width: 37vw;
+  }
+  .quick {
+    max-width: 45vw;
+  }
+}
+/* No room for a name and its status side by side, so every mode stacks them. */
+@media (max-width: 1100px) {
+  .dial label {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+}
 @media (min-width: 901px) and (max-width: 1160px) {
   .tile,
   .wide,
@@ -810,15 +1054,20 @@
 @media (max-width: 900px) {
   .home .hero {
     height: auto;
-    min-height: 0;
+  }
+  .home h1 {
+    font-size: min(9vw, 72px);
   }
   .copy {
     width: auto;
+    padding-top: clamp(24px, 5vh, 56px);
     padding-bottom: calc(min(122vw, 610px) + 88px);
   }
-  .copy .sub,
-  .quick {
+  .copy .sub {
     max-width: 560px;
+  }
+  .quick {
+    max-width: 100%;
   }
   .stage {
     right: 50%;
@@ -841,6 +1090,17 @@
   }
   .home .views {
     --x: 52%;
+    min-height: 820px;
+  }
+  .dial label {
+    padding: 8px 10px;
+  }
+  .dial p {
+    padding: 8px 10px 6px;
+    font-size: 15px;
+  }
+  .t {
+    top: 212px;
   }
   .note {
     width: 43vw;
@@ -848,7 +1108,7 @@
     font-size: 15px;
   }
   .it .note {
-    top: 27%;
+    top: 346px;
     bottom: auto;
     width: 36vw;
     padding: 8px 10px;
@@ -887,15 +1147,55 @@
   }
 }
 @media (max-width: 560px) {
+  .dial {
+    inset-inline: 10px;
+  }
+  .dial b {
+    font-size: 14px;
+  }
+  .dial label {
+    padding: 8px;
+  }
+  .dial label span {
+    margin-left: -2px;
+    padding-inline: 6px;
+    font-size: 11px;
+  }
+  .extra {
+    display: none;
+  }
+  /* The model's note starts right beside the grip. */
+  .grip {
+    top: 62%;
+    scale: 0.6;
+  }
+  .it .note {
+    width: 34vw;
+  }
   .strip > p {
     display: none;
   }
+  .btns {
+    gap: 10px 8px;
+  }
+  .small {
+    font-size: 14px;
+  }
   .btn {
-    padding-inline: 16px;
+    padding-inline: 14px;
     font-size: 16px;
   }
   .doors {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* The bubble keeps its size while Patch shrinks, so it needs more room above. */
+@media (max-width: 359px) {
+  .copy {
+    padding-bottom: calc(122vw + 124px);
+  }
+  .say {
+    right: calc(37.5% + 6px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

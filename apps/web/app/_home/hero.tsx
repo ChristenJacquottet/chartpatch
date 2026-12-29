@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { Live, type Stage } from "@/components/brand/live";
@@ -17,13 +18,22 @@ export interface HeroRow {
   revenue: string;
 }
 
+export interface Starter {
+  item: string;
+  label: string;
+  command: string;
+}
+
+/** Patch works the door: it knows good charts, turns away bad ones, and keeps raw rows inside. */
 const LINES = [
   "3 fields, 36 rows. I’d draw a line.",
-  "Split it by region. Trust me.",
-  "The numbers? Ask your server.",
-  "My strap is a line chart. Obviously.",
+  "Donut of averages? Blocked.",
+  "Vault on: Kestrel Studio became [[E01]].",
+  "14 chart blocks, zero iframes.",
 ];
-const NOPE = "Nope. Not allowed to look at that.";
+/** Between the facts under the install command, with en spaces around it. */
+const DOT = "\u2002·\u2002";
+const NOPE = "Raw rows? Not past this door.";
 
 const ZZZ = "Zzz. Wake me when there’s a chart.";
 
@@ -38,19 +48,31 @@ const TRICKS: { act: ActName; says: string }[] = [
   { act: "donut", says: "My eye does donuts, too." },
   { act: "tick", says: "My strap is a line chart. Obviously." },
   POKES.bars,
-  { act: "wink", says: "36 rows. Didn’t see a thing." },
+  { act: "wink", says: "14 chart blocks, zero iframes." },
   { act: "squint", says: "Does that axis start at zero?" },
-  { act: "dance", says: "Good quarter? I wouldn’t know." },
+  { act: "dance", says: "Stacked percentages? Not on the list." },
   { act: "eye roll", says: "Another 3D pie. Lovely." },
   POKES.patch,
 ];
 
 /**
- * Patch holds a table it may not read. On load its strap comes around its head from behind: the
+ * Patch guards a table of raw rows. On load its strap comes around its head from behind: the
  * chart line climbs across the face and pulls the eyepatch into place. Point at the table and a
  * spare patch comes around the other side. Poke Patch and it does something.
  */
-export function Hero({ rows, command }: { rows: HeroRow[]; command: string }) {
+export function Hero({
+  rows,
+  starters,
+  bookingUrl,
+}: {
+  rows: HeroRow[];
+  starters: Starter[];
+  /** The founder's booking page, once there is one. */
+  bookingUrl: string | null;
+}) {
+  const [starter, setStarter] = React.useState(starters[0]!);
+  // Where room is short the front of the command gives way: the end says what gets installed.
+  const tail = starter.command.lastIndexOf("/r/");
   const [hiding, setHiding] = React.useState(false);
   const [landed, setLanded] = React.useState(false);
   const [asleep, setAsleep] = React.useState(false);
@@ -96,36 +118,62 @@ export function Hero({ rows, command }: { rows: HeroRow[]; command: string }) {
       <div className={s.in}>
         <div className={s.copy}>
           <h1>
-            The model <br />
-            wears <br />
-            the patch.
+            The UI kit for <br />
+            AI analytics &amp; BI.
           </h1>
           <p className={s.sub}>
-            Chart blocks for AI chat and dashboards. The model picks the chart, your server brings
-            the numbers, and not one row passes in front of its good eye.
+            {/* A line may end with the dash, never start with it. */}
+            Charts your model can’t <span className="whitespace-nowrap">fake—</span>and raw rows it
+            never sees.
           </p>
           <div className={s.btns}>
             <Link className={s.btn} href="/docs">
               Get started
             </Link>
-            <a className={cn(s.btn, s.ghost)} href="#chat">
-              Boss a chart around
-            </a>
+            <Link className={cn(s.btn, s.ghost)} href="/examples/patchboard">
+              Try Patchboard
+            </Link>
+            {bookingUrl ? (
+              <a className={s.talk} href={bookingUrl}>
+                Talk to founder <ArrowRight aria-hidden="true" className={s.arrow} />
+              </a>
+            ) : (
+              <Link className={s.talk} href="/cloud">
+                Talk to founder <ArrowRight aria-hidden="true" className={s.arrow} />
+              </Link>
+            )}
           </div>
           <div className={s.quick}>
-            <code>{command}</code>
+            <code>
+              <span>{starter.command.slice(0, tail)}</span>
+              <span>{starter.command.slice(tail)}</span>
+            </code>
             <CopyButton
-              text={command}
+              text={starter.command}
               label="Copy install command"
               compact
-              trackInstallCopy={{ item: "bar-basic", surface: "home-hero" }}
+              trackInstallCopy={{ item: starter.item, surface: "home-hero" }}
             />
+            <span className={s.more}>
+              <ChevronDown aria-hidden="true" />
+              <select
+                aria-label="Start with"
+                value={starter.item}
+                onChange={(e) => setStarter(starters.find((o) => o.item === e.target.value)!)}
+              >
+                {starters.map((option) => (
+                  <option key={option.item} value={option.item}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </span>
           </div>
           <p className={s.small}>
-            Open source, MIT, v0.1 preview.{" "}
+            <span className={s.extra}>Open source{DOT}</span>MIT{DOT}Copy-and-own blocks{DOT}
             <GitHubLink
               location="hero"
-              className="font-semibold whitespace-nowrap underline underline-offset-4 max-[359px]:hidden"
+              className="font-semibold underline-offset-4 hover:underline"
             >
               <span aria-hidden="true">★ </span>Star on GitHub
             </GitHubLink>
@@ -152,7 +200,7 @@ export function Hero({ rows, command }: { rows: HeroRow[]; command: string }) {
           style={{ clipPath: "none" }}
           role="img"
           aria-hidden={false}
-          aria-label="Patch, a bar chart character wearing an eyepatch, holding a data table it cannot read"
+          aria-label="Patch, a bar chart character wearing an eyepatch, guarding a table of raw data"
         />
         <button type="button" className={s.poke} onClick={poke} aria-label="Poke Patch" />
         <p className={s.say} aria-live="polite">

@@ -29,7 +29,8 @@ function visibleLinks(container: HTMLElement | null): HTMLAnchorElement[] {
 /**
  * The header row. The home page is the front door: its own sections, Docs, and an Explore menu
  * that leads to everything else. Past it, the top-level sections sit in one row with an Examples
- * dropdown covering all six demos. Below `md` both collapse into one menu button.
+ * dropdown covering all six demos. Cloud is the button at the end of the row on every page. Below
+ * `md` both collapse into one menu button.
  */
 export function SiteNav() {
   const pathname = usePathname();
@@ -165,7 +166,7 @@ export function SiteNav() {
             </button>
           </>
         ) : (
-          DESTINATIONS.map((d) =>
+          DESTINATIONS.filter((d) => d.href !== "/cloud").map((d) =>
             d.href === "/examples" ? (
               <button
                 key={d.href}
@@ -218,6 +219,14 @@ export function SiteNav() {
           </GitHubLink>
         </Button>
         <ThemeToggle />
+        {/* Below `md` it is in the menu with the rest. */}
+        <Link
+          href="/cloud"
+          aria-current={here?.href === "/cloud" ? "page" : undefined}
+          className="ml-1 hidden rounded-lg bg-on-ground px-3 py-1.5 text-sm font-semibold text-ground transition-opacity hover:opacity-85 aria-[current=page]:underline aria-[current=page]:underline-offset-4 md:block"
+        >
+          Cloud
+        </Link>
         <Button
           variant="ghost"
           size="icon"

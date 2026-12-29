@@ -1,7 +1,7 @@
 import { CHART_TYPES, type ChartSpec } from "@chartpatch/core";
 import type { TypeOption } from "@chartpatch/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PageHeader } from "@/components/page-header";
 import { ICONS } from "@/lib/brand/art";
 import {
@@ -10,11 +10,29 @@ import {
   DESTINATIONS,
   EXAMPLE_ENTRIES,
   EXAMPLE_GROUPS,
+  founderBookingUrl,
 } from "@/lib/site";
 import { ChartTypePicker } from "../../../registry/chartpatch/chart-toolbar/chart-toolbar";
 
+afterEach(() => vi.unstubAllEnvs());
+
+describe("founder booking link", () => {
+  it("is used only when it is a full https address", () => {
+    for (const [value, expected] of [
+      ["", null],
+      ["cal.example/founder", null],
+      ["http://cal.example/founder", null],
+      ["javascript:alert(1)", null],
+      [" https://cal.example/founder ", "https://cal.example/founder"],
+    ] as const) {
+      vi.stubEnv("NEXT_PUBLIC_FOUNDER_BOOKING_URL", value);
+      expect(founderBookingUrl(), value).toBe(expected);
+    }
+  });
+});
+
 describe("site navigation data", () => {
-  it("lists the six top-level sections in header order", () => {
+  it("lists the seven top-level sections in header order", () => {
     expect(DESTINATIONS.map((d) => [d.label, d.href])).toEqual([
       ["Docs", "/docs"],
       ["Gallery", "/charts"],
@@ -22,6 +40,7 @@ describe("site navigation data", () => {
       ["Studio", "/playground"],
       ["Examples", "/examples"],
       ["Agents", "/docs/agents"],
+      ["Cloud", "/cloud"],
     ]);
   });
 
@@ -55,6 +74,7 @@ describe("site navigation data", () => {
     expect(currentDestination("/examples/patchboard")?.label).toBe("Examples");
     expect(currentDestination("/examples/high-density")?.label).toBe("Examples");
     expect(currentDestination("/examples/ai-sdk-starter")?.label).toBe("Examples");
+    expect(currentDestination("/cloud")?.label).toBe("Cloud");
     expect(currentDestination("/")?.label).toBeUndefined();
 
     expect(currentExample("/examples")).toBeUndefined();

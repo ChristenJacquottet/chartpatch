@@ -86,6 +86,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "weekly",
       priority: 0.9,
     },
+    {
+      url: `${origin}/cloud`,
+      changeFrequency: "weekly",
+      priority: 0.85,
+    },
     ...DOC_ORDER.filter(Boolean).map((slug) => ({
       url: `${origin}/docs/${slug}`,
       changeFrequency: "weekly" as const,
