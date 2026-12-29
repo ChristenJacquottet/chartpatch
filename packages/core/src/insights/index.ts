@@ -30,6 +30,9 @@ import {
   type TemporalPoint,
 } from "./stats.js";
 
+export { detectAnomalies } from "./anomalies.js";
+export { explainChange } from "./explain-change.js";
+
 const DEFAULT_MAX_INSIGHTS = 5;
 const DEFAULT_CONCENTRATION_THRESHOLD = 0.5;
 const DEFAULT_OUTLIER_Z_THRESHOLD = 2.0;

@@ -266,13 +266,17 @@ test.describe("site header", () => {
 
   test("marks the section you are in, with Agents apart from Docs", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    const current = page.getByRole("navigation", { name: "Main" }).locator('[aria-current="page"]');
+    const current = page
+      .getByRole("banner")
+      .locator('[aria-current="page"]')
+      .filter({ visible: true });
     for (const [path, label] of [
       ["/docs/theming", "Docs"],
       ["/docs/agents", "Agents"],
       ["/charts/bar-basic", "Gallery"],
       ["/examples", "Examples"],
       ["/examples/patchboard", "Examples"],
+      ["/cloud", "Cloud"],
     ] as const) {
       await page.goto(path);
       await expect(current, path).toHaveText(label);
@@ -301,6 +305,7 @@ test.describe("site header", () => {
       "/playground",
       "/examples",
       "/docs/agents",
+      "/cloud",
       "/examples/chat",
       "/examples/ai-sdk-starter",
       "/examples/patchboard",
@@ -336,7 +341,8 @@ test.describe("site header", () => {
   });
 
   // The inline nav appears at 768 px. Every width must fit on one row with nothing cut off.
-  for (const width of [320, 375, 639, 640, 767, 768, 820, 1024, 1280]) {
+  // 1023 and 1024 px are the tightest: that is where the name and the icons come in.
+  for (const width of [320, 375, 639, 640, 767, 768, 820, 1023, 1024, 1100, 1280]) {
     test(`fits without overflow at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       await page.goto("/examples/chat");
@@ -366,6 +372,12 @@ test.describe("site header", () => {
       if (width >= 768) {
         await expect(inline.getByRole("button", { name: "Examples", exact: true })).toBeVisible();
         await expect(inline.getByRole("link", { name: "Agents", exact: true })).toBeVisible();
+        // Cloud is a button of its own at the end of the row, not one more link in the list.
+        await expect(inline.getByRole("link", { name: "Cloud" })).toHaveCount(0);
+        const cloud = header.getByRole("link", { name: "Cloud", exact: true });
+        await expect(cloud).toHaveAttribute("href", "/cloud");
+        const right = (await cloud.boundingBox())!;
+        expect(width - right.x - right.width, "space after Cloud").toBeLessThan(24);
         await expect(menu).toBeHidden();
         await inline.getByRole("button", { name: "Examples", exact: true }).click();
         const dropdown = page.getByRole("region", { name: "Examples" });
@@ -380,6 +392,7 @@ test.describe("site header", () => {
         await menu.click();
         const open = page.getByRole("navigation", { name: "Explore" });
         await expect(open.getByRole("link", { name: /^Examples/ })).toBeVisible();
+        await expect(open.getByRole("link", { name: /^Cloud/ })).toBeVisible();
         await expect(open.getByRole("link", { name: /^Chat/ })).toBeVisible();
         await expect(open.getByRole("link", { name: /^Patchboard/ })).toBeVisible();
         await expect(open.getByRole("link", { name: /^High-density/ })).toBeVisible();
@@ -404,6 +417,7 @@ test.describe("site", () => {
     "/charts/heatmap-matrix",
     "/blocks",
     "/playground",
+    "/cloud",
     "/examples",
     "/examples/dashboard",
     "/examples/chat",
@@ -417,15 +431,23 @@ test.describe("site", () => {
     "/docs/thoughtspot",
   ]) {
     test(`axe and overflow: ${path} (A15, A16)`, async ({ page }) => {
-      for (const width of [375, 768, 1440]) {
+      // Known gap: inline code in the docs does not wrap, so a long name is too wide for 320px.
+      const narrowest = path.startsWith("/docs") ? 375 : 320;
+      for (const width of new Set([narrowest, 375, 768, 1440])) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(path);
         await page.waitForLoadState("load");
         await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-        const overflow = await page.evaluate(
-          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        );
-        expect(overflow, `${path} at ${width}px`).toBe(0);
+        // Polled: at 320px the gallery is too wide for a moment while its charts are drawn.
+        await expect
+          .poll(
+            () =>
+              page.evaluate(
+                () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+              ),
+            { message: `${path} at ${width}px` },
+          )
+          .toBe(0);
       }
       for (const theme of ["light", "dark"]) {
         await page.goto(`${path}?theme=${theme}`);
@@ -455,18 +477,34 @@ test.describe("site", () => {
     }
   });
 
-  test("the front door leads with the general product, not one data source", async ({ page }) => {
+  test("the front door says what this is, and what is not ready yet", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("The model wears the patch.");
-    await expect(page.getByRole("contentinfo")).toContainText(
-      "Anti-hallucination chart blocks for AI chat and dashboards.",
+    await expect(page).toHaveTitle("Chartpatch: The UI kit for AI analytics & BI");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "The UI kit for AI analytics & BI.",
     );
+    const intro = page.getByRole("region", { name: "Introduction" });
+    for (const [name, href] of [
+      ["Get started", "/docs"],
+      ["Try Patchboard", "/examples/patchboard"],
+      ["Talk to founder", "/cloud"],
+    ] as const)
+      await expect(intro.getByRole("link", { name }), name).toHaveAttribute("href", href);
+    // One short sentence. Vendors, and what is not ready yet, go in "Works with".
+    const sub = intro.locator("h1 + p");
+    await expect(sub).toHaveText("Charts your model can’t fake—and raw rows it never sees.");
+    await expect(intro).not.toContainText("In development");
+    await expect(intro.getByText(/MIT.+Copy-and-own blocks.+Star on GitHub/)).toBeVisible();
+    await expect(page.getByRole("contentinfo")).toContainText("The UI kit for AI analytics & BI.");
     const main = page.getByRole("main");
-    for (const name of ["shadcn/ui", "Recharts", "Vercel AI SDK", "assistant-ui"])
+    for (const name of ["shadcn/ui", "Recharts", "Vercel AI SDK", "assistant-ui", "Postgres"])
       await expect(main.getByText(name, { exact: true }).first(), name).toBeVisible();
-    await expect(main.getByText(/fixture-only|live validation pending/i)).toHaveCount(0);
-    // The adapter is one optional link at the end, not part of the pitch.
-    await expect(main.getByText(/ThoughtSpot/)).toHaveCount(1);
+    // "Works with" lists only what ships. The rest waits on its own line.
+    const works = page.getByRole("list", { name: "Works with" });
+    for (const name of ["Snowflake Cortex", "Databricks Genie", "BigQuery"])
+      await expect(works.getByText(name, { exact: true }), name).toHaveCount(1);
+    await expect(works.getByText(/Spotter/)).toHaveCount(0);
+    await expect(main.getByText(/^In development: ThoughtSpot Spotter\.$/)).toBeVisible();
     await expect(main.getByRole("link", { name: "Read the adapter notes" })).toHaveAttribute(
       "href",
       "/docs/thoughtspot",
@@ -477,6 +515,8 @@ test.describe("site", () => {
     await expect(install.getByRole("tabpanel").locator("pre")).toHaveText(
       /^npx shadcn@[\d.]+ add https?:\/\/\S+\/r\/bar-basic\.json$/,
     );
+    await expect(main.getByText(/14 chart blocks on shadcn\/ui/)).toBeVisible();
+    await expect(main.getByRole("link", { name: "Browse all 14 charts" })).toBeVisible();
     await main.getByRole("link", { name: /^Examples/ }).click();
     await expect(page).toHaveURL(/\/examples$/);
     await page.getByRole("main").getByRole("link", { name: /^Chat/ }).click();
@@ -552,7 +592,7 @@ test.describe("site", () => {
     const intro = page.getByRole("region", { name: "Introduction" });
     await expect(intro.getByText("3 fields, 36 rows. I’d draw a line.")).toBeVisible();
     await page.getByRole("button", { name: "Show Patch the sample data" }).focus();
-    await expect(intro.getByText("Nope. Not allowed to look at that.")).toBeVisible();
+    await expect(intro.getByText("Raw rows? Not past this door.")).toBeVisible();
   });
 
   test("home: the eyepatch ends up on the eye, with and without motion", async ({ page }) => {
@@ -678,21 +718,24 @@ test.describe("site", () => {
       const look = () => {
         const strap = document.querySelector('svg[role="img"] [data-part="strap"]');
         if (!strap?.getAttribute("d")) return requestAnimationFrame(look);
-        const tiles = document.querySelectorAll("#charts li").length;
+        const tiles = document.querySelectorAll("#charts > div > ul > li").length;
         const drawn = document.querySelectorAll("#charts .recharts-surface").length;
         document.documentElement.dataset.atStart = `${tiles} tiles, ${drawn} drawn`;
       };
       requestAnimationFrame(look);
     });
     await page.goto("/");
-    await expect(page.locator("html")).toHaveAttribute("data-at-start", "7 tiles, 0 drawn");
-    await expect(page.locator("#charts .recharts-surface")).toHaveCount(7);
+    await expect(page.locator("html")).toHaveAttribute("data-at-start", "9 tiles, 0 drawn");
+    // Eight charts and the Patchboard tile. The funnel and the heatmap are not drawn by Recharts.
+    await expect(page.locator("#charts .recharts-surface")).toHaveCount(6);
 
     // Straight to the chat, and an order before Patch is done.
     const topWorks = () => expect(page.locator("[data-waiting]")).toHaveCount(0);
     await page.goto("/", { waitUntil: "commit" });
     await topWorks();
-    await page.getByRole("link", { name: "Boss a chart around" }).click();
+    await page.evaluate(() => {
+      location.hash = "chat";
+    });
     await page.getByRole("button", { name: "Show it as bars" }).click();
     await expect(page.getByText("Bars it is. Same rows, no new query.")).toBeVisible();
     // A button pressed before its section works is pressed again when it does, once.
@@ -708,7 +751,7 @@ test.describe("site", () => {
     // Switching the theme meanwhile must not throw the finished HTML away.
     await page.goto("/", { waitUntil: "commit" });
     await page.getByRole("button", { name: "Toggle dark mode" }).click();
-    await expect(page.locator("#charts li")).toHaveCount(7);
+    await expect(page.locator("#charts > div > ul > li")).toHaveCount(9);
     expect(errors).toEqual([]);
   });
 
@@ -807,7 +850,7 @@ test.describe("site", () => {
   test("home: the logo strip moves, pauses, and holds still on request", async ({ page }) => {
     await page.goto("/");
     const strip = page.getByRole("list", { name: "Works with" });
-    await expect(strip.getByRole("listitem")).toHaveCount(11);
+    await expect(strip.getByRole("listitem")).toHaveCount(19);
     await page.getByRole("button", { name: "Pause the logo strip" }).focus();
     const x = async () => (await strip.boundingBox())!.x;
     const start = await x();
@@ -820,6 +863,7 @@ test.describe("site", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Pause the logo strip" })).toBeHidden();
+    await expect(strip.locator("svg").first()).toBeVisible();
     const width = page.viewportSize()!.width;
     for (const logo of await strip.getByRole("listitem").all()) {
       const box = (await logo.boundingBox())!;
@@ -898,8 +942,170 @@ test.describe("site", () => {
     const before = Number(await slider.getAttribute("aria-valuenow"));
     await page.keyboard.press("ArrowLeft");
     await expect(slider).toHaveAttribute("aria-valuenow", String(before - 4));
-    // What the model gets carries no value from the data.
-    await expect(page.getByText("rowCount: 36")).toBeVisible();
+  });
+
+  test("home: the privacy dial changes what each side sees", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const views = page.locator("#how");
+    const dial = views.getByRole("group", { name: "Privacy dial" });
+    const model = views.locator("p").filter({ hasText: /^The model sees/ });
+    const heading = views.getByRole("heading", { level: 2 });
+    const names = /Kestrel Studio|Northwind Bio|Juniper Works/;
+
+    // The vault: the same finding on both sides, with tokens for names and no dollar amount.
+    await expect(dial.getByRole("radio", { name: /^Pseudonymized Vault/ })).toBeChecked();
+    const user = views.locator("p").filter({ hasText: /^Your user sees/ });
+    await expect(user).toContainText(
+      "Kestrel Studio fell 24.3% in December, 62% of the total decline. Northwind Bio rose 0.4%.",
+    );
+    await expect(model).toContainText(
+      "[[E01]] fell 24.3% in December, 62% of the total decline. [[E02]] rose 0.4%.",
+    );
+    await expect(model).not.toContainText(names);
+    await expect(model).not.toContainText("$");
+
+    // Zero-Row: metadata and tags only, and no value from the data.
+    await dial.getByRole("radio", { name: /^Pseudonymized Vault/ }).press("ArrowLeft");
+    await expect(dial.getByRole("radio", { name: /^Strict Zero-Row/ })).toBeChecked();
+    await expect(heading).toHaveText("Your model will never see");
+    await expect(model).toContainText("rowCount: 36");
+    await expect(model).toContainText("trend-up");
+    await expect(model).not.toContainText(/\$|East|West|Central/);
+
+    await dial.getByRole("radio", { name: /^Aggregated Only/ }).check();
+    await expect(heading).toHaveText("Your model gets totals, never");
+    await expect(model).toContainText("sum(revenue) by region");
+    await expect(model).not.toContainText(names);
+
+    // The page opens on the vault, so the badge has to say that Zero-Row is what you get.
+    await expect(dial.locator("label", { hasText: "Default" })).toHaveText(/^Strict Zero-Row/);
+    await expect(dial.getByText("New", { exact: true })).toHaveCount(2);
+  });
+
+  test("home: the starter switch changes the command, and copies what it shows", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/");
+    const start = page.getByLabel("Start with");
+    const command = page.getByRole("region", { name: "Introduction" }).locator("code");
+    await expect(command).toHaveText(/\/r\/analytics-workbench\.json$/);
+    for (const [label, item] of [
+      ["AI chat", "analytics-chat"],
+      ["One chart", "bar-basic"],
+      ["Workbench", "analytics-workbench"],
+    ] as const) {
+      await start.selectOption(label);
+      // The public registry, wherever this build runs: a preview's own address does not last.
+      await expect(command).toHaveText(
+        new RegExp(`^npx shadcn@[\\d.]+ add https://chartpatch\\.dev/r/${item}\\.json$`),
+      );
+      await page
+        .getByRole("button", { name: /^(Copy install command|Copied)$/ })
+        .first()
+        .click();
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe(await command.textContent());
+    }
+  });
+
+  test("home: the hero stays short, on one row where it should", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const [width, height] of [
+      [320, 640],
+      [375, 812],
+      [768, 1024],
+      [1024, 768],
+      [1280, 800],
+      [1440, 900],
+      [1920, 1080],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      const intro = page.getByRole("region", { name: "Introduction" });
+      await page.evaluate(() => document.fonts.ready);
+      const lines = (selector: string) =>
+        intro.locator(selector).evaluate((el) => {
+          const style = getComputedStyle(el);
+          return Math.round(
+            el.getBoundingClientRect().height / Number.parseFloat(style.lineHeight),
+          );
+        });
+      const at = `${width}x${height}`;
+      expect(await lines("h1"), `headline at ${at}`).toBe(2);
+      expect(await lines("h1 + p"), `subhead at ${at}`).toBeLessThanOrEqual(width < 1280 ? 2 : 1);
+      // On a laptop the next section shows, so nobody takes the hero for the whole page.
+      if (width > 900) {
+        const next = (await page.locator("#how").boundingBox())!;
+        expect(next.y, `next section at ${at}`).toBeLessThan(height - 60);
+      }
+      const bar = intro.locator("div:has(> code)");
+      expect((await bar.boundingBox())!.height, `install bar at ${at}`).toBeLessThan(50);
+      // The end of the command names the item, so it is never the part that gives way.
+      const [head, tail] = await bar
+        .locator("code > span")
+        .evaluateAll((parts) => parts.map((p) => p.scrollWidth - p.clientWidth));
+      expect(tail, `item name at ${at}`).toBe(0);
+      if (width >= 1280) expect(head, `whole command at ${at}`).toBe(0);
+      // The facts under it take one line and stay clear of the speech bubble.
+      const facts = (await intro
+        .getByText(/Copy-and-own blocks/)
+        .first()
+        .boundingBox())!;
+      expect(facts.height, `facts at ${at}`).toBeLessThan(26);
+      const bubble = (await intro.locator("p[aria-live]").boundingBox())!;
+      if (width <= 900) expect(facts.y + facts.height, `bubble at ${at}`).toBeLessThan(bubble.y);
+      else {
+        const right = await intro.locator("h1").evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getBoundingClientRect().right;
+        });
+        expect(right + 12, `headline and bubble at ${at}`).toBeLessThan(bubble.x);
+      }
+      // The hands belong to Patch, so the table they hold never sticks out of the body.
+      const body = (await intro.getByRole("button", { name: "Poke Patch" }).boundingBox())!;
+      const table = (await intro
+        .getByRole("button", { name: /^Show Patch the sample data/ })
+        .boundingBox())!;
+      expect(table.x, `table at ${at}`).toBeGreaterThan(body.x);
+      expect(table.x + table.width, `table at ${at}`).toBeLessThan(body.x + body.width);
+    }
+  });
+
+  test("cloud: the form never claims success when nothing was saved", async ({ page }) => {
+    await page.goto("/cloud");
+    const form = page.locator("form");
+    const send = form.getByRole("button", { name: "Request early access" });
+    await expect(form.locator('[name="website"]')).toHaveAttribute("tabindex", "-1");
+
+    // The real route. No test server has a Resend key, so nothing can be saved.
+    await form.getByLabel("Work email").fill("ada@example.com");
+    const answered = page.waitForResponse("**/api/waitlist");
+    await send.click();
+    const response = await answered;
+    expect(response.status()).toBe(503);
+    expect(response.headers()["cache-control"]).toBe("private, no-store");
+    await expect(form.getByRole("status")).toContainText("nothing was saved");
+    await expect(form.getByRole("link", { name: "Ask on GitHub Discussions" })).toHaveAttribute(
+      "href",
+      `${GITHUB_URL}/discussions`,
+    );
+    await expect(page.getByText("You’re on the list.")).toHaveCount(0);
+    // What people typed stays, so they can copy it or try again.
+    await expect(form.getByLabel("Work email")).toHaveValue("ada@example.com");
+    const results = await new AxeBuilder({ page }).include("form").analyze();
+    expect(results.violations).toEqual([]);
+
+    // Once the server says it saved the address, and only then, the page says so too.
+    await page.route("**/api/waitlist", (route) =>
+      route.fulfill({ json: { ok: true, mode: "resend" } }),
+    );
+    await send.click();
+    await expect(page.getByRole("heading", { name: "You’re on the list." })).toBeFocused();
   });
 
   test("home: every suspect shows its own validator error", async ({ page }) => {
@@ -931,9 +1137,14 @@ test.describe("site", () => {
     const requests = countDataRequests(page);
     await chat.getByRole("button", { name: "Show it as bars" }).click();
     await expect(chat.locator(".recharts-bar-rectangle")).toHaveCount(36);
-    await chat.getByRole("button", { name: "Make it a donut" }).click();
-    await expect(chat.getByText(/^Refused\. /)).toBeVisible();
-    await expect(chat.locator(".recharts-bar-rectangle")).toHaveCount(36);
+    for (const [i, crime] of ["Make it a donut", "Make it one big number"].entries()) {
+      await chat.getByRole("button", { name: crime }).click();
+      await expect(chat.getByText(/^Refused\. /)).toBeVisible();
+      await expect(chat.locator(".recharts-bar-rectangle")).toHaveCount(36);
+      await expect(chat.getByRole("listitem").filter({ hasText: "blocked" })).toHaveText(
+        i ? "2 bad charts blocked" : "1 bad chart blocked",
+      );
+    }
     await chat.getByRole("button", { name: "Undo" }).click();
     await expect(chat.locator(".recharts-line")).toHaveCount(3);
     await expect(chat.getByRole("button", { name: "Undo" })).toBeDisabled();

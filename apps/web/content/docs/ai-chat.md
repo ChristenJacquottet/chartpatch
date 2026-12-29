@@ -1,6 +1,6 @@
 ---
 title: AI chat
-description: Zero-row chart tool architecture, replay protection, failure handling, and SDK-agnostic recipes.
+description: Zero-row chart tool architecture, 3-tier privacy dial with streaming PII re-hydration, replay protection, failure handling, and SDK-agnostic recipes.
 ---
 
 # AI chat
@@ -47,6 +47,50 @@ const result = streamText({
 - **Why `tools` is mandatory:** On reload, retry, and follow-up turns, `convertToModelMessages(uiMessages, { tools })` re-applies each tool's `toModelOutput`. Omitting `{ tools }` falls back to serializing the raw UI tool output — exposing every row from earlier turns directly into the model prompt.
 - **Load server-owned history:** Restore `uiMessages` from server storage scoped to the authenticated user rather than trusting client-submitted tool outputs.
 - **Verify with canary leak testing + a positive control:** Seed your synthetic test dataset with distinctive cell values (canaries) and assert across repair, reload, retry, and follow-up turns that zero cell strings appear in any captured model request payload. Then run an offline **positive control** that intentionally calls `convertToModelMessages(uiMessages)` without `{ tools }` and asserts that every planted cell *is* caught — proving your leak detector actually fires.
+
+## 3-tier privacy dial & streaming re-hydration
+
+By default, `chartTool` runs in `privacyMode: "strict-zero-row"` (0 cell values sent to the model). When your app needs narrative explanations over trends or runs against an enterprise ZDR/VPC model, pass `privacyMode` (`"strict-zero-row"` | `"pseudonymized-vault"` | `"aggregated-only"`) into `chartTool(...)` and `chartSystemPrompt(...)`. `toModelOutput` enforces the same mode on both live turns and `convertToModelMessages(uiMessages, { tools })` replays.
+
+With `"pseudonymized-vault"`, create one ephemeral `PrivacyVault` per server session via `createPrivacyVault()`, pass it into `chartTool(...)`, sanitize follow-up user prompts with `vault.sanitizeUserPrompt(...)`, and pipe the streamed LLM output through `vault.createRehydrationStream()` so tokens like `[[E01]]` re-hydrate to real entity names on the fly without exposing real names or exact dollar amounts to the model:
+
+```ts
+import { chartSystemPrompt } from "@chartpatch/agent";
+import { chartTool, createPrivacyVault } from "@chartpatch/ai-sdk";
+import { convertToModelMessages, streamText } from "ai";
+
+const vault = createPrivacyVault();
+
+const tools = {
+  query,
+  chart: chartTool({
+    resolveDataset: (id) => lookupForUser(user, id),
+    privacyMode: "pseudonymized-vault",
+    vault,
+  }),
+};
+
+// On follow-up turns, sanitize user text before converting messages for the model:
+// `vault.sanitizeUserPrompt(userText)` maps known entities to `[[E01]]`, `[[E02]]`, ...
+const result = streamText({
+  model,
+  system: chartSystemPrompt({
+    toolName: "chart",
+    privacyMode: "pseudonymized-vault",
+  }),
+  tools,
+  messages: await convertToModelMessages(uiMessages, { tools }),
+});
+
+// Transparently resolves [[E01]], [[E02]], ... across arbitrary stream chunk boundaries.
+const rehydratedText = result.textStream.pipeThrough(
+  vault.createRehydrationStream(),
+);
+```
+
+- **Custom stream plumbing:** `@chartpatch/agent` also exports `createTokenRehydrationStream` and `createTokenRehydrator` for custom streaming transports outside `PrivacyVault`.
+- **Enterprise ZDR / VPC (`"aggregated-only"`):** Pass `privacyMode: "aggregated-only"` to expose bounded pre-aggregated summary rows (`maxRows`, default `50`) while automatically stripping PII/identifier columns and blocking `grain: "raw"` datasets by default.
+- **Full comparison & security boundary:** See [Privacy](/docs/privacy) for the 3-mode comparison table, relative magnitude normalization (`index`, `sharePct`, `deltaPct`, `rank`), unknown-token fail-closed policies, and compliance guidance.
 
 ## Strict zero-row narration
 
@@ -129,6 +173,8 @@ export async function executeChartCall(
   });
 
   // Render `forUi` in AnswerCard; append ONLY `forModel` to provider message history.
+  // Pass `{ privacyMode, vault }` here (and to `chartToolDescription` / `chartSystemPrompt`)
+  // to opt into `"pseudonymized-vault"` or `"aggregated-only"` with any SDK.
   return {
     forUi: result,
     forModel: summarizeChartToolResult(result),

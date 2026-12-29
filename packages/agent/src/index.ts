@@ -1,6 +1,12 @@
 export { type ChartEdit, ChartEditSchema } from "@chartpatch/core";
 export * from "./events/conversation.js";
-export { chartSystemPrompt, chartToolDescription, chartTypeFields } from "./instructions.js";
+export {
+  type ChartSystemPromptOptions,
+  type ChartToolDescriptionOptions,
+  chartSystemPrompt,
+  chartToolDescription,
+  chartTypeFields,
+} from "./instructions.js";
 export {
   JSON_SCHEMA_NAMES,
   type JsonSchema,
@@ -10,6 +16,36 @@ export {
   toJsonSchema,
   toJsonSchemas,
 } from "./json-schema.js";
+export {
+  type AggregatedDatasetOptions,
+  type AggregatedDatasetSummary,
+  computeMeasureNormalizations,
+  createPrivacyVault,
+  createTokenRehydrationStream,
+  createTokenRehydrator,
+  DEFAULT_PRIVACY_MAX_ROWS,
+  DEFAULT_TOKEN_PREFIX,
+  DEFAULT_UNKNOWN_TOKEN_PLACEHOLDER,
+  isEntityPiiField,
+  isStrictPiiField,
+  type NormalizedMeasureValue,
+  PRIVACY_MODES,
+  type PrivacyMode,
+  PrivacyModeSchema,
+  type PrivacyVault,
+  type PrivacyVaultOptions,
+  type RehydrateOptions,
+  redactInlinePii,
+  shouldStripFieldInAggregatedMode,
+  shouldTokenizeField,
+  summarizeAggregatedDataset,
+  type TokenizeDatasetOptions,
+  type TokenizedCell,
+  type TokenizedDatasetSummary,
+  type TokenizedRow,
+  type TokenRehydrator,
+  type UnknownTokenPolicy,
+} from "./privacy/index.js";
 export * from "./schemas/result.js";
 export { type BuildChartToolResultOptions, buildChartToolResult } from "./tools/build-result.js";
 export {
@@ -23,6 +59,7 @@ export {
   type ModelSafeSuggestion,
   type ModelSafeToolWarning,
   type ModelSafeWarning,
+  type SummarizeChartToolResultOptions,
   sanitizeModelIssueCode,
   sanitizeModelWarningCode,
   summarizeChartToolResult,
