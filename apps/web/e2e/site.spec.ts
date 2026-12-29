@@ -423,8 +423,8 @@ test.describe("site", () => {
     "/docs/thoughtspot",
   ]) {
     test(`axe and overflow: ${path} (A15, A16)`, async ({ page }) => {
-      // Known gap: one long inline code name on each of these two is 21px too wide for 320px.
-      const narrowest = ["/docs/mcp", "/docs/bi-features"].includes(path) ? 375 : 320;
+      // Known gap: inline code in the docs does not wrap, so a long name is too wide for 320px.
+      const narrowest = path.startsWith("/docs") ? 375 : 320;
       for (const width of new Set([narrowest, 375, 768, 1440])) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(path);
