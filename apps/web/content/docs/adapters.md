@@ -210,6 +210,88 @@ try {
 
 Both successful datasets have the same rows: East with quantity `"12"` and records `"2"`, West with quantity `"3"` and records `"1"`. Counts are explicit decimal strings, not floating-point conversions or guessed currency values.
 
+## Supabase
+
+Supabase (`@supabase/supabase-js`) returns plain JSON row arrays along with an optional exact row count when `count: "exact"` is requested. Pass the rows straight into `fromRows`, declare `grain`, `primaryKey`, and explicit units/currencies, and mark `completeness` as `partial` when a `.limit(...)` cap truncates the total row count.
+
+```ts
+import { createClient } from "@supabase/supabase-js";
+import { fromRows } from "@chartpatch/core";
+
+const supabase = createClient(
+  process.env.SUPABASE_URL!,
+  process.env.SUPABASE_ANON_KEY!,
+);
+
+const limit = 100;
+const { data, count, error } = await supabase
+  .from("monthly_region_revenue")
+  .select("month, region, revenue, orders", { count: "exact" })
+  .order("month", { ascending: true })
+  .limit(limit);
+
+if (error) throw error;
+
+const rows = data ?? [];
+const isTruncated = count !== null && count > rows.length;
+
+const result = fromRows(rows, {
+  id: "supabase-monthly-region-revenue",
+  grain: "aggregated",
+  primaryKey: ["month", "region"],
+  completeness: isTruncated
+    ? { status: "partial", totalRows: count, reason: "limit" }
+    : { status: "complete", totalRows: count ?? rows.length },
+  fields: {
+    month: { timeGrain: "month", label: "Month" },
+    revenue: { unit: "currency", currency: "USD", aggregation: "sum" },
+    orders: { unit: "count", aggregation: "count" },
+  },
+});
+
+if (!result.ok) throw new Error(result.issues[0]?.message);
+```
+
+For Postgres RPC functions returning aggregated rows (`supabase.rpc("get_revenue_summary")`), pass the returned `data` array to `fromRows` with the same explicit `grain`, `primaryKey`, `completeness`, and `fields` metadata.
+
+## SQLite
+
+Both `better-sqlite3` and Node's built-in `node:sqlite` (`DatabaseSync`) return row arrays from `.all()`. Pass the rows into `fromRows` with explicit `grain`, `primaryKey`, `completeness`, and units.
+
+```ts
+import { DatabaseSync } from "node:sqlite";
+import { fromRows } from "@chartpatch/core";
+
+const db = new DatabaseSync("analytics.db", { readOnly: true });
+try {
+  const rows = db
+    .prepare(
+      `SELECT region, SUM(amount_cents) AS revenue_cents, COUNT(*) AS orders
+       FROM orders
+       GROUP BY region
+       ORDER BY region`,
+    )
+    .all() as Record<string, unknown>[];
+
+  const result = fromRows(rows, {
+    id: "sqlite-regional-orders",
+    grain: "aggregated",
+    primaryKey: ["region"],
+    completeness: { status: "complete", totalRows: rows.length },
+    fields: {
+      revenue_cents: { unit: "count", label: "Revenue (cents)", aggregation: "sum" },
+      orders: { unit: "count", aggregation: "count" },
+    },
+  });
+
+  if (!result.ok) throw new Error(result.issues[0]?.message);
+} finally {
+  db.close();
+}
+```
+
+If you apply a `LIMIT` in SQLite, also query the total group count (or mark `completeness: { status: "partial", reason: "limit" }` when the result hits the limit) so charts do not imply a complete population.
+
 ## Cube
 
 `fromCubeResponse` reads `annotation.measures`, `annotation.dimensions`, `annotation.timeDimensions`, `query.limit`, `query.timeDimensions`, and `total`. Member keys such as `Orders.revenue` become valid field ids (`Orders_revenue`) while keeping `originalColumnId`. When `query.limit` is reached or `total > data.length`, completeness is marked `partial` with `reason: "limit"`.
