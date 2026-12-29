@@ -1887,6 +1887,7 @@ describe("adapter metadata validation & pass-1 unsafe integer rejection", () => 
     expect(result.value.primaryKey).toEqual(["month", "region"]);
     expect(result.value.completeness).toEqual({
       status: "partial",
+      returnedRows: 2,
       totalRows: 5,
       reason: "limit",
     });
@@ -1916,7 +1917,11 @@ describe("adapter metadata validation & pass-1 unsafe integer rejection", () => 
     if (!result.ok) return;
     expect(result.value.grain).toBe("aggregated");
     expect(result.value.primaryKey).toEqual(["region"]);
-    expect(result.value.completeness).toEqual({ status: "complete", totalRows: 2 });
+    expect(result.value.completeness).toEqual({
+      status: "complete",
+      returnedRows: 2,
+      totalRows: 2,
+    });
     expect(result.value.rows).toHaveLength(2);
     const orders = result.value.fields.find((f) => f.id === "orders");
     expect(orders?.unit).toBe("count");
