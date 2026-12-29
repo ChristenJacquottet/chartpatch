@@ -218,7 +218,7 @@ test.describe("site header", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/docs");
     const nav = page.getByRole("navigation", { name: "Main" });
-    for (const label of ["Docs", "Gallery", "Blocks", "Studio", "Agents", "Cloud"]) {
+    for (const label of ["Docs", "Gallery", "Blocks", "Studio", "Agents"]) {
       await expect(nav.getByRole("link", { name: label, exact: true })).toBeVisible();
     }
     const examplesButton = nav.getByRole("button", { name: "Examples", exact: true });
@@ -266,7 +266,10 @@ test.describe("site header", () => {
 
   test("marks the section you are in, with Agents apart from Docs", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    const current = page.getByRole("navigation", { name: "Main" }).locator('[aria-current="page"]');
+    const current = page
+      .getByRole("banner")
+      .locator('[aria-current="page"]')
+      .filter({ visible: true });
     for (const [path, label] of [
       ["/docs/theming", "Docs"],
       ["/docs/agents", "Agents"],
@@ -369,7 +372,12 @@ test.describe("site header", () => {
       if (width >= 768) {
         await expect(inline.getByRole("button", { name: "Examples", exact: true })).toBeVisible();
         await expect(inline.getByRole("link", { name: "Agents", exact: true })).toBeVisible();
-        await expect(inline.getByRole("link", { name: "Cloud", exact: true })).toBeVisible();
+        // Cloud is a button of its own at the end of the row, not one more link in the list.
+        await expect(inline.getByRole("link", { name: "Cloud" })).toHaveCount(0);
+        const cloud = header.getByRole("link", { name: "Cloud", exact: true });
+        await expect(cloud).toHaveAttribute("href", "/cloud");
+        const right = (await cloud.boundingBox())!;
+        expect(width - right.x - right.width, "space after Cloud").toBeLessThan(24);
         await expect(menu).toBeHidden();
         await inline.getByRole("button", { name: "Examples", exact: true }).click();
         const dropdown = page.getByRole("region", { name: "Examples" });
@@ -478,15 +486,17 @@ test.describe("site", () => {
     for (const [name, href] of [
       ["Get started", "/docs"],
       ["Try Patchboard", "/examples/patchboard"],
-      ["Cloud & talk to the founder", "/cloud"],
+      ["Talk to founder", "/cloud"],
     ] as const)
       await expect(intro.getByRole("link", { name }), name).toHaveAttribute("href", href);
-    // Anything the headline names that nobody can install yet is marked next to it.
-    await expect(
-      intro.getByText(
-        /In development: the vault, aggregated mode, and the Cortex, Genie, and Spotter connectors/,
-      ),
-    ).toBeVisible();
+    // Two short sentences. Vendors go in "Works with", and what is not ready on the dial.
+    const sub = intro.locator("h1 + p");
+    await expect(sub).toHaveText(
+      "Copy-and-own charts, Patchboards, and AI analyst UI. Any warehouse, with a privacy dial.",
+    );
+    expect((await sub.textContent())!.split(/\s+/).length).toBeLessThanOrEqual(16);
+    await expect(intro).not.toContainText("In development");
+    await expect(intro.getByText(/MIT.+14 chart blocks.+Star on GitHub/)).toBeVisible();
     await expect(page.getByRole("contentinfo")).toContainText(
       "Anti-hallucination chart blocks for AI chat and dashboards.",
     );
@@ -495,10 +505,10 @@ test.describe("site", () => {
       await expect(main.getByText(name, { exact: true }).first(), name).toBeVisible();
     // "Works with" lists only what ships. The rest waits on its own line.
     const works = page.getByRole("list", { name: "Works with" });
-    await expect(works.getByText(/Cortex|Genie|Spotter/)).toHaveCount(0);
-    await expect(main.locator("p", { hasText: "Connectors in development:" })).toContainText(
-      "Snowflake Cortex, Databricks Genie, ThoughtSpot Spotter",
-    );
+    for (const name of ["Snowflake Cortex", "Databricks Genie", "BigQuery"])
+      await expect(works.getByText(name, { exact: true }), name).toHaveCount(1);
+    await expect(works.getByText(/Spotter/)).toHaveCount(0);
+    await expect(main.getByText(/^In development: ThoughtSpot Spotter\.$/)).toBeVisible();
     await expect(main.getByRole("link", { name: "Read the adapter notes" })).toHaveAttribute(
       "href",
       "/docs/thoughtspot",
@@ -844,7 +854,7 @@ test.describe("site", () => {
   test("home: the logo strip moves, pauses, and holds still on request", async ({ page }) => {
     await page.goto("/");
     const strip = page.getByRole("list", { name: "Works with" });
-    await expect(strip.getByRole("listitem")).toHaveCount(16);
+    await expect(strip.getByRole("listitem")).toHaveCount(19);
     await page.getByRole("button", { name: "Pause the logo strip" }).focus();
     const x = async () => (await strip.boundingBox())!.x;
     const start = await x();
@@ -983,7 +993,7 @@ test.describe("site", () => {
   }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto("/");
-    const start = page.getByRole("group", { name: "Start with" });
+    const start = page.getByLabel("Start with");
     const command = page.getByRole("region", { name: "Introduction" }).locator("code");
     await expect(command).toHaveText(/\/r\/analytics-workbench\.json$/);
     for (const [label, item] of [
@@ -991,9 +1001,10 @@ test.describe("site", () => {
       ["One chart", "bar-basic"],
       ["Workbench", "analytics-workbench"],
     ] as const) {
-      await start.getByRole("button", { name: label }).click();
+      await start.selectOption(label);
+      // The public registry, wherever this build runs: a preview's own address does not last.
       await expect(command).toHaveText(
-        new RegExp(`^npx shadcn@[\\d.]+ add \\S+/r/${item}\\.json$`),
+        new RegExp(`^npx shadcn@[\\d.]+ add https://chartpatch\\.dev/r/${item}\\.json$`),
       );
       await page
         .getByRole("button", { name: /^(Copy install command|Copied)$/ })
@@ -1002,6 +1013,50 @@ test.describe("site", () => {
       await expect
         .poll(() => page.evaluate(() => navigator.clipboard.readText()))
         .toBe(await command.textContent());
+    }
+  });
+
+  test("home: the hero stays short, on one row where it should", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const [width, height] of [
+      [320, 640],
+      [375, 812],
+      [768, 1024],
+      [1024, 768],
+      [1280, 800],
+      [1440, 900],
+      [1920, 1080],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      const intro = page.getByRole("region", { name: "Introduction" });
+      await page.evaluate(() => document.fonts.ready);
+      const lines = (selector: string) =>
+        intro.locator(selector).evaluate((el) => {
+          const style = getComputedStyle(el);
+          return Math.round(
+            el.getBoundingClientRect().height / Number.parseFloat(style.lineHeight),
+          );
+        });
+      const at = `${width}x${height}`;
+      expect(await lines("h1"), `headline at ${at}`).toBe(3);
+      expect(await lines("h1 + p"), `subhead at ${at}`).toBeLessThanOrEqual(width < 375 ? 3 : 2);
+      const bar = intro.locator("div:has(> code)");
+      expect((await bar.boundingBox())!.height, `install bar at ${at}`).toBeLessThan(50);
+      // The end of the command names the item, so it is never the part that gives way.
+      const [head, tail] = await bar
+        .locator("code > span")
+        .evaluateAll((parts) => parts.map((p) => p.scrollWidth - p.clientWidth));
+      expect(tail, `item name at ${at}`).toBe(0);
+      if (width >= 1280) expect(head, `whole command at ${at}`).toBe(0);
+      // The facts under it take one line and stay clear of the speech bubble.
+      const facts = (await intro
+        .getByText(/14 chart blocks/)
+        .first()
+        .boundingBox())!;
+      expect(facts.height, `facts at ${at}`).toBeLessThan(26);
+      const bubble = (await intro.locator("p[aria-live]").boundingBox())!;
+      if (width <= 900) expect(facts.y + facts.height, `bubble at ${at}`).toBeLessThan(bubble.y);
     }
   });
 

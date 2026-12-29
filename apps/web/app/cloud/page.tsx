@@ -17,7 +17,7 @@ const FREE = [
   "14 chart blocks and four product blocks, copied into your repo",
   "Chart validation, with errors the model can repair",
   "Zero-Row mode for the AI SDK, assistant-ui, and MCP",
-  "Adapters for Postgres, Prisma, DuckDB, Cube, and Metabase",
+  "Adapters for Postgres, Snowflake, Databricks Genie, BigQuery, Cube, and more",
 ];
 const CLOUD = [
   "A privacy proxy with a token vault and an audit log",
@@ -44,9 +44,9 @@ const PILLARS: { icon: IconName; title: string; what: string; today: string }[] 
   {
     icon: "dataset",
     title: "Managed connectors and signed embeds",
-    what: "Hosted connections to ThoughtSpot Spotter, Snowflake Cortex Analyst, Databricks Genie, Cube, and Postgres, with an embed token signed for each viewer.",
+    what: "Hosted connections to Snowflake Cortex Analyst, Databricks Genie, BigQuery, ThoughtSpot Spotter, Cube, and Postgres, with an embed token signed for each viewer.",
     today:
-      "Postgres and Cube adapters are open source. The ThoughtSpot adapter is experimental and tested on fixtures only. Cortex and Genie are in development.",
+      "The Snowflake, Databricks Genie, BigQuery, Postgres, and Cube adapters are open source. The ThoughtSpot adapter is experimental and tested on fixtures only. Hosting and signed embeds are in development.",
   },
   {
     icon: "ask",

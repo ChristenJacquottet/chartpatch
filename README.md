@@ -34,10 +34,10 @@ The vault lowers what a model provider can learn; it is not anonymization. Someo
 
 ### Works with
 
-| | Ships today | In development |
+| | Open source today | In development |
 | --- | --- | --- |
 | **AI** | Vercel AI SDK, `assistant-ui`, MCP Apps, and the OpenAI, Anthropic, and Gemini SDKs | |
-| **Data** | Postgres, Drizzle, Prisma, DuckDB, Arrow, Cube, Metabase | Snowflake Cortex, Databricks Genie, ThoughtSpot Spotter (experimental adapter, tested on fixtures only) |
+| **Data** | Postgres, Snowflake (SQL API and Cortex Analyst), Databricks Genie, BigQuery, Drizzle, Prisma, DuckDB, Arrow, Cube, Metabase | ThoughtSpot Spotter (experimental adapter, tested on fixtures only) |
 
 Everything in this repository is MIT and stays free. [Chartpatch Cloud](https://chartpatch.dev/cloud), in early access, is for teams who would rather not run the privacy proxy, audit log, and connectors themselves.
 
@@ -122,7 +122,7 @@ flowchart LR
 The model can repair its spec, omit it so Chartpatch suggests fitting charts, or fall back to an authorized exact-value table if repairs stall.
 
 - **Edit without refetching.** Switching a card with *"Show it as bars"* updates `ChartSpec` locally with zero data requests and a 10-step Undo stack. Try it live in the **[Analytics Workbench](https://chartpatch.dev/examples/workbench)** with a built-in Prompt Inspector (`rows sent to model: 0`) and 5 interactive Chart Crimes.
-- **Universal data & BI adapters (`@chartpatch/core/adapters`).** Feed Postgres (`pg`), Drizzle, Prisma, DuckDB, Arrow/columnar payloads, Cube, or Metabase results straight into validated `ChartDataset`s in 3 lines with zero extra runtime dependencies (`fromRows`, `fromColumnar`, `fromCubeResponse`, `fromMetabaseDataset` — see [adapters docs](apps/web/content/docs/adapters.md)).
+- **Universal data & BI adapters (`@chartpatch/core/adapters`).** Feed Postgres (`pg`), Snowflake, Databricks Genie, BigQuery, Drizzle, Prisma, DuckDB, Arrow/columnar payloads, Cube, or Metabase results straight into validated `ChartDataset`s in 3 lines with zero extra runtime dependencies (`fromRows`, `fromColumnar`, `fromSnowflakeResult`, `fromDatabricksGenieResult`, `fromBigQueryResult`, `fromCubeResponse`, `fromMetabaseDataset` — see [adapters docs](apps/web/content/docs/adapters.md)).
 - **Deterministic server-side insights (`summarizeInsights` + `chart-insights`).** Browser users get exact, locale-formatted callout pills (leaders, complete additive shares, temporal trends, conversion drop-offs, outliers, null disclosures) while the model receives strictly row-free `modelDescriptors` only.
 - **Zero-row MCP Apps server (`@chartpatch/mcp`).** Expose `chart_propose`, `chart_suggest`, `chart_edit`, and `chart_insights` to Claude Desktop, Cursor, and VS Code over stdio or Streamable HTTP with CSP-safe, HTML-escaped `ui://chartpatch/chart/<resultId>` interactive views and zero rows sent to the model ([MCP docs](apps/web/content/docs/mcp.md)).
 - **Verifiable offline.** `pnpm eval:recovery` runs 10 bad-spec classes through the real tool, validators, and AI SDK loop, then scans every prompt for planted canary cells ([eval](packages/ai-sdk/test/recovery.eval.test.ts)). `pnpm benchmark` runs an 18-case offline comparison against schema-only validation, plus opt-in live runs across OpenAI, Anthropic, Gemini, OpenAI-compatible endpoints, and Vercel AI Gateway ([benchmark guide](packages/ai-sdk/examples/README.md#benchmark)). Both offline suites use scripted proposals — they verify the validation and leak contract, not a specific LLM's accuracy.
@@ -240,4 +240,4 @@ If Chartpatch is useful to you, a star on GitHub helps others find it. Feedback,
 
 ---
 
-ThoughtSpot, the ThoughtSpot logo, Spotter, and other ThoughtSpot marks are trademarks or registered trademarks of ThoughtSpot, Inc. in the United States and other countries. Chartpatch is not affiliated with or endorsed by ThoughtSpot, Inc. Snowflake, Databricks, Cube, and the other product names in this file are trademarks of their owners, who do not endorse Chartpatch either.
+ThoughtSpot, the ThoughtSpot logo, Spotter, and other ThoughtSpot marks are trademarks or registered trademarks of ThoughtSpot, Inc. in the United States and other countries. Chartpatch is not affiliated with or endorsed by ThoughtSpot, Inc. Snowflake, Databricks, Google BigQuery, Cube, and the other product names in this file are trademarks of their owners, who do not endorse Chartpatch either.

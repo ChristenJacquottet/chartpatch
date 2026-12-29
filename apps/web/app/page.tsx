@@ -143,7 +143,11 @@ export default function Home() {
           { item: "analytics-workbench", label: "Workbench" },
           { item: "analytics-chat", label: "AI chat" },
           { item: "bar-basic", label: "One chart" },
-        ].map((starter) => ({ ...starter, command: urlInstallCommand(starter.item) }))}
+        ].map((starter) => ({
+          ...starter,
+          // Always the public registry: a preview's own address is long, and gone after a while.
+          command: urlInstallCommand(starter.item, "npx", PRODUCTION_ORIGIN),
+        }))}
         bookingUrl={founderBookingUrl()}
       />
       <TwoViews total={total} bands={bands} sees={sees} />

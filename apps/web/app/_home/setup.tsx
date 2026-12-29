@@ -93,10 +93,10 @@ export function Deeper() {
         </div>
         <p className={s.fine}>
           Every demo runs on synthetic sample data, with no signup and no API key. Bring your own
-          source: <Link href="/docs/adapters">adapters</Link> turn Postgres, Prisma, DuckDB, Cube,
-          and Metabase results into a validated ChartDataset in a few lines. Connectors for
-          Snowflake Cortex and Databricks Genie are in development. An experimental adapter for
-          ThoughtSpot® data is in the repository, tested on fixtures only, and is not part of v0.1.{" "}
+          source: <Link href="/docs/adapters">adapters</Link> turn Postgres, Snowflake, Databricks
+          Genie, BigQuery, Prisma, DuckDB, Cube, and Metabase results into a validated ChartDataset
+          in a few lines. An experimental adapter for ThoughtSpot® data is in the repository, tested
+          on fixtures only, and is not part of v0.1.{" "}
           <Link href="/docs/thoughtspot">Read the adapter notes</Link>, or the deep dives on the{" "}
           <Link href="/blog">Chartpatch Blog</Link>. Want us to run the hard parts?{" "}
           <Link href="/cloud">Chartpatch Cloud</Link> is in early access.

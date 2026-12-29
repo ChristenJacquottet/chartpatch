@@ -30,6 +30,9 @@ const STACK: { name: string; art?: LogoArt; drawn?: boolean }[] = [
   { name: "MCP Apps" },
   { name: "Postgres" },
   { name: "Prisma" },
+  { name: "Snowflake Cortex" },
+  { name: "Databricks Genie" },
+  { name: "BigQuery" },
   { name: "DuckDB" },
   { name: "Cube" },
   { name: "shadcn/ui", art: SHADCN },
@@ -43,8 +46,8 @@ const STACK: { name: string; art?: LogoArt; drawn?: boolean }[] = [
   { name: "Zod", art: ZOD },
 ];
 
-/** Being built. The Spotter adapter is in the repository, tested on fixtures only. */
-const NEXT = ["Snowflake Cortex", "Databricks Genie", "ThoughtSpot Spotter"];
+/** Being built: its adapter is in the repository, tested on fixtures only. */
+const NEXT = "ThoughtSpot Spotter";
 
 /** A band of logos that runs around the page like a strap. */
 export function LogoStrip() {
@@ -73,7 +76,7 @@ export function LogoStrip() {
         </button>
       </div>
       <p className={s.next}>
-        <b>Connectors in development:</b> {NEXT.join(", ")}.
+        <b>In development:</b> {NEXT}.
       </p>
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { Live, type Stage } from "@/components/brand/live";
@@ -30,6 +31,8 @@ const LINES = [
   "Vault on: Kestrel Studio became [[E01]].",
   "14 chart blocks, zero iframes.",
 ];
+/** Between the facts under the install command, with en spaces around it. */
+const DOT = "\u2002·\u2002";
 const NOPE = "Raw rows? Not past this door.";
 
 const ZZZ = "Zzz. Wake me when there’s a chart.";
@@ -68,6 +71,8 @@ export function Hero({
   bookingUrl: string | null;
 }) {
   const [starter, setStarter] = React.useState(starters[0]!);
+  // Where room is short the front of the command gives way: the end says what gets installed.
+  const tail = starter.command.lastIndexOf("/r/");
   const [hiding, setHiding] = React.useState(false);
   const [landed, setLanded] = React.useState(false);
   const [asleep, setAsleep] = React.useState(false);
@@ -118,10 +123,8 @@ export function Hero({
             &amp; embedded BI.
           </h1>
           <p className={s.sub}>
-            Copy-and-own charts, right-click Patchboards, and AI analyst UI for Postgres, Snowflake
-            Cortex, Databricks Genie, ThoughtSpot Spotter, and the Vercel AI SDK. Every chart is
-            validated, and a privacy dial sets what the model reads: Zero-Row, Pseudonymized Vault,
-            or Aggregated.
+            Copy-and-own charts, Patchboards, and AI analyst UI. <br className={s.roomy} />
+            Any warehouse, with a privacy dial.
           </p>
           <div className={s.btns}>
             <Link className={s.btn} href="/docs">
@@ -132,50 +135,48 @@ export function Hero({
             </Link>
             {bookingUrl ? (
               <a className={s.talk} href={bookingUrl}>
-                Talk to the founder
+                Talk to founder <ArrowRight aria-hidden="true" className={s.arrow} />
               </a>
             ) : (
               <Link className={s.talk} href="/cloud">
-                Cloud &amp; talk to the founder
+                Talk to founder <ArrowRight aria-hidden="true" className={s.arrow} />
               </Link>
             )}
           </div>
           <div className={s.quick}>
-            <fieldset>
-              <legend className="sr-only">Start with</legend>
-              {starters.map((option) => (
-                <button
-                  key={option.item}
-                  type="button"
-                  className={s.pick}
-                  aria-pressed={option === starter}
-                  onClick={() => setStarter(option)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </fieldset>
-            <div>
-              <code>{starter.command}</code>
-              <CopyButton
-                text={starter.command}
-                label="Copy install command"
-                compact
-                trackInstallCopy={{ item: starter.item, surface: "home-hero" }}
-              />
-            </div>
+            <code>
+              <span>{starter.command.slice(0, tail)}</span>
+              <span>{starter.command.slice(tail)}</span>
+            </code>
+            <CopyButton
+              text={starter.command}
+              label="Copy install command"
+              compact
+              trackInstallCopy={{ item: starter.item, surface: "home-hero" }}
+            />
+            <span className={s.more}>
+              <ChevronDown aria-hidden="true" />
+              <select
+                aria-label="Start with"
+                value={starter.item}
+                onChange={(e) => setStarter(starters.find((o) => o.item === e.target.value)!)}
+              >
+                {starters.map((option) => (
+                  <option key={option.item} value={option.item}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </span>
           </div>
           <p className={s.small}>
-            Open source, MIT, v0.1 preview.{" "}
+            <span className={s.extra}>Open source{DOT}</span>MIT{DOT}14 chart blocks{DOT}
             <GitHubLink
               location="hero"
-              className="font-semibold whitespace-nowrap underline underline-offset-4 max-[359px]:hidden"
+              className="font-semibold underline-offset-4 hover:underline"
             >
               <span aria-hidden="true">★ </span>Star on GitHub
             </GitHubLink>
-            <br />
-            In development: the vault, aggregated mode, and the Cortex, Genie, and Spotter
-            connectors.
           </p>
         </div>
       </div>
