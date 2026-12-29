@@ -3,6 +3,7 @@ import {
   type BigQueryQueryResultsPayload,
   type ChartSpec,
   type DatabricksGenieQueryResult,
+  formatValue,
   fromBigQueryResult,
   fromDatabricksGenieResult,
   fromSnowflakeResult,
@@ -103,6 +104,10 @@ describe("fromSnowflakeResult", () => {
     const res = fromSnowflakeResult(payload, {
       id: "sf-regional-sales",
       grain: "aggregated",
+      fields: {
+        // Explicit field timeZone required for timezone-naive TIMESTAMP_NTZ (SPEC §7.1).
+        EVENT_NTZ: { timeZone: "America/New_York" },
+      },
       retrievedAt: FIXED_TIME,
     });
 
@@ -122,7 +127,11 @@ describe("fromSnowflakeResult", () => {
       originalColumnId: "Region Name",
     });
     expect(byId.get("REPORT_DATE")).toMatchObject({ type: "date", role: "dimension" });
-    expect(byId.get("EVENT_NTZ")).toMatchObject({ type: "datetime", role: "dimension" });
+    expect(byId.get("EVENT_NTZ")).toMatchObject({
+      type: "datetime",
+      role: "dimension",
+      timeZone: "America/New_York",
+    });
     expect(byId.get("EVENT_LTZ")).toMatchObject({ type: "datetime", role: "dimension" });
     expect(byId.get("EVENT_TZ")).toMatchObject({ type: "datetime", role: "dimension" });
     expect(byId.get("IS_VERIFIED")).toMatchObject({ type: "boolean", role: "dimension" });
@@ -148,7 +157,7 @@ describe("fromSnowflakeResult", () => {
     expect(res.value.rows[0]).toEqual({
       Region_Name: "North America",
       REPORT_DATE: "2026-01-01",
-      EVENT_NTZ: "2026-01-01T00:00:00Z",
+      EVENT_NTZ: "2026-01-01T00:00:00",
       EVENT_LTZ: "2026-01-01T00:00:00.25Z",
       EVENT_TZ: "2025-01-01T01:00:00.123456789+01:00",
       IS_VERIFIED: true,
@@ -185,15 +194,15 @@ describe("fromSnowflakeResult", () => {
       CUSTOMER_ID: 10003,
     });
 
-    // Cortex Analyst provenance preserved cleanly in dataset.source.
+    // Cortex Analyst provenance preserved cleanly without leaking raw SQL into resourceLabel.
     expect(res.value.source).toEqual({
       provider: "custom",
       retrievedAt: FIXED_TIME,
       resourceRef: "cortex-req-75d343ee-699c-483f",
       modelLabel: "Snowflake Cortex Analyst (verified: Regional Revenue Summary)",
-      resourceLabel:
-        "SELECT region, report_date, event_ntz, event_ltz, event_tz, is_verified, order_count, big_counter, exact_revenue, conversion_rate, customer_id FROM analytics.public.sales_summary",
+      resourceLabel: "Snowflake Cortex Analyst",
     });
+    expect(JSON.stringify(res.value)).not.toContain("SELECT region");
     expect(res.value.completeness).toEqual({
       status: "complete",
       returnedRows: 3,
@@ -269,6 +278,7 @@ describe("fromSnowflakeResult", () => {
       provider: "custom",
       resourceRef: "01b8a42c-multi-part",
       modelLabel: "Snowflake SQL",
+      resourceLabel: "Snowflake query",
     });
 
     // Partial result must refuse donut chart and warn on bar chart.
@@ -523,7 +533,7 @@ describe("fromDatabricksGenieResult", () => {
               "9007199254740995",
               null,
               null,
-              "2026-01-02 09:15:00",
+              "2026-01-02 09:15:00+00:00",
               "false",
             ],
             ["APAC", "2026-01-03", null, "42", "0", "1.5E2", null, null],
@@ -605,7 +615,7 @@ describe("fromDatabricksGenieResult", () => {
       event_count: "9007199254740995",
       small_orders: null,
       ratio: null,
-      updated_at: "2026-01-02T09:15:00Z",
+      updated_at: "2026-01-02T09:15:00+00:00",
       is_active: false,
     });
     expect(res.value.rows[2]).toEqual({
@@ -951,6 +961,10 @@ describe("fromBigQueryResult", () => {
     const res = fromBigQueryResult(bqPayload, {
       id: "bq-enterprise-sales",
       grain: "aggregated",
+      fields: {
+        // Explicit field timeZone required for timezone-naive BigQuery DATETIME (SPEC §7.1).
+        local_dt: { timeZone: "America/Los_Angeles" },
+      },
       retrievedAt: FIXED_TIME,
     });
 
@@ -978,6 +992,7 @@ describe("fromBigQueryResult", () => {
       type: "datetime",
       role: "dimension",
       nullable: true,
+      timeZone: "America/Los_Angeles",
     });
     expect(byId.get("is_enterprise")).toMatchObject({
       type: "boolean",
@@ -1019,7 +1034,7 @@ describe("fromBigQueryResult", () => {
       region: "North America",
       report_date: "2026-01-01",
       event_ts: "2026-01-01T00:00:00Z",
-      local_dt: "2026-01-01T08:30:00Z",
+      local_dt: "2026-01-01T08:30:00",
       is_enterprise: true,
       order_count: 512,
       event_seq: "9007199254740993",
@@ -1032,7 +1047,7 @@ describe("fromBigQueryResult", () => {
       region: "EMEA",
       report_date: "2026-01-02",
       event_ts: "2025-01-01T00:00:00Z",
-      local_dt: "2026-01-02T14:45:30Z",
+      local_dt: "2026-01-02T14:45:30",
       is_enterprise: false,
       order_count: null,
       event_seq: "9007199254740995",
@@ -1153,20 +1168,21 @@ describe("fromBigQueryResult", () => {
       reason: "limit",
     });
 
-    // 3. BigQuery omits `rows` completely when 0 rows match.
+    // 3. Real BigQuery tabledata.list envelope omits both `schema` and `rows` when 0 rows match.
     const zeroRows = fromBigQueryResult(
       {
         kind: "bigquery#tableDataList",
-        jobComplete: true,
         totalRows: "0",
+      },
+      {
         schema: {
           fields: [
             { name: "region", type: "STRING", mode: "REQUIRED" },
             { name: "amount", type: "BIGNUMERIC", mode: "NULLABLE" },
           ],
         },
+        retrievedAt: FIXED_TIME,
       },
-      { retrievedAt: FIXED_TIME },
     );
     expect(zeroRows.ok).toBe(true);
     if (!zeroRows.ok) return;
@@ -1234,15 +1250,14 @@ describe("fromBigQueryResult", () => {
     });
   });
 
-  it("supports useInt64Timestamp microseconds, ISO8601_STRING timestamps, and explicit DATETIME timeZone", () => {
-    const res = fromBigQueryResult(
+  it("supports explicit useInt64Timestamp microseconds, ISO8601_STRING timestamps, and explicit DATETIME timeZone", () => {
+    const int64Res = fromBigQueryResult(
       {
         jobComplete: true,
         totalRows: "2",
         schema: {
           fields: [
             { name: "ts_us", type: "TIMESTAMP" },
-            { name: "ts_iso", type: "TIMESTAMP" },
             { name: "wall_dt", type: "DATETIME" },
           ],
         },
@@ -1250,41 +1265,57 @@ describe("fromBigQueryResult", () => {
           {
             f: [
               { v: "1735689600000000" }, // useInt64Timestamp microseconds -> 2025-01-01T00:00:00Z
-              { v: "2026-01-01 12:00:00 UTC" },
               { v: "2026-01-01T09:00:00" },
             ],
           },
           {
             f: [
               { v: "1735689600123456" }, // 2025-01-01T00:00:00.123456Z
-              { v: "2026-01-02T12:00:00.5Z" },
               { v: "2026-01-02T09:00:00" },
             ],
           },
         ],
       },
       {
+        useInt64Timestamp: true,
         fields: { wall_dt: { timeZone: "Europe/Berlin" } },
         retrievedAt: FIXED_TIME,
       },
     );
 
-    expect(res.ok).toBe(true);
-    if (!res.ok) return;
-    expect(validateDataset(res.value).ok).toBe(true);
-    expect(res.value.rows).toEqual([
+    expect(int64Res.ok).toBe(true);
+    if (!int64Res.ok) return;
+    expect(validateDataset(int64Res.value).ok).toBe(true);
+    expect(int64Res.value.rows).toEqual([
       {
         ts_us: "2025-01-01T00:00:00Z",
-        ts_iso: "2026-01-01T12:00:00Z",
         wall_dt: "2026-01-01T09:00:00",
       },
       {
         ts_us: "2025-01-01T00:00:00.123456Z",
-        ts_iso: "2026-01-02T12:00:00.5Z",
         wall_dt: "2026-01-02T09:00:00",
       },
     ]);
-    expect(res.value.fields[2]?.timeZone).toBe("Europe/Berlin");
+    expect(int64Res.value.fields[1]?.timeZone).toBe("Europe/Berlin");
+
+    const isoRes = fromBigQueryResult(
+      {
+        jobComplete: true,
+        totalRows: "2",
+        schema: { fields: [{ name: "ts_iso", type: "TIMESTAMP" }] },
+        rows: [{ f: [{ v: "2026-01-01 12:00:00 UTC" }] }, { f: [{ v: "2026-01-02T12:00:00.5Z" }] }],
+      },
+      {
+        timestampOutputFormat: "ISO8601_STRING",
+        retrievedAt: FIXED_TIME,
+      },
+    );
+    expect(isoRes.ok).toBe(true);
+    if (!isoRes.ok) return;
+    expect(isoRes.value.rows).toEqual([
+      { ts_iso: "2026-01-01T12:00:00Z" },
+      { ts_iso: "2026-01-02T12:00:00.5Z" },
+    ]);
   });
 
   it("rejects jobComplete: false, nested RECORD/REPEATED fields, and malformed BigQuery payloads cleanly", () => {
@@ -1365,5 +1396,537 @@ describe("fromBigQueryResult", () => {
         }),
       ),
     ).toContain("non-finite-number");
+  });
+});
+
+describe("PR #53 review regressions (B1-B6 and nits)", () => {
+  it("B1: decodes BigQuery integer timestamps consistently by explicit option (including positive and negative near-epoch microseconds)", () => {
+    const nearEpochUs = fromBigQueryResult(
+      {
+        jobComplete: true,
+        totalRows: "6",
+        schema: { fields: [{ name: "ts", type: "TIMESTAMP" }] },
+        rows: [
+          { f: [{ v: "1000000" }] }, // +1s in microseconds -> 1970-01-01T00:00:01Z
+          { f: [{ v: "-1000000" }] }, // -1s in microseconds -> 1969-12-31T23:59:59Z
+          { f: [{ v: "-500000" }] }, // -0.5s in microseconds -> 1969-12-31T23:59:59.5Z
+          { f: [{ v: "1" }] }, // +1us -> 1970-01-01T00:00:00.000001Z
+          { f: [{ v: "-1" }] }, // -1us -> 1969-12-31T23:59:59.999999Z
+          { f: [{ v: "0" }] },
+        ],
+      },
+      { useInt64Timestamp: true, retrievedAt: FIXED_TIME },
+    );
+
+    expect(nearEpochUs.ok).toBe(true);
+    if (!nearEpochUs.ok) return;
+    expect(validateDataset(nearEpochUs.value).ok).toBe(true);
+    expect(nearEpochUs.value.rows).toEqual([
+      { ts: "1970-01-01T00:00:01Z" },
+      { ts: "1969-12-31T23:59:59Z" },
+      { ts: "1969-12-31T23:59:59.5Z" },
+      { ts: "1970-01-01T00:00:00.000001Z" },
+      { ts: "1969-12-31T23:59:59.999999Z" },
+      { ts: "1970-01-01T00:00:00Z" },
+    ]);
+
+    // Equivalent `timestampOutputFormat: "INT64"` option produces identical results.
+    const byFormat = fromBigQueryResult(
+      {
+        jobComplete: true,
+        totalRows: "1",
+        schema: { fields: [{ name: "ts", type: "TIMESTAMP" }] },
+        rows: [{ f: [{ v: "1000000" }] }],
+      },
+      { timestampOutputFormat: "INT64", retrievedAt: FIXED_TIME },
+    );
+    expect(byFormat.ok).toBe(true);
+    if (!byFormat.ok) return;
+    expect(byFormat.value.rows[0]?.ts).toBe("1970-01-01T00:00:01Z");
+
+    // Default FLOAT64 mode interprets "1000000" as epoch seconds (not microseconds) and rejects
+    // out-of-range 16-digit microseconds instead of guessing via magnitude heuristic.
+    const defaultSec = fromBigQueryResult(
+      {
+        jobComplete: true,
+        totalRows: "1",
+        schema: { fields: [{ name: "ts", type: "TIMESTAMP" }] },
+        rows: [{ f: [{ v: "1000000" }] }],
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+    expect(defaultSec.ok).toBe(true);
+    if (!defaultSec.ok) return;
+    expect(defaultSec.value.rows[0]?.ts).toBe("1970-01-12T13:46:40Z");
+
+    const unconfiguredMicros = fromBigQueryResult(
+      {
+        jobComplete: true,
+        totalRows: "1",
+        schema: { fields: [{ name: "ts", type: "TIMESTAMP" }] },
+        rows: [{ f: [{ v: "1735689600000000" }] }],
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+    expect(unconfiguredMicros.ok).toBe(false);
+    expect(issueCodes(unconfiguredMicros)).toContain("invalid-value");
+
+    // Conflicting timestamp options are rejected with invalid-metadata.
+    const conflicting = fromBigQueryResult(
+      {
+        jobComplete: true,
+        totalRows: "1",
+        schema: { fields: [{ name: "ts", type: "TIMESTAMP" }] },
+        rows: [{ f: [{ v: "1000000" }] }],
+      },
+      { useInt64Timestamp: true, timestampOutputFormat: "FLOAT64", retrievedAt: FIXED_TIME },
+    );
+    expect(conflicting.ok).toBe(false);
+    expect(issueCodes(conflicting)).toContain("invalid-metadata");
+  });
+
+  it("B2: supports real BigQuery tabledata.list REST envelopes (omitting schema) via options.schema", () => {
+    const emptyTableData = fromBigQueryResult(
+      { kind: "bigquery#tableDataList", totalRows: "0" },
+      {
+        schema: {
+          fields: [
+            { name: "region", type: "STRING", mode: "REQUIRED" },
+            { name: "revenue", type: "NUMERIC", mode: "NULLABLE" },
+          ],
+        },
+        retrievedAt: FIXED_TIME,
+      },
+    );
+    expect(emptyTableData.ok).toBe(true);
+    if (!emptyTableData.ok) return;
+    expect(validateDataset(emptyTableData.value).ok).toBe(true);
+    expect(emptyTableData.value.rows).toEqual([]);
+    expect(emptyTableData.value.completeness).toEqual({
+      status: "complete",
+      returnedRows: 0,
+      totalRows: 0,
+    });
+    expect(emptyTableData.value.source.modelLabel).toBe("BigQuery TableData");
+
+    // Array shorthand for options.schema with real tabledata.list rows and pageToken.
+    const pagedTableData = fromBigQueryResult(
+      {
+        kind: "bigquery#tableDataList",
+        totalRows: "10",
+        pageToken: "NEXT_TD_PAGE",
+        rows: [{ f: [{ v: "East" }, { v: "1250.75" }] }],
+      },
+      {
+        schema: [
+          { name: "region", type: "STRING", mode: "REQUIRED" },
+          { name: "revenue", type: "NUMERIC", mode: "NULLABLE" },
+        ],
+        retrievedAt: FIXED_TIME,
+      },
+    );
+    expect(pagedTableData.ok).toBe(true);
+    if (!pagedTableData.ok) return;
+    expect(pagedTableData.value.rows).toEqual([{ region: "East", revenue: "1250.75" }]);
+    expect(pagedTableData.value.completeness).toEqual({
+      status: "partial",
+      returnedRows: 1,
+      totalRows: 10,
+      reason: "limit",
+    });
+
+    // Without payload.schema or options.schema, fails cleanly with actionable invalid-input.
+    const missingSchema = fromBigQueryResult({
+      kind: "bigquery#tableDataList",
+      totalRows: "0",
+    });
+    expect(missingSchema.ok).toBe(false);
+    expect(issueCodes(missingSchema)).toEqual(["invalid-input"]);
+    if (!missingSchema.ok) {
+      expect(missingSchema.issues[0]?.message).toContain("options.schema");
+    }
+  });
+
+  it("B3: preserves timezone-naive wall-clock values without fabricating UTC across Snowflake, Databricks, and BigQuery", () => {
+    // 1. Snowflake TIMESTAMP_NTZ "0.000000000" must NOT fabricate "1970-01-01T00:00:00Z".
+    const sfNoTz = fromSnowflakeResult(
+      {
+        resultSetMetaData: {
+          numRows: 1,
+          rowType: [{ name: "WALL_TS", type: "timestamp_ntz" }],
+        },
+        data: [["0.000000000"]],
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+    expect(sfNoTz.ok).toBe(false);
+    expect(issueCodes(sfNoTz)).toContain("invalid-value");
+
+    const sfWithTz = fromSnowflakeResult(
+      {
+        resultSetMetaData: {
+          numRows: 1,
+          rowType: [{ name: "WALL_TS", type: "timestamp_ntz" }],
+        },
+        data: [["0.000000000"]],
+      },
+      { fields: { WALL_TS: { timeZone: "America/Chicago" } }, retrievedAt: FIXED_TIME },
+    );
+    expect(sfWithTz.ok).toBe(true);
+    if (!sfWithTz.ok) return;
+    expect(sfWithTz.value.rows[0]?.WALL_TS).toBe("1970-01-01T00:00:00");
+    expect(formatValue(sfWithTz.value.fields[0]!, sfWithTz.value.rows[0]?.WALL_TS)).toContain(
+      "(America/Chicago)",
+    );
+
+    // 2. Databricks TIMESTAMP_NTZ "2026-01-01 09:00:00" must NOT fabricate "2026-01-01T09:00:00Z".
+    const dbxNoTz = fromDatabricksGenieResult(
+      {
+        manifest: {
+          total_row_count: 1,
+          schema: { columns: [{ name: "wall_ts", type_name: "TIMESTAMP_NTZ" }] },
+        },
+        result: { data_array: [["2026-01-01 09:00:00"]] },
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+    expect(dbxNoTz.ok).toBe(false);
+    expect(issueCodes(dbxNoTz)).toContain("invalid-value");
+
+    const dbxWithTz = fromDatabricksGenieResult(
+      {
+        manifest: {
+          total_row_count: 1,
+          schema: { columns: [{ name: "wall_ts", type_name: "TIMESTAMP_NTZ" }] },
+        },
+        result: { data_array: [["2026-01-01 09:00:00"]] },
+      },
+      { fields: { wall_ts: { timeZone: "Asia/Tokyo" } }, retrievedAt: FIXED_TIME },
+    );
+    expect(dbxWithTz.ok).toBe(true);
+    if (!dbxWithTz.ok) return;
+    expect(dbxWithTz.value.rows[0]?.wall_ts).toBe("2026-01-01T09:00:00");
+    expect(dbxWithTz.value.fields[0]?.timeZone).toBe("Asia/Tokyo");
+
+    // 3. BigQuery DATETIME "2026-01-01T09:00:00" must NOT fabricate "2026-01-01T09:00:00Z".
+    const bqNoTz = fromBigQueryResult(
+      {
+        jobComplete: true,
+        totalRows: "1",
+        schema: { fields: [{ name: "wall_dt", type: "DATETIME" }] },
+        rows: [{ f: [{ v: "2026-01-01T09:00:00" }] }],
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+    expect(bqNoTz.ok).toBe(false);
+    expect(issueCodes(bqNoTz)).toContain("invalid-value");
+
+    const bqWithTz = fromBigQueryResult(
+      {
+        jobComplete: true,
+        totalRows: "1",
+        schema: { fields: [{ name: "wall_dt", type: "DATETIME" }] },
+        rows: [{ f: [{ v: "2026-01-01T09:00:00" }] }],
+      },
+      { fields: { wall_dt: { timeZone: "Europe/Paris" } }, retrievedAt: FIXED_TIME },
+    );
+    expect(bqWithTz.ok).toBe(true);
+    if (!bqWithTz.ok) return;
+    expect(bqWithTz.value.rows[0]?.wall_dt).toBe("2026-01-01T09:00:00");
+    expect(bqWithTz.value.fields[0]?.timeZone).toBe("Europe/Paris");
+  });
+
+  it("B4: treats Databricks next_chunk_internal_link and nonzero chunk_index as partial and rejects inconsistent inline row_count", () => {
+    const withNextLink = fromDatabricksGenieResult(
+      {
+        manifest: {
+          schema: { columns: [{ name: "x", type_name: "LONG" }] },
+        },
+        result: {
+          data_array: [["42"]],
+          next_chunk_internal_link: "/api/2.0/sql/statements/x/result/chunks/1",
+        },
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+    expect(withNextLink.ok).toBe(true);
+    if (!withNextLink.ok) return;
+    expect(withNextLink.value.completeness).toEqual({
+      status: "partial",
+      returnedRows: 1,
+      reason: "pagination",
+    });
+
+    const nonZeroChunk = fromDatabricksGenieResult(
+      {
+        manifest: {
+          schema: { columns: [{ name: "x", type_name: "LONG" }] },
+        },
+        result: {
+          data_array: [["42"]],
+          chunk_index: 1,
+        },
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+    expect(nonZeroChunk.ok).toBe(true);
+    if (!nonZeroChunk.ok) return;
+    expect(nonZeroChunk.value.completeness).toEqual({
+      status: "partial",
+      returnedRows: 1,
+      reason: "pagination",
+    });
+
+    const badInlineRowCount = fromDatabricksGenieResult(
+      {
+        manifest: {
+          schema: { columns: [{ name: "x", type_name: "LONG" }] },
+        },
+        result: {
+          data_array: [["42"]],
+          row_count: 2,
+        },
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+    expect(badInlineRowCount.ok).toBe(false);
+    expect(issueCodes(badInlineRowCount)).toEqual(["invalid-metadata"]);
+    if (!badInlineRowCount.ok) {
+      expect(badInlineRowCount.issues[0]?.path).toEqual(["result", "row_count"]);
+    }
+  });
+
+  it("B5: defaults completeness.status to unknown across all 3 adapters when totals and pagination evidence are absent", () => {
+    const sfUnknown = fromSnowflakeResult(
+      {
+        resultSetMetaData: {
+          rowType: [
+            { name: "REGION", type: "text" },
+            { name: "REV", type: "fixed", scale: 0 },
+          ],
+        },
+        data: [["East", "100"]],
+      },
+      { id: "sf-unk", retrievedAt: FIXED_TIME },
+    );
+    expect(sfUnknown.ok).toBe(true);
+    if (!sfUnknown.ok) return;
+    expect(sfUnknown.value.completeness).toEqual({ status: "unknown", returnedRows: 1 });
+    expect(
+      issueCodes(
+        validateChart(sfUnknown.value, {
+          schemaVersion: "1",
+          id: "sf-unk-donut",
+          datasetId: "sf-unk",
+          title: "Share",
+          type: "donut",
+          category: "REGION",
+          value: "REV",
+        }),
+      ),
+    ).toContain("donut-incomplete");
+
+    const dbxUnknown = fromDatabricksGenieResult(
+      {
+        manifest: {
+          schema: {
+            columns: [
+              { name: "region", type_name: "STRING" },
+              { name: "rev", type_name: "LONG" },
+            ],
+          },
+        },
+        result: { data_array: [["East", "100"]] },
+      },
+      { id: "dbx-unk", retrievedAt: FIXED_TIME },
+    );
+    expect(dbxUnknown.ok).toBe(true);
+    if (!dbxUnknown.ok) return;
+    expect(dbxUnknown.value.completeness).toEqual({ status: "unknown", returnedRows: 1 });
+    expect(
+      issueCodes(
+        validateChart(dbxUnknown.value, {
+          schemaVersion: "1",
+          id: "dbx-unk-donut",
+          datasetId: "dbx-unk",
+          title: "Share",
+          type: "donut",
+          category: "region",
+          value: "rev",
+        }),
+      ),
+    ).toContain("donut-incomplete");
+
+    const bqUnknown = fromBigQueryResult(
+      {
+        jobComplete: true,
+        schema: {
+          fields: [
+            { name: "region", type: "STRING" },
+            { name: "rev", type: "INT64" },
+          ],
+        },
+        rows: [{ f: [{ v: "East" }, { v: "100" }] }],
+      },
+      { id: "bq-unk", retrievedAt: FIXED_TIME },
+    );
+    expect(bqUnknown.ok).toBe(true);
+    if (!bqUnknown.ok) return;
+    expect(bqUnknown.value.completeness).toEqual({ status: "unknown", returnedRows: 1 });
+    expect(
+      issueCodes(
+        validateChart(bqUnknown.value, {
+          schemaVersion: "1",
+          id: "bq-unk-donut",
+          datasetId: "bq-unk",
+          title: "Share",
+          type: "donut",
+          category: "region",
+          value: "rev",
+        }),
+      ),
+    ).toContain("donut-incomplete");
+  });
+
+  it("B6: never leaks raw Cortex SQL literals into dataset.source.resourceLabel", () => {
+    const res = fromSnowflakeResult(
+      {
+        sql: "SELECT COUNT(*) FROM orders WHERE email='alice@example.invalid'",
+        requestId: "cortex-req-sec-1",
+        resultSetMetaData: {
+          numRows: 1,
+          rowType: [{ name: "ORDER_COUNT", type: "fixed", scale: 0 }],
+        },
+        data: [["7"]],
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.value.source.resourceLabel).toBe("Snowflake Cortex Analyst");
+    expect(JSON.stringify(res.value)).not.toContain("alice@example.invalid");
+    expect(JSON.stringify(res.value)).not.toContain("SELECT COUNT");
+
+    // Explicit caller-authorized display label still overrides cleanly.
+    const withAuthLabel = fromSnowflakeResult(
+      {
+        sql: "SELECT COUNT(*) FROM orders WHERE email='alice@example.invalid'",
+        resultSetMetaData: {
+          numRows: 1,
+          rowType: [{ name: "ORDER_COUNT", type: "fixed", scale: 0 }],
+        },
+        data: [["7"]],
+      },
+      { source: { resourceLabel: "Authorized Order Summary" }, retrievedAt: FIXED_TIME },
+    );
+    expect(withAuthLabel.ok).toBe(true);
+    if (!withAuthLabel.ok) return;
+    expect(withAuthLabel.value.source.resourceLabel).toBe("Authorized Order Summary");
+    expect(JSON.stringify(withAuthLabel.value)).not.toContain("alice@example.invalid");
+  });
+
+  it("Nits 1-4: validates Snowflake TZ offset range, BigQuery own cell.v, contradictory declared totals, and partial Databricks positions", () => {
+    // Nit 1: Snowflake TIMESTAMP_TZ rejects out-of-range offsets like 60 (-23:00), 599, 2281, and bare epoch.
+    for (const badTz of ["0.000000000 60", "0.000000000 599", "0.000000000 2281", "0.000000000"]) {
+      const r = fromSnowflakeResult({
+        resultSetMetaData: { numRows: 1, rowType: [{ name: "TS", type: "timestamp_tz" }] },
+        data: [[badTz]],
+      });
+      expect(r.ok).toBe(false);
+      expect(issueCodes(r)).toContain("invalid-value");
+    }
+    // Boundary offsets 600 (-14:00) and 2280 (+14:00) succeed.
+    const validTzBounds = fromSnowflakeResult(
+      {
+        resultSetMetaData: { numRows: 2, rowType: [{ name: "TS", type: "timestamp_tz" }] },
+        data: [["0.000000000 600"], ["0.000000000 2280"]],
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+    expect(validTzBounds.ok).toBe(true);
+    if (!validTzBounds.ok) return;
+    expect(validTzBounds.value.rows).toEqual([
+      { TS: "1969-12-31T10:00:00-14:00" },
+      { TS: "1970-01-01T14:00:00+14:00" },
+    ]);
+
+    // Nit 2: BigQuery `{ f: [{}] }` (missing `v`) is rejected; explicit `{ f: [{ v: null }] }` passes.
+    const missingV = fromBigQueryResult({
+      jobComplete: true,
+      totalRows: "1",
+      schema: { fields: [{ name: "a", type: "STRING" }] },
+      rows: [{ f: [{} as { v: unknown }] }],
+    });
+    expect(missingV.ok).toBe(false);
+    expect(issueCodes(missingV)).toEqual(["invalid-input"]);
+    if (!missingV.ok) {
+      expect(missingV.issues[0]?.path).toEqual(["rows", 0, "f", 0]);
+    }
+
+    const explicitNullV = fromBigQueryResult(
+      {
+        jobComplete: true,
+        totalRows: "1",
+        schema: { fields: [{ name: "a", type: "STRING" }] },
+        rows: [{ f: [{ v: null }] }],
+      },
+      { retrievedAt: FIXED_TIME },
+    );
+    expect(explicitNullV.ok).toBe(true);
+    if (!explicitNullV.ok) return;
+    expect(explicitNullV.value.rows).toEqual([{ a: null }]);
+
+    // Nit 3: Contradictory declared total = 0 with 1 returned row fails directly with invalid-metadata at the upstream path.
+    const sfBadTotal = fromSnowflakeResult({
+      resultSetMetaData: { numRows: 0, rowType: [{ name: "a", type: "text" }] },
+      data: [["x"]],
+    });
+    expect(sfBadTotal.ok).toBe(false);
+    expect(issueCodes(sfBadTotal)).toEqual(["invalid-metadata"]);
+    if (!sfBadTotal.ok) {
+      expect(sfBadTotal.issues[0]?.path).toEqual(["resultSetMetaData", "numRows"]);
+    }
+
+    const dbxBadTotal = fromDatabricksGenieResult({
+      manifest: { total_row_count: 0, schema: { columns: [{ name: "a", type_name: "STRING" }] } },
+      result: { data_array: [["x"]] },
+    });
+    expect(dbxBadTotal.ok).toBe(false);
+    expect(issueCodes(dbxBadTotal)).toEqual(["invalid-metadata"]);
+    if (!dbxBadTotal.ok) {
+      expect(dbxBadTotal.issues[0]?.path).toEqual(["manifest", "total_row_count"]);
+    }
+
+    const bqBadTotal = fromBigQueryResult({
+      jobComplete: true,
+      totalRows: "0",
+      schema: { fields: [{ name: "a", type: "STRING" }] },
+      rows: [{ f: [{ v: "x" }] }],
+    });
+    expect(bqBadTotal.ok).toBe(false);
+    expect(issueCodes(bqBadTotal)).toEqual(["invalid-metadata"]);
+    if (!bqBadTotal.ok) {
+      expect(bqBadTotal.issues[0]?.path).toEqual(["totalRows"]);
+    }
+
+    // Nit 4: Partially specified Databricks column positions fail cleanly instead of silently swapping columns.
+    const partialPositions = fromDatabricksGenieResult({
+      manifest: {
+        total_row_count: 1,
+        schema: {
+          columns: [
+            { name: "b", position: 1, type_name: "STRING" },
+            { name: "a", type_name: "STRING" },
+          ],
+        },
+      },
+      result: { data_array: [["A", "B"]] },
+    });
+    expect(partialPositions.ok).toBe(false);
+    expect(issueCodes(partialPositions)).toEqual(["invalid-metadata"]);
+    if (!partialPositions.ok) {
+      expect(partialPositions.issues[0]?.path).toEqual(["manifest", "schema", "columns"]);
+    }
   });
 });

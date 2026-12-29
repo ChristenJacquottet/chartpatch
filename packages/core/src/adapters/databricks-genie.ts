@@ -114,7 +114,6 @@ function convertDatabricksCell(
   value: unknown,
   kind: DatabricksKind,
   targetType: FieldType | undefined,
-  hasExplicitTimeZone: boolean,
 ): unknown {
   if (value === null || value === undefined) return null;
 
@@ -165,8 +164,9 @@ function convertDatabricksCell(
     const normalized = normalizeSqlSpaceDatetime(value.trim());
     if (isIsoOffsetDatetime(normalized)) return normalized;
     if (isIsoNaiveDatetime(normalized)) {
-      if (kind === "timestamp_ntz" && hasExplicitTimeZone) return normalized;
-      return `${normalized}Z`;
+      // Never fabricate UTC ("Z") for timezone-naive wall-clock timestamps;
+      // callers must provide an explicit field `timeZone` per SPEC §7.1.
+      return normalized;
     }
     return value;
   }
@@ -294,16 +294,36 @@ export function fromDatabricksGenieResult(
   );
   if (totalChunkErr) manifestIssues.push(totalChunkErr);
 
-  if (
-    manifest.chunks !== undefined &&
-    manifest.chunks !== null &&
-    !Array.isArray(manifest.chunks)
-  ) {
-    manifestIssues.push(
-      issue("invalid-metadata", "Databricks `manifest.chunks` must be an array.", {
-        path: [...pathPrefix, "manifest", "chunks"],
-      }),
-    );
+  if (manifest.chunks !== undefined && manifest.chunks !== null) {
+    if (!Array.isArray(manifest.chunks)) {
+      manifestIssues.push(
+        issue("invalid-metadata", "Databricks `manifest.chunks` must be an array.", {
+          path: [...pathPrefix, "manifest", "chunks"],
+        }),
+      );
+    } else {
+      for (let i = 0; i < manifest.chunks.length; i++) {
+        const chunk = manifest.chunks[i];
+        if (!isPlainObject(chunk)) {
+          manifestIssues.push(
+            issue(
+              "invalid-metadata",
+              `Databricks \`manifest.chunks[${i}]\` must be a plain object.`,
+              {
+                path: [...pathPrefix, "manifest", "chunks", i],
+              },
+            ),
+          );
+          continue;
+        }
+        const chunkRowErr = validateNonNegativeInt(
+          chunk.row_count,
+          [...pathPrefix, "manifest", "chunks", i, "row_count"],
+          `Databricks \`manifest.chunks[${i}].row_count\``,
+        );
+        if (chunkRowErr) manifestIssues.push(chunkRowErr);
+      }
+    }
   }
   if (manifestIssues.length > 0) return fail(manifestIssues);
 
@@ -335,6 +355,7 @@ export function fromDatabricksGenieResult(
   // Validate columns and normalize column order when explicit `position` is supplied.
   const colIssues: Issue[] = [];
   let allHavePosition = true;
+  let anyHavePosition = false;
   const seenPositions = new Set<number>();
 
   for (let c = 0; c < rawColumns.length; c++) {
@@ -377,6 +398,7 @@ export function fromDatabricksGenieResult(
       col.position < 0 ||
       col.position >= rawColumns.length
     ) {
+      anyHavePosition = true;
       colIssues.push(
         issue(
           "invalid-metadata",
@@ -386,6 +408,7 @@ export function fromDatabricksGenieResult(
       );
       allHavePosition = false;
     } else if (seenPositions.has(col.position)) {
+      anyHavePosition = true;
       colIssues.push(
         issue("invalid-metadata", `Databricks column \`position\` ${col.position} is duplicated.`, {
           path: [...pathPrefix, "manifest", "schema", "columns", c, "position"],
@@ -393,10 +416,20 @@ export function fromDatabricksGenieResult(
       );
       allHavePosition = false;
     } else {
+      anyHavePosition = true;
       seenPositions.add(col.position);
     }
   }
   if (colIssues.length > 0) return fail(colIssues);
+  if (anyHavePosition && !allHavePosition) {
+    return fail([
+      issue(
+        "invalid-metadata",
+        "Databricks `manifest.schema.columns` must either specify `position` on every column or omit it on all columns.",
+        { path: [...pathPrefix, "manifest", "schema", "columns"] },
+      ),
+    ]);
+  }
 
   const columns: DatabricksColumnInfo[] = allHavePosition
     ? [...rawColumns].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
@@ -404,8 +437,11 @@ export function fromDatabricksGenieResult(
 
   // Validate result / data_array (Databricks may omit `data_array` when 0 rows match).
   let rows: readonly (readonly unknown[])[];
+  let chunkIndex = 0;
   let rowOffset = 0;
+  let declaredInlineRowCount: number | undefined;
   let hasNextChunk = false;
+  let hasNextChunkLink = false;
 
   if (stmt.result === undefined || stmt.result === null) {
     if (manifest.total_row_count === 0) {
@@ -425,21 +461,56 @@ export function fromDatabricksGenieResult(
     ]);
   } else {
     const resObj = stmt.result;
+    const resultMetaIssues: Issue[] = [];
+    const chunkIdxErr = validateNonNegativeInt(
+      resObj.chunk_index,
+      [...pathPrefix, "result", "chunk_index"],
+      "Databricks `result.chunk_index`",
+    );
+    if (chunkIdxErr) resultMetaIssues.push(chunkIdxErr);
+    if (typeof resObj.chunk_index === "number") chunkIndex = resObj.chunk_index;
+
     const offsetErr = validateNonNegativeInt(
       resObj.row_offset,
       [...pathPrefix, "result", "row_offset"],
       "Databricks `result.row_offset`",
     );
-    if (offsetErr) return fail([offsetErr]);
+    if (offsetErr) resultMetaIssues.push(offsetErr);
     if (typeof resObj.row_offset === "number") rowOffset = resObj.row_offset;
+
+    const rowCountErr = validateNonNegativeInt(
+      resObj.row_count,
+      [...pathPrefix, "result", "row_count"],
+      "Databricks `result.row_count`",
+    );
+    if (rowCountErr) resultMetaIssues.push(rowCountErr);
+    if (typeof resObj.row_count === "number") declaredInlineRowCount = resObj.row_count;
 
     const nextChunkErr = validateNonNegativeInt(
       resObj.next_chunk_index,
       [...pathPrefix, "result", "next_chunk_index"],
       "Databricks `result.next_chunk_index`",
     );
-    if (nextChunkErr) return fail([nextChunkErr]);
+    if (nextChunkErr) resultMetaIssues.push(nextChunkErr);
     if (typeof resObj.next_chunk_index === "number") hasNextChunk = true;
+
+    if (resObj.next_chunk_internal_link !== undefined && resObj.next_chunk_internal_link !== null) {
+      if (typeof resObj.next_chunk_internal_link !== "string") {
+        resultMetaIssues.push(
+          issue(
+            "invalid-metadata",
+            "Databricks `result.next_chunk_internal_link` must be a string.",
+            {
+              path: [...pathPrefix, "result", "next_chunk_internal_link"],
+            },
+          ),
+        );
+      } else if (resObj.next_chunk_internal_link.trim().length > 0) {
+        hasNextChunkLink = true;
+      }
+    }
+
+    if (resultMetaIssues.length > 0) return fail(resultMetaIssues);
 
     if (resObj.data_array === undefined || resObj.data_array === null) {
       if (Array.isArray(resObj.external_links) && resObj.external_links.length > 0) {
@@ -469,6 +540,16 @@ export function fromDatabricksGenieResult(
     } else {
       rows = resObj.data_array;
     }
+  }
+
+  if (declaredInlineRowCount !== undefined && declaredInlineRowCount !== rows.length) {
+    return fail([
+      issue(
+        "invalid-metadata",
+        `Databricks \`result.row_count\` (${declaredInlineRowCount}) does not match \`result.data_array.length\` (${rows.length}).`,
+        { path: [...pathPrefix, "result", "row_count"] },
+      ),
+    ]);
   }
 
   if (rows.length > LIMITS.rows) {
@@ -526,12 +607,7 @@ export function fromDatabricksGenieResult(
 
     const rawValues: unknown[] = new Array(rows.length);
     for (let r = 0; r < rows.length; r++) {
-      rawValues[r] = convertDatabricksCell(
-        rows[r]![c],
-        kind,
-        declaredType,
-        effectiveTimeZone !== undefined,
-      );
+      rawValues[r] = convertDatabricksCell(rows[r]![c], kind, declaredType);
     }
 
     const isId = keyIds.has(col.id) || isDeclaredIdName(col.rawName);
@@ -581,38 +657,66 @@ export function fromDatabricksGenieResult(
   // Detect truncation / multi-chunk completeness honestly.
   const returnedRows = rows.length;
   const totalRowCount = manifest.total_row_count;
+  if (typeof totalRowCount === "number" && totalRowCount < returnedRows) {
+    return fail([
+      issue(
+        "invalid-metadata",
+        `Databricks \`manifest.total_row_count\` (${totalRowCount}) cannot be smaller than returned rows (${returnedRows}).`,
+        { path: [...pathPrefix, "manifest", "total_row_count"] },
+      ),
+    ]);
+  }
+
   const truncated = manifest.truncated === true;
   const hasMoreChunks =
     hasNextChunk ||
+    hasNextChunkLink ||
+    chunkIndex > 0 ||
     rowOffset > 0 ||
     (typeof manifest.total_chunk_count === "number" && manifest.total_chunk_count > 1) ||
     (Array.isArray(manifest.chunks) && manifest.chunks.length > 1);
+  const singleChunkRowCount =
+    Array.isArray(manifest.chunks) &&
+    manifest.chunks.length === 1 &&
+    typeof manifest.chunks[0]?.row_count === "number"
+      ? manifest.chunks[0].row_count
+      : undefined;
+  const hasCompleteEvidence =
+    (typeof totalRowCount === "number" && totalRowCount === returnedRows) ||
+    (manifest.truncated === false &&
+      ((manifest.total_chunk_count === 1 &&
+        (singleChunkRowCount === undefined || singleChunkRowCount === returnedRows)) ||
+        (Array.isArray(manifest.chunks) &&
+          manifest.chunks.length === 1 &&
+          singleChunkRowCount === returnedRows)));
 
   let defaultCompleteness: ChartDataset["completeness"];
-  if (typeof totalRowCount === "number" && totalRowCount < returnedRows) {
-    defaultCompleteness = {
-      status: "partial",
-      returnedRows,
-      totalRows: totalRowCount,
-      reason: "upstream",
-    };
-  } else if (
+  if (
     truncated ||
     (typeof totalRowCount === "number" && totalRowCount > returnedRows) ||
     hasMoreChunks
   ) {
     const includeTotal = typeof totalRowCount === "number" && totalRowCount > returnedRows;
+    const reason =
+      truncated || (typeof totalRowCount === "number" && totalRowCount > returnedRows)
+        ? "limit"
+        : "pagination";
     defaultCompleteness = {
       status: "partial",
       returnedRows,
       ...(includeTotal ? { totalRows: totalRowCount } : {}),
-      reason: "limit",
+      reason,
     };
-  } else {
+  } else if (hasCompleteEvidence) {
     defaultCompleteness = {
       status: "complete",
       returnedRows,
       totalRows: returnedRows,
+    };
+  } else {
+    defaultCompleteness = {
+      status: "unknown",
+      returnedRows,
     };
   }
 

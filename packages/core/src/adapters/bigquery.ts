@@ -22,16 +22,21 @@ import {
 import type {
   AdapterOptions,
   AdapterResult,
+  BigQueryAdapterOptions,
   BigQueryFieldSchema,
   BigQueryQueryResultsPayload,
+  BigQueryTimestampFormat,
 } from "./types.js";
 
 const MIN_EPOCH_SEC = -62_167_219_200n; // 0000-01-01T00:00:00Z
 const MAX_EPOCH_SEC = 253_402_300_799n; // 9999-12-31T23:59:59Z
-const MIN_EPOCH_US = MIN_EPOCH_SEC * 1_000_000n;
-const MAX_EPOCH_US = MAX_EPOCH_SEC * 1_000_000n + 999_999n;
 const NS_PER_SEC = 1_000_000_000n;
 const MAX_SAFE_INT_BIG = BigInt(Number.MAX_SAFE_INTEGER);
+const VALID_TIMESTAMP_FORMATS = new Set<BigQueryTimestampFormat>([
+  "FLOAT64",
+  "INT64",
+  "ISO8601_STRING",
+]);
 
 type BigQueryKind =
   | "numeric"
@@ -156,7 +161,33 @@ function normalizeSqlSpaceDatetime(raw: string): string {
   return withT.replace(/\s+UTC$/i, "Z");
 }
 
-function convertBigQueryTimestamp(value: unknown): unknown {
+function convertBigQueryTimestamp(
+  value: unknown,
+  timestampFormat: BigQueryTimestampFormat,
+): unknown {
+  if (timestampFormat === "INT64") {
+    // Explicit `useInt64Timestamp: true` / `timestampOutputFormat: "INT64"`:
+    // decode every integer timestamp consistently as microseconds since the Unix epoch.
+    if (typeof value === "number" && Number.isSafeInteger(value)) {
+      return formatUtcIsoFromNs(BigInt(value) * 1000n) ?? value;
+    }
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      if (/^[+-]?\d+$/.test(trimmed)) {
+        return formatUtcIsoFromNs(BigInt(trimmed) * 1000n) ?? value;
+      }
+    }
+    return value;
+  }
+
+  if (timestampFormat === "ISO8601_STRING") {
+    if (typeof value !== "string") return value;
+    const isoCandidate = normalizeSqlSpaceDatetime(value.trim());
+    if (isIsoOffsetDatetime(isoCandidate)) return isoCandidate;
+    return value;
+  }
+
+  // Default `"FLOAT64"` mode: epoch-seconds float/scientific strings (or ISO offset/UTC strings).
   if (typeof value === "number" && Number.isFinite(value)) {
     const ns = parseEpochSecondsToNs(String(value));
     return ns !== null ? (formatUtcIsoFromNs(ns) ?? value) : value;
@@ -166,20 +197,9 @@ function convertBigQueryTimestamp(value: unknown): unknown {
   const trimmed = value.trim();
   const isoCandidate = normalizeSqlSpaceDatetime(trimmed);
   if (isIsoOffsetDatetime(isoCandidate)) return isoCandidate;
-  if (isIsoNaiveDatetime(isoCandidate)) return `${isoCandidate}Z`;
-
-  // BigQuery REST returns TIMESTAMP as epoch-seconds float strings (often scientific notation,
-  // e.g. "1.7356896E9" or "1672531199.123456"), or int64 microseconds when
-  // `formatOptions.useInt64Timestamp` is enabled.
-  if (/^[+-]?\d+$/.test(trimmed)) {
-    const rawInt = BigInt(trimmed);
-    if (rawInt >= MIN_EPOCH_SEC && rawInt <= MAX_EPOCH_SEC) {
-      return formatUtcIsoFromNs(rawInt * NS_PER_SEC) ?? value;
-    }
-    if (rawInt >= MIN_EPOCH_US && rawInt <= MAX_EPOCH_US) {
-      return formatUtcIsoFromNs(rawInt * 1000n) ?? value;
-    }
-    return value;
+  if (isIsoNaiveDatetime(isoCandidate)) {
+    // Do not fabricate UTC for a naive timestamp string without an offset or "UTC" suffix.
+    return isoCandidate;
   }
 
   const ns = parseEpochSecondsToNs(trimmed);
@@ -193,7 +213,7 @@ function convertBigQueryCell(
   value: unknown,
   kind: BigQueryKind,
   targetType: FieldType | undefined,
-  hasExplicitTimeZone: boolean,
+  timestampFormat: BigQueryTimestampFormat,
 ): unknown {
   if (value === null || value === undefined) return null;
 
@@ -240,7 +260,7 @@ function convertBigQueryCell(
   }
 
   if (kind === "timestamp" && targetType === "datetime") {
-    return convertBigQueryTimestamp(value);
+    return convertBigQueryTimestamp(value, timestampFormat);
   }
 
   if (kind === "datetime" && targetType === "datetime") {
@@ -248,7 +268,9 @@ function convertBigQueryCell(
     const normalized = normalizeSqlSpaceDatetime(value.trim());
     if (isIsoOffsetDatetime(normalized)) return normalized;
     if (isIsoNaiveDatetime(normalized)) {
-      return hasExplicitTimeZone ? normalized : `${normalized}Z`;
+      // BigQuery DATETIME is civil wall-clock time without a time zone; never fabricate "Z".
+      // Callers must supply an explicit field `timeZone` per SPEC §7.1.
+      return normalized;
     }
     return value;
   }
@@ -305,10 +327,15 @@ function clipId(value: string): string {
 /**
  * Normalize a Google BigQuery REST API (`jobs.getQueryResults` / `tabledata.list`) payload
  * into a validated `ChartDataset`.
+ *
+ * Because `tabledata.list` omits `schema` on the wire, supply the table schema via
+ * `options.schema` when normalizing `tabledata.list` responses. When querying with
+ * `formatOptions.useInt64Timestamp: true` or `formatOptions.timestampOutputFormat`, pass the
+ * matching option in `options` so every integer `TIMESTAMP` is decoded consistently.
  */
 export function fromBigQueryResult(
   payload: BigQueryQueryResultsPayload,
-  options: AdapterOptions = {},
+  options: BigQueryAdapterOptions = {},
 ): AdapterResult {
   if (!isPlainObject(payload)) {
     return fail([issue("invalid-input", "BigQuery payload must be a JSON object.", { path: [] })]);
@@ -383,7 +410,89 @@ export function fromBigQueryResult(
     ]);
   }
 
-  if (payload.schema === undefined) {
+  const optsResult = validateAdapterOptions(options);
+  if (!optsResult.ok) return fail(optsResult.issues);
+  const overrides = optsResult.overrides;
+
+  // Validate BigQuery-specific options (`useInt64Timestamp`, `timestampOutputFormat`, `schema`).
+  const bqOptIssues: Issue[] = [];
+  if (options.useInt64Timestamp !== undefined && typeof options.useInt64Timestamp !== "boolean") {
+    bqOptIssues.push(
+      issue("invalid-metadata", "`options.useInt64Timestamp` must be a boolean.", {
+        path: ["useInt64Timestamp"],
+      }),
+    );
+  }
+  if (
+    options.timestampOutputFormat !== undefined &&
+    (typeof options.timestampOutputFormat !== "string" ||
+      !VALID_TIMESTAMP_FORMATS.has(options.timestampOutputFormat))
+  ) {
+    bqOptIssues.push(
+      issue(
+        "invalid-metadata",
+        '`options.timestampOutputFormat` must be "FLOAT64", "INT64", or "ISO8601_STRING".',
+        { path: ["timestampOutputFormat"] },
+      ),
+    );
+  }
+  if (
+    options.useInt64Timestamp === true &&
+    options.timestampOutputFormat !== undefined &&
+    options.timestampOutputFormat !== "INT64"
+  ) {
+    bqOptIssues.push(
+      issue(
+        "invalid-metadata",
+        "`options.useInt64Timestamp: true` conflicts with `options.timestampOutputFormat`.",
+        { path: ["timestampOutputFormat"] },
+      ),
+    );
+  }
+  if (options.useInt64Timestamp === false && options.timestampOutputFormat === "INT64") {
+    bqOptIssues.push(
+      issue(
+        "invalid-metadata",
+        '`options.useInt64Timestamp: false` conflicts with `options.timestampOutputFormat: "INT64"`.',
+        { path: ["timestampOutputFormat"] },
+      ),
+    );
+  }
+
+  let optionSchemaFields: readonly BigQueryFieldSchema[] | undefined;
+  if (options.schema !== undefined) {
+    if (Array.isArray(options.schema)) {
+      optionSchemaFields = options.schema;
+    } else if (isPlainObject(options.schema) && Array.isArray(options.schema.fields)) {
+      optionSchemaFields = options.schema.fields;
+    } else {
+      bqOptIssues.push(
+        issue(
+          "invalid-metadata",
+          "`options.schema` must be a `{ fields: [...] }` object or an array of BigQuery field descriptors.",
+          { path: ["schema"] },
+        ),
+      );
+    }
+  }
+  if (bqOptIssues.length > 0) return fail(bqOptIssues);
+
+  const timestampFormat: BigQueryTimestampFormat =
+    options.timestampOutputFormat ?? (options.useInt64Timestamp ? "INT64" : "FLOAT64");
+
+  let schemaFields: readonly BigQueryFieldSchema[];
+  if (payload.schema !== undefined) {
+    if (!isPlainObject(payload.schema) || !Array.isArray(payload.schema.fields)) {
+      return fail([
+        issue("invalid-input", "BigQuery `schema.fields` must be an array.", {
+          path: ["schema", "fields"],
+        }),
+      ]);
+    }
+    schemaFields = payload.schema.fields;
+  } else if (optionSchemaFields !== undefined) {
+    schemaFields = optionSchemaFields;
+  } else {
     if (Array.isArray(payload.errors) && payload.errors.length > 0) {
       return fail([
         issue("upstream-error", "BigQuery query returned errors without a schema.", {
@@ -392,20 +501,14 @@ export function fromBigQueryResult(
       ]);
     }
     return fail([
-      issue("invalid-input", "BigQuery payload must include a `schema` object.", {
-        path: ["schema"],
-      }),
-    ]);
-  }
-  if (!isPlainObject(payload.schema) || !Array.isArray(payload.schema.fields)) {
-    return fail([
-      issue("invalid-input", "BigQuery `schema.fields` must be an array.", {
-        path: ["schema", "fields"],
-      }),
+      issue(
+        "invalid-input",
+        "BigQuery payload must include a `schema` object (or pass `options.schema` for `tabledata.list` responses).",
+        { path: ["schema"] },
+      ),
     ]);
   }
 
-  const schemaFields = payload.schema.fields;
   if (schemaFields.length === 0) {
     return fail([
       issue("empty-schema", "BigQuery `schema.fields` contains no columns.", {
@@ -442,10 +545,6 @@ export function fromBigQueryResult(
       ),
     ]);
   }
-
-  const optsResult = validateAdapterOptions(options);
-  if (!optsResult.ok) return fail(optsResult.issues);
-  const overrides = optsResult.overrides;
 
   // Validate schema fields strictly.
   const fieldIssues: Issue[] = [];
@@ -504,11 +603,11 @@ export function fromBigQueryResult(
     } else {
       for (let c = 0; c < row.f.length; c++) {
         const cell = row.f[c];
-        if (!isPlainObject(cell)) {
+        if (!isPlainObject(cell) || !Object.hasOwn(cell, "v")) {
           rowShapeIssues.push(
             issue(
               "invalid-input",
-              `BigQuery row ${r}, cell ${c} must be an object with a \`v\` field.`,
+              `BigQuery row ${r}, cell ${c} must be an object with a \`v\` property.`,
               {
                 path: ["rows", r, "f", c],
               },
@@ -568,12 +667,7 @@ export function fromBigQueryResult(
 
     const rawValues: unknown[] = new Array(rows.length);
     for (let r = 0; r < rows.length; r++) {
-      rawValues[r] = convertBigQueryCell(
-        rows[r]!.f[c]!.v,
-        kind,
-        declaredType,
-        effectiveTimeZone !== undefined,
-      );
+      rawValues[r] = convertBigQueryCell(rows[r]!.f[c]!.v, kind, declaredType, timestampFormat);
     }
 
     const isId = keyIds.has(col.id) || isDeclaredIdName(col.rawName);
@@ -627,6 +721,17 @@ export function fromBigQueryResult(
   const returnedRows = rows.length;
   const returnedRowsBig = BigInt(returnedRows);
   const totalRowsBig = totalRowsParsed.ok ? totalRowsParsed.value : undefined;
+
+  if (totalRowsBig !== undefined && totalRowsBig < returnedRowsBig) {
+    return fail([
+      issue(
+        "invalid-metadata",
+        `BigQuery \`totalRows\` (${totalRowsBig.toString()}) cannot be smaller than returned rows (${returnedRows}).`,
+        { path: ["totalRows"] },
+      ),
+    ]);
+  }
+
   const totalRowsSafeNumber =
     totalRowsBig !== undefined && totalRowsBig <= MAX_SAFE_INT_BIG
       ? Number(totalRowsBig)
@@ -634,25 +739,23 @@ export function fromBigQueryResult(
   const hasPageToken = typeof payload.pageToken === "string" && payload.pageToken.length > 0;
 
   let defaultCompleteness: ChartDataset["completeness"];
-  if (totalRowsBig !== undefined && totalRowsBig < returnedRowsBig) {
-    defaultCompleteness = {
-      status: "partial",
-      returnedRows,
-      ...(totalRowsSafeNumber !== undefined ? { totalRows: totalRowsSafeNumber } : {}),
-      reason: "upstream",
-    };
-  } else if (hasPageToken || (totalRowsBig !== undefined && totalRowsBig > returnedRowsBig)) {
+  if (hasPageToken || (totalRowsBig !== undefined && totalRowsBig > returnedRowsBig)) {
     defaultCompleteness = {
       status: "partial",
       returnedRows,
       ...(totalRowsSafeNumber !== undefined ? { totalRows: totalRowsSafeNumber } : {}),
       reason: "limit",
     };
-  } else {
+  } else if (totalRowsBig !== undefined && totalRowsBig === returnedRowsBig) {
     defaultCompleteness = {
       status: "complete",
       returnedRows,
       totalRows: returnedRows,
+    };
+  } else {
+    defaultCompleteness = {
+      status: "unknown",
+      returnedRows,
     };
   }
 

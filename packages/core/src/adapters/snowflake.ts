@@ -37,6 +37,10 @@ const MAX_EPOCH_SEC = 253_402_300_799n; // 9999-12-31T23:59:59Z
 const NS_PER_SEC = 1_000_000_000n;
 
 const SNOWFLAKE_EPOCH_TZ_OFFSET_BASE = 1440;
+/** Snowflake TIMESTAMP_TZ supports offsets from -14:00 (600) to +14:00 (2280). */
+const SNOWFLAKE_MIN_TZ_OFFSET = 600;
+const SNOWFLAKE_MAX_TZ_OFFSET = 2280;
+const MAX_TZ_OFFSET_MINUTES = 840;
 
 type SnowflakeKind =
   | "fixed"
@@ -140,7 +144,7 @@ function parseEpochSecondsToNs(raw: string): bigint | null {
 function formatIsoFromNs(ns: bigint, offsetMinutes: number | null): string | null {
   if (
     offsetMinutes !== null &&
-    (!Number.isInteger(offsetMinutes) || Math.abs(offsetMinutes) >= 1440)
+    (!Number.isInteger(offsetMinutes) || Math.abs(offsetMinutes) > MAX_TZ_OFFSET_MINUTES)
   ) {
     return null;
   }
@@ -189,7 +193,6 @@ function convertSnowflakeCell(
   value: unknown,
   kind: SnowflakeKind,
   targetType: FieldType | undefined,
-  hasExplicitTimeZone: boolean,
 ): unknown {
   if (value === null || value === undefined) return null;
 
@@ -253,9 +256,12 @@ function convertSnowflakeCell(
     targetType === "datetime"
   ) {
     if (typeof value === "number" && Number.isFinite(value)) {
+      if (kind === "timestamp_tz") return value;
       const ns = parseEpochSecondsToNs(String(value));
       if (ns === null) return value;
-      const offset = kind === "timestamp_ntz" && hasExplicitTimeZone ? null : 0;
+      // TIMESTAMP_NTZ is timezone-naive wall-clock time; never fabricate UTC ("Z").
+      // TIMESTAMP_LTZ is a genuine UTC epoch instant.
+      const offset = kind === "timestamp_ntz" ? null : 0;
       return formatIsoFromNs(ns, offset) ?? value;
     }
     if (typeof value !== "string") return value;
@@ -264,28 +270,37 @@ function convertSnowflakeCell(
     const spaceNormalized = normalizeSqlSpaceDatetime(trimmed);
     if (isIsoOffsetDatetime(spaceNormalized)) return spaceNormalized;
     if (isIsoNaiveDatetime(spaceNormalized)) {
-      if (kind === "timestamp_ntz" && hasExplicitTimeZone) return spaceNormalized;
-      return `${spaceNormalized}Z`;
+      // Preserve wall-clock datetime verbatim without fabricating an offset;
+      // callers must set an explicit field `timeZone` per SPEC §7.1.
+      return spaceNormalized;
     }
 
     if (kind === "timestamp_tz") {
-      // Snowflake SQL API encodes TIMESTAMP_TZ as "<epochSec>[.<frac>] <offsetMinutes + 1440>".
+      // Snowflake SQL API encodes TIMESTAMP_TZ as "<epochSec>[.<frac>] <offsetMinutes + 1440>"
+      // with encoded offsets in [600, 2280] (-14:00 to +14:00).
       const tzMatch = /^(-?\d+(?:\.\d{1,9})?)\s+(\d+)$/.exec(trimmed);
       if (tzMatch?.[1] && tzMatch[2]) {
         const ns = parseEpochSecondsToNs(tzMatch[1]);
         const rawOffset = Number.parseInt(tzMatch[2], 10);
-        if (ns !== null && Number.isSafeInteger(rawOffset)) {
+        if (
+          ns !== null &&
+          Number.isSafeInteger(rawOffset) &&
+          rawOffset >= SNOWFLAKE_MIN_TZ_OFFSET &&
+          rawOffset <= SNOWFLAKE_MAX_TZ_OFFSET
+        ) {
           const offsetMinutes = rawOffset - SNOWFLAKE_EPOCH_TZ_OFFSET_BASE;
           const formatted = formatIsoFromNs(ns, offsetMinutes);
           if (formatted !== null) return formatted;
         }
-        return value;
       }
+      return value;
     }
 
     const ns = parseEpochSecondsToNs(trimmed);
     if (ns !== null) {
-      const offset = kind === "timestamp_ntz" && hasExplicitTimeZone ? null : 0;
+      // TIMESTAMP_NTZ preserves wall-clock time without an offset (requires explicit field `timeZone`);
+      // TIMESTAMP_LTZ represents a genuine UTC epoch instant.
+      const offset = kind === "timestamp_ntz" ? null : 0;
       const formatted = formatIsoFromNs(ns, offset);
       if (formatted !== null) return formatted;
     }
@@ -300,10 +315,7 @@ function clipId(value: string): string {
   return trimmed.length > LIMITS.idMaxLength ? trimmed.slice(0, LIMITS.idMaxLength) : trimmed;
 }
 
-function buildSnowflakeDefaultSource(
-  payload: SnowflakeSqlResult,
-  rowType: readonly SnowflakeRowType[],
-): Partial<ChartDataset["source"]> {
+function buildSnowflakeDefaultSource(payload: SnowflakeSqlResult): Partial<ChartDataset["source"]> {
   const source: Partial<ChartDataset["source"]> = {};
   const requestId =
     typeof payload.requestId === "string" && payload.requestId.trim().length > 0
@@ -341,22 +353,9 @@ function buildSnowflakeDefaultSource(
     source.modelLabel = "Snowflake SQL";
   }
 
-  if (typeof payload.sql === "string" && payload.sql.trim().length > 0) {
-    source.resourceLabel = clipText(payload.sql.trim().replace(/\s+/g, " "));
-  } else {
-    const tables = new Set<string>();
-    for (const col of rowType) {
-      if (typeof col.table === "string" && col.table.trim().length > 0) {
-        const parts = [col.database, col.schema, col.table]
-          .filter((p): p is string => typeof p === "string" && p.trim().length > 0)
-          .map((p) => p.trim());
-        if (parts.length > 0) tables.add(parts.join("."));
-      }
-    }
-    if (tables.size === 1) {
-      source.resourceLabel = clipText([...tables][0]!);
-    }
-  }
+  // Never copy raw SQL into client-facing `resourceLabel` (it may contain PII literals).
+  // Callers can pass an explicitly authorized display label via `options.source.resourceLabel`.
+  source.resourceLabel = hasCortexContext ? "Snowflake Cortex Analyst" : "Snowflake query";
 
   return source;
 }
@@ -374,8 +373,14 @@ function validateNonNegativeInt(
 }
 
 /**
- * Normalize a Snowflake SQL REST API v2 (`POST /api/v2/statements`) or Cortex Analyst
- * executed SQL result into a validated `ChartDataset`.
+ * Normalize a Snowflake SQL REST API v2 (`POST /api/v2/statements`) result into a validated
+ * `ChartDataset`.
+ *
+ * When pairing with Cortex Analyst (`POST /api/v2/cortex/analyst/message`), execute the SQL from
+ * `message.content[].statement` via the SQL API and attach top-level `requestId` (from
+ * `request_id`) and `verifiedQueryUsed` (from `message.content[].confidence.verified_query_used`)
+ * to the payload. Raw `sql` is never copied to client-facing `dataset.source.resourceLabel`; pass
+ * an explicitly authorized display label via `options.source.resourceLabel` when desired.
  */
 export function fromSnowflakeResult(
   payload: SnowflakeSqlResult,
@@ -668,12 +673,7 @@ export function fromSnowflakeResult(
 
     const rawValues: unknown[] = new Array(rawData.length);
     for (let r = 0; r < rawData.length; r++) {
-      rawValues[r] = convertSnowflakeCell(
-        rawData[r]![c],
-        kind,
-        declaredType,
-        effectiveTimeZone !== undefined,
-      );
+      rawValues[r] = convertSnowflakeCell(rawData[r]![c], kind, declaredType);
     }
 
     const isId = keyIds.has(col.id) || isDeclaredIdName(col.rawName);
@@ -726,18 +726,34 @@ export function fromSnowflakeResult(
     Array.isArray(partitionInfo) && partitionInfo.length > 0
       ? partitionInfo.reduce((acc, p) => acc + p.rowCount, 0)
       : undefined;
+
+  if (typeof meta.numRows === "number" && meta.numRows < returnedRows) {
+    return fail([
+      issue(
+        "invalid-metadata",
+        `Snowflake \`resultSetMetaData.numRows\` (${meta.numRows}) cannot be smaller than returned rows (${returnedRows}).`,
+        { path: ["resultSetMetaData", "numRows"] },
+      ),
+    ]);
+  }
+  if (typeof partitionRowSum === "number" && partitionRowSum < returnedRows) {
+    return fail([
+      issue(
+        "invalid-metadata",
+        `Snowflake \`resultSetMetaData.partitionInfo\` total rowCount (${partitionRowSum}) cannot be smaller than returned rows (${returnedRows}).`,
+        { path: ["resultSetMetaData", "partitionInfo"] },
+      ),
+    ]);
+  }
+
   const declaredTotalRows = typeof meta.numRows === "number" ? meta.numRows : partitionRowSum;
   const isMultiPartition = Array.isArray(partitionInfo) && partitionInfo.length > 1;
+  const hasSinglePartitionMatch =
+    Array.isArray(partitionInfo) && partitionInfo.length === 1 && partitionRowSum === returnedRows;
+  const hasNumRowsMatch = typeof meta.numRows === "number" && meta.numRows === returnedRows;
 
   let defaultCompleteness: ChartDataset["completeness"];
-  if (typeof declaredTotalRows === "number" && declaredTotalRows < returnedRows) {
-    defaultCompleteness = {
-      status: "partial",
-      returnedRows,
-      totalRows: declaredTotalRows,
-      reason: "upstream",
-    };
-  } else if (
+  if (
     isMultiPartition ||
     (typeof declaredTotalRows === "number" && declaredTotalRows > returnedRows)
   ) {
@@ -747,15 +763,20 @@ export function fromSnowflakeResult(
       ...(typeof declaredTotalRows === "number" ? { totalRows: declaredTotalRows } : {}),
       reason: "limit",
     };
-  } else {
+  } else if (hasNumRowsMatch || hasSinglePartitionMatch) {
     defaultCompleteness = {
       status: "complete",
       returnedRows,
       totalRows: returnedRows,
     };
+  } else {
+    defaultCompleteness = {
+      status: "unknown",
+      returnedRows,
+    };
   }
 
-  const defaultSource = buildSnowflakeDefaultSource(payload, rowType);
+  const defaultSource = buildSnowflakeDefaultSource(payload);
   const mergedOptions: AdapterOptions = {
     ...options,
     source: {

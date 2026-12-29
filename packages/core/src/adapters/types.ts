@@ -130,6 +130,11 @@ export interface SnowflakePartitionInfo {
   compressedSize?: number;
 }
 
+/**
+ * Verified query metadata extracted from a Snowflake Cortex Analyst REST response
+ * (`POST /api/v2/cortex/analyst/message`), where it resides at
+ * `message.content[].confidence.verified_query_used`.
+ */
 export interface SnowflakeCortexVerifiedQuery {
   name?: string;
   question?: string;
@@ -147,6 +152,13 @@ export interface SnowflakeResultSetMetaData {
   partitionInfo?: readonly SnowflakePartitionInfo[];
 }
 
+/**
+ * Executed Snowflake SQL REST API v2 response (`POST /api/v2/statements`), optionally
+ * enriched with provenance extracted from a preceding Cortex Analyst response
+ * (`POST /api/v2/cortex/analyst/message`: top-level `request_id`,
+ * `message.content[].statement`, and `message.content[].confidence.verified_query_used`).
+ * Raw `sql` is never copied into client-facing `dataset.source.resourceLabel`.
+ */
 export interface SnowflakeSqlResult {
   resultSetMetaData?: SnowflakeResultSetMetaData;
   data?: readonly (readonly (string | number | boolean | null)[])[];
@@ -156,12 +168,21 @@ export interface SnowflakeSqlResult {
   statementStatusUrl?: string;
   message?: string;
   createdOn?: number;
-  /** Optional Cortex Analyst provenance metadata preserved in `dataset.source`. */
+  /**
+   * Optional SQL extracted from `message.content[].statement`. Kept server-side
+   * (used only to detect Cortex Analyst context; never copied to `dataset.source.resourceLabel`).
+   */
   sql?: string;
+  /**
+   * Optional verified query metadata extracted from
+   * `message.content[].confidence.verified_query_used`.
+   */
   verifiedQueryUsed?: SnowflakeCortexVerifiedQuery | boolean | string | null;
+  /** Optional Cortex Analyst request identifier extracted from top-level `request_id`. */
   requestId?: string;
-  /** Optional snake_case aliases from raw Cortex Analyst REST responses. */
+  /** Optional snake_case alias for `verifiedQueryUsed`. */
   verified_query_used?: SnowflakeCortexVerifiedQuery | boolean | string | null;
+  /** Optional snake_case alias for `requestId`. */
   request_id?: string;
 }
 
@@ -274,6 +295,27 @@ export interface BigQueryQueryResultsPayload {
   jobComplete?: boolean;
   cacheHit?: boolean;
   errors?: readonly BigQueryErrorProto[];
+}
+
+export type BigQueryTimestampFormat = "FLOAT64" | "INT64" | "ISO8601_STRING";
+
+export interface BigQueryAdapterOptions extends AdapterOptions {
+  /**
+   * Table schema supplied separately for `tabledata.list` REST responses, which omit
+   * `schema` on the wire. Accepts either `{ fields: [...] }` or a field array directly.
+   */
+  schema?: { fields: readonly BigQueryFieldSchema[] } | readonly BigQueryFieldSchema[];
+  /**
+   * Matches BigQuery REST `formatOptions.useInt64Timestamp`. When `true`, integer
+   * `TIMESTAMP` values are decoded consistently as microseconds since the Unix epoch.
+   */
+  useInt64Timestamp?: boolean;
+  /**
+   * Matches BigQuery REST `formatOptions.timestampOutputFormat` (`"FLOAT64"`, `"INT64"`,
+   * or `"ISO8601_STRING"`). Defaults to `"FLOAT64"` (or `"INT64"` when
+   * `useInt64Timestamp: true`).
+   */
+  timestampOutputFormat?: BigQueryTimestampFormat;
 }
 
 export type AdapterResult = Result<ChartDataset>;
