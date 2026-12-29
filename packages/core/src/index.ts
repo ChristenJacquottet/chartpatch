@@ -32,7 +32,7 @@ export {
   suggestCharts,
   toSafeTitle,
 } from "./inference/suggest.js";
-export { summarizeInsights } from "./insights/index.js";
+export { detectAnomalies, explainChange, summarizeInsights } from "./insights/index.js";
 export { LIMITS } from "./limits.js";
 export * from "./schemas/dataset.js";
 export * from "./schemas/insights.js";
