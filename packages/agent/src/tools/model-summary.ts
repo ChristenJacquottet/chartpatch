@@ -21,6 +21,14 @@ import {
   validateChart,
   type WaterfallSpec,
 } from "@chartpatch/core";
+import { summarizeAggregatedDataset } from "../privacy/aggregated.js";
+import type {
+  AggregatedDatasetSummary,
+  PrivacyMode,
+  PrivacyVault,
+  TokenizedDatasetSummary,
+} from "../privacy/types.js";
+import { createPrivacyVault } from "../privacy/vault.js";
 import type { ChartToolError, ChartToolResult, ToolIssue } from "../schemas/result.js";
 
 /**
@@ -253,24 +261,87 @@ export interface ModelSafeSuggestion {
   requiresConfirmation: boolean;
 }
 
+export interface SummarizeChartToolResultOptions {
+  /**
+   * Privacy posture controlling what data summary is exposed to the LLM.
+   * Defaults to `"strict-zero-row"` (100% backward-compatible: 0 cell values sent).
+   */
+  privacyMode?: PrivacyMode;
+  /**
+   * Server-side ephemeral PII token vault used when `privacyMode` is `"pseudonymized-vault"`.
+   * Pass a session-scoped vault from `createPrivacyVault()` to correlate tokens across turns,
+   * sanitize follow-up prompts, and re-hydrate streamed LLM output. If omitted in
+   * `"pseudonymized-vault"` mode, a fresh per-call vault is created automatically.
+   */
+  vault?: PrivacyVault;
+  /** Maximum rows included in `"pseudonymized-vault"` or `"aggregated-only"` summaries. Defaults to `50`. */
+  maxRows?: number;
+  /**
+   * In `"pseudonymized-vault"` mode, replace exact numeric/decimal measure magnitudes with
+   * relative metrics (`index`, `sharePct`, `deltaPct`, `rank`). Defaults to `true` (or the vault's
+   * configured default when `vault` is supplied and this option is omitted).
+   */
+  normalizeMagnitudes?: boolean;
+  /** Additional field IDs treated as sensitive/PII (tokenized in vault mode, stripped in aggregated-only mode). */
+  sensitiveFields?: readonly string[];
+  /** Field IDs excluded from entity tokenization in `"pseudonymized-vault"` mode. */
+  preserveFields?: readonly string[];
+  /**
+   * In `"aggregated-only"` mode, allow datasets with `grain: "raw"` to include capped rows.
+   * Defaults to `false` (raw-grain datasets refuse row inclusion).
+   */
+  allowRawGrain?: boolean;
+}
+
 export interface ChartToolResultSummary {
   schemaVersion: "1";
   resultId: string;
   status: ChartToolResult["status"];
+  /** Present when a non-default privacy mode (`"pseudonymized-vault"` or `"aggregated-only"`) is active. */
+  privacyMode?: PrivacyMode;
   dataset?: DatasetSummary;
   spec?: ModelSafeSpec;
   warnings?: ModelSafeToolWarning[];
   suggestions?: ModelSafeSuggestion[];
   error?: ChartToolError;
+  /** Bounded, schema-driven pseudonymized summary (present only in `"pseudonymized-vault"` mode). */
+  tokenizedData?: TokenizedDatasetSummary;
+  /** Bounded, PII-stripped aggregated rows (present only in `"aggregated-only"` mode). */
+  aggregatedData?: AggregatedDatasetSummary;
 }
 
 /**
- * The model-facing view of a ChartToolResult (SPEC.md §14.2, §14.6). Rows, arbitrary labels,
- * upstream warning prose, source labels, and free-text spec overrides are stripped through a
- * strict allowlist; the full result stays with the application and its UI.
+ * The model-facing view of a ChartToolResult (SPEC.md §14.2, §14.6).
+ *
+ * - `"strict-zero-row"` (default): strips all rows, arbitrary labels, upstream warning prose,
+ *   source labels, and free-text spec overrides through a strict allowlist (0 cell values sent).
+ * - `"pseudonymized-vault"`: keeps the same strict metadata allowlist and adds a bounded
+ *   `tokenizedData` summary with deterministic entity tokens (`[[E01]]`, `[[E02]]`) and optional
+ *   relative magnitude normalization (zero real names and zero exact amounts by default).
+ * - `"aggregated-only"`: keeps the same strict metadata allowlist and adds bounded `aggregatedData`
+ *   rows (`<= maxRows`), blocking `grain: "raw"` by default and dropping PII/sensitive columns.
  */
-export function summarizeChartToolResult(result: ChartToolResult): ChartToolResultSummary {
-  const head = { schemaVersion: "1" as const, resultId: result.resultId, status: result.status };
+export function summarizeChartToolResult(result: ChartToolResult): ChartToolResultSummary;
+export function summarizeChartToolResult(
+  result: ChartToolResult,
+  options?: SummarizeChartToolResultOptions,
+): ChartToolResultSummary;
+export function summarizeChartToolResult(
+  result: ChartToolResult,
+  options?: SummarizeChartToolResultOptions,
+): ChartToolResultSummary {
+  const opts: SummarizeChartToolResultOptions =
+    options !== null && typeof options === "object" ? options : {};
+  const mode = opts.privacyMode ?? "strict-zero-row";
+  const privacyMeta =
+    mode === "pseudonymized-vault" || mode === "aggregated-only" ? { privacyMode: mode } : {};
+  const head = {
+    schemaVersion: "1" as const,
+    resultId: result.resultId,
+    status: result.status,
+    ...privacyMeta,
+  };
+
   switch (result.status) {
     case "error":
       return { ...head, error: sanitizeError(result.error) };
@@ -279,6 +350,7 @@ export function summarizeChartToolResult(result: ChartToolResult): ChartToolResu
         ...head,
         dataset: summarizeDataset(result.dataset),
         suggestions: result.suggestions.map((s) => summarizeSuggestion(result.dataset, s)),
+        ...buildPrivacyDataAttachment(result.dataset, opts),
       };
     case "complete": {
       const declaredFieldIds = new Set(result.dataset.fields.map((f) => f.id));
@@ -292,9 +364,44 @@ export function summarizeChartToolResult(result: ChartToolResult): ChartToolResu
         ...(result.suggestions
           ? { suggestions: result.suggestions.map((s) => summarizeSuggestion(result.dataset, s)) }
           : {}),
+        ...buildPrivacyDataAttachment(result.dataset, opts),
       };
     }
   }
+}
+
+function buildPrivacyDataAttachment(
+  dataset: ChartDataset,
+  options: SummarizeChartToolResultOptions,
+): Pick<ChartToolResultSummary, "tokenizedData" | "aggregatedData"> {
+  if (options.privacyMode === "pseudonymized-vault") {
+    const vault = options.vault ?? createPrivacyVault();
+    return {
+      tokenizedData: vault.tokenizeDataset(dataset, {
+        ...(options.maxRows !== undefined ? { maxRows: options.maxRows } : {}),
+        ...(options.normalizeMagnitudes !== undefined
+          ? { normalizeMagnitudes: options.normalizeMagnitudes }
+          : {}),
+        ...(options.sensitiveFields !== undefined
+          ? { sensitiveFields: options.sensitiveFields }
+          : {}),
+        ...(options.preserveFields !== undefined ? { preserveFields: options.preserveFields } : {}),
+      }),
+    };
+  }
+  if (options.privacyMode === "aggregated-only") {
+    return {
+      aggregatedData: summarizeAggregatedDataset(dataset, {
+        ...(options.maxRows !== undefined ? { maxRows: options.maxRows } : {}),
+        ...(options.sensitiveFields !== undefined
+          ? { sensitiveFields: options.sensitiveFields }
+          : {}),
+        ...(options.allowRawGrain !== undefined ? { allowRawGrain: options.allowRawGrain } : {}),
+      }),
+    };
+  }
+  // Fail-closed: strict-zero-row (and any unrecognized mode) exposes zero cell values.
+  return {};
 }
 
 export function summarizeDataset(dataset: ChartDataset): DatasetSummary {
