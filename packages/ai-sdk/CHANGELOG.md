@@ -1,5 +1,20 @@
 # @chartpatch/ai-sdk
 
+## 0.1.0-preview.3
+
+### Patch Changes
+
+- 6259bdb: Add a 3-tier configurable `PrivacyMode` (`strict-zero-row`, `pseudonymized-vault`, `aggregated-only`) and zero-dependency streaming PII token vault (`createPrivacyVault`) to `@chartpatch/agent`, and wire optional `privacyMode` and `vault` support into `@chartpatch/ai-sdk`'s `chartTool()` while keeping `strict-zero-row` as the backward-compatible default.
+- Updated dependencies [8a8b0b1]
+- Updated dependencies [2183148]
+- Updated dependencies [f35ad19]
+- Updated dependencies [f5cef72]
+- Updated dependencies [00259fb]
+- Updated dependencies [6259bdb]
+- Updated dependencies [4deafe1]
+  - @chartpatch/core@0.1.0-preview.3
+  - @chartpatch/agent@0.1.0-preview.3
+
 ## 0.1.0-preview.2
 
 ### Patch Changes

@@ -339,7 +339,7 @@ if(msg.method==="ui/notifications/tool-result"){
 renderShellResult(msg.params,extractPayload(msg.params));
 }
 });
-postToHost({jsonrpc:"2.0",id:INIT_ID,method:"ui/initialize",params:{protocolVersion:PROTOCOL,appInfo:{name:"chartpatch-mcp-app",version:"0.1.0-preview.2"},appCapabilities:{}}});
+postToHost({jsonrpc:"2.0",id:INIT_ID,method:"ui/initialize",params:{protocolVersion:PROTOCOL,appInfo:{name:"chartpatch-mcp-app",version:"0.1.0-preview.3"},appCapabilities:{}}});
 })();`;
 
 const ALLOWED_SEVERITIES = new Set(["info", "positive", "negative", "caution"]);

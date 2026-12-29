@@ -44,7 +44,7 @@
         }
       },
       "meta": {
-        "version": "0.1.0-preview.2"
+        "version": "0.1.0-preview.3"
       }
     },
     {
@@ -141,7 +141,7 @@
         }
       },
       "meta": {
-        "version": "0.1.0-preview.2"
+        "version": "0.1.0-preview.3"
       }
     },
     {
@@ -154,7 +154,7 @@
         "primitive"
       ],
       "dependencies": [
-        "@chartpatch/react@0.1.0-preview.2"
+        "@chartpatch/react@0.1.0-preview.3"
       ],
       "registryDependencies": [
         "button",
@@ -168,7 +168,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2"
+        "version": "0.1.0-preview.3"
       }
     },
     {
@@ -181,8 +181,8 @@
         "primitive"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2"
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3"
       ],
       "files": [
         {
@@ -192,7 +192,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2"
+        "version": "0.1.0-preview.3"
       }
     },
     {
@@ -205,8 +205,8 @@
         "primitive"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2",
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3",
         "lucide-react@^1.68.0"
       ],
       "registryDependencies": [
@@ -220,7 +220,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2"
+        "version": "0.1.0-preview.3"
       }
     },
     {
@@ -233,7 +233,7 @@
         "primitive"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2"
+        "@chartpatch/core@0.1.0-preview.3"
       ],
       "registryDependencies": [
         "button"
@@ -246,7 +246,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2"
+        "version": "0.1.0-preview.3"
       }
     },
     {
@@ -260,15 +260,15 @@
         "primitive"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2",
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3",
         "lucide-react@^1.68.0"
       ],
       "registryDependencies": [
         "badge",
         "button",
         "card",
-        "christenjacquottet/chartpatch/chart-data-table#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-data-table#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -283,7 +283,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2"
+        "version": "0.1.0-preview.3"
       }
     },
     {
@@ -298,14 +298,14 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2",
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3",
         "recharts@^3.8.0"
       ],
       "registryDependencies": [
         "chart",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -315,7 +315,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2",
+        "version": "0.1.0-preview.3",
         "variants": [
           "default",
           "gradient",
@@ -336,25 +336,25 @@
         "primitive"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2"
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3"
       ],
       "registryDependencies": [
-        "christenjacquottet/chartpatch/area-time-series#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/bar-basic#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/bar-grouped#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/bar-stacked#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/combo-bar-line#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/data-table#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/donut-share#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/funnel-conversion#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/heatmap-matrix#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/kpi-single#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/kpi-trend#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/line-time-series#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/scatter-correlation#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/waterfall-variance#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/area-time-series#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/bar-basic#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/bar-grouped#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/bar-stacked#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/combo-bar-line#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/data-table#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/donut-share#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/funnel-conversion#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/heatmap-matrix#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/kpi-single#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/kpi-trend#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/line-time-series#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/scatter-correlation#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/waterfall-variance#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -364,7 +364,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2"
+        "version": "0.1.0-preview.3"
       }
     },
     {
@@ -377,7 +377,7 @@
         "primitive"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
+        "@chartpatch/core@0.1.0-preview.3",
         "lucide-react@^1.68.0"
       ],
       "files": [
@@ -388,7 +388,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2"
+        "version": "0.1.0-preview.3"
       }
     },
     {
@@ -404,16 +404,16 @@
         "block"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2",
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3",
         "lucide-react@^1.68.0"
       ],
       "registryDependencies": [
         "badge",
         "button",
         "card",
-        "christenjacquottet/chartpatch/chart-insights#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/chart-view#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-insights#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/chart-view#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -428,7 +428,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2"
+        "version": "0.1.0-preview.3"
       }
     },
     {
@@ -443,10 +443,10 @@
         "block"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2"
+        "@chartpatch/core@0.1.0-preview.3"
       ],
       "registryDependencies": [
-        "christenjacquottet/chartpatch/chart-view#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-view#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -456,7 +456,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2"
+        "version": "0.1.0-preview.3"
       }
     },
     {
@@ -471,17 +471,17 @@
         "block"
       ],
       "dependencies": [
-        "@chartpatch/agent@0.1.0-preview.2",
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2",
+        "@chartpatch/agent@0.1.0-preview.3",
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3",
         "lucide-react@^1.68.0"
       ],
       "registryDependencies": [
         "button",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/chart-toolbar#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/chart-view#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/field-mapping#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/chart-toolbar#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/chart-view#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/field-mapping#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -491,7 +491,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2"
+        "version": "0.1.0-preview.3"
       }
     },
     {
@@ -507,13 +507,13 @@
       ],
       "dependencies": [
         "@assistant-ui/react@^0.15.32",
-        "@chartpatch/assistant-ui@0.1.0-preview.2",
+        "@chartpatch/assistant-ui@0.1.0-preview.3",
         "lucide-react@^1.68.0"
       ],
       "registryDependencies": [
         "badge",
         "button",
-        "christenjacquottet/chartpatch/answer-card#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/answer-card#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -523,7 +523,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2"
+        "version": "0.1.0-preview.3"
       }
     },
     {
@@ -538,10 +538,10 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2"
+        "@chartpatch/core@0.1.0-preview.3"
       ],
       "registryDependencies": [
-        "christenjacquottet/chartpatch/bar-basic#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/bar-basic#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -551,7 +551,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2",
+        "version": "0.1.0-preview.3",
         "variants": [
           "default",
           "gradient",
@@ -574,10 +574,10 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2"
+        "@chartpatch/core@0.1.0-preview.3"
       ],
       "registryDependencies": [
-        "christenjacquottet/chartpatch/bar-basic#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/bar-basic#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -587,7 +587,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2",
+        "version": "0.1.0-preview.3",
         "variants": [
           "default",
           "gradient",
@@ -610,14 +610,14 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2",
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3",
         "recharts@^3.8.0"
       ],
       "registryDependencies": [
         "chart",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -627,7 +627,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2",
+        "version": "0.1.0-preview.3",
         "variants": [
           "default",
           "dashed",
@@ -648,14 +648,14 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2",
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3",
         "recharts@^3.8.0"
       ],
       "registryDependencies": [
         "chart",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -665,7 +665,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2",
+        "version": "0.1.0-preview.3",
         "variants": [
           "default",
           "gradient",
@@ -689,14 +689,14 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2",
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3",
         "recharts@^3.8.0"
       ],
       "registryDependencies": [
         "chart",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -706,7 +706,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2",
+        "version": "0.1.0-preview.3",
         "variants": [
           "default",
           "gradient",
@@ -727,14 +727,14 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2",
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3",
         "recharts@^3.8.0"
       ],
       "registryDependencies": [
         "chart",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -744,7 +744,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2",
+        "version": "0.1.0-preview.3",
         "variants": [
           "default",
           "glow"
@@ -764,11 +764,11 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2"
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3"
       ],
       "registryDependencies": [
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -778,7 +778,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2",
+        "version": "0.1.0-preview.3",
         "variants": [
           "default",
           "gradient"
@@ -798,14 +798,14 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2",
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3",
         "recharts@^3.8.0"
       ],
       "registryDependencies": [
         "chart",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -815,7 +815,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2",
+        "version": "0.1.0-preview.3",
         "variants": [
           "default",
           "gradient"
@@ -835,11 +835,11 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2"
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3"
       ],
       "registryDependencies": [
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -849,7 +849,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2",
+        "version": "0.1.0-preview.3",
         "variants": [
           "default"
         ],
@@ -868,14 +868,14 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2",
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3",
         "recharts@^3.8.0"
       ],
       "registryDependencies": [
         "chart",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -885,7 +885,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2",
+        "version": "0.1.0-preview.3",
         "variants": [
           "default",
           "gradient",
@@ -907,11 +907,11 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2"
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3"
       ],
       "registryDependencies": [
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -921,7 +921,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2",
+        "version": "0.1.0-preview.3",
         "variants": [
           "default",
           "gradient"
@@ -941,14 +941,14 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2",
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3",
         "recharts@^3.8.0"
       ],
       "registryDependencies": [
         "chart",
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2",
-        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.3",
+        "christenjacquottet/chartpatch/chart-defs#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -958,7 +958,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2",
+        "version": "0.1.0-preview.3",
         "variants": [
           "default",
           "gradient",
@@ -979,11 +979,11 @@
         "chart"
       ],
       "dependencies": [
-        "@chartpatch/core@0.1.0-preview.2",
-        "@chartpatch/react@0.1.0-preview.2"
+        "@chartpatch/core@0.1.0-preview.3",
+        "@chartpatch/react@0.1.0-preview.3"
       ],
       "registryDependencies": [
-        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.2"
+        "christenjacquottet/chartpatch/chart-card#v0.1.0-preview.3"
       ],
       "files": [
         {
@@ -993,7 +993,7 @@
         }
       ],
       "meta": {
-        "version": "0.1.0-preview.2",
+        "version": "0.1.0-preview.3",
         "variants": [
           "default",
           "dotted"

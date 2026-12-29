@@ -1,6 +1,6 @@
 {
   "name": "@chartpatch/core",
-  "version": "0.1.0-preview.2",
+  "version": "0.1.0-preview.3",
   "description": "Chartpatch data and chart contracts: runtime schemas, validation, chart edits, suggestions, and formatting.",
   "license": "MIT",
   "author": "Christen Jacquottet",

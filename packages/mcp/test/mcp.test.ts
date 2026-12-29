@@ -176,7 +176,7 @@ describe("MCP handshake and protocol", () => {
       datasets: { "revenue-by-region": makeRegionalDataset() },
       defaultPrincipal: PRINCIPAL_A,
       name: "chartpatch-test",
-      version: "0.1.0-preview.2",
+      version: "0.1.0-preview.3",
     });
 
     const initRes = expectSuccess(
@@ -199,7 +199,7 @@ describe("MCP handshake and protocol", () => {
     };
     expect(init.protocolVersion).toBe(MCP_PROTOCOL_VERSION);
     expect(init.capabilities).toEqual({ tools: {}, resources: {} });
-    expect(init.serverInfo).toEqual({ name: "chartpatch-test", version: "0.1.0-preview.2" });
+    expect(init.serverInfo).toEqual({ name: "chartpatch-test", version: "0.1.0-preview.3" });
     expect(init.instructions).toContain("chart_propose");
 
     const notifRes = await server.handleMessage({

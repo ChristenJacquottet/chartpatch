@@ -69,7 +69,7 @@ test.describe("technical SEO & blog", () => {
     expect(String(website?.url ?? "")).not.toMatch(/localhost|127\.0\.0\.1/i);
     expect(app).toBeDefined();
     expect(app?.name).toBe("Chartpatch");
-    expect(app?.softwareVersion).toBe("0.1.0-preview.2");
+    expect(app?.softwareVersion).toBe("0.1.0-preview.3");
 
     const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
     expect(canonical).toBeTruthy();

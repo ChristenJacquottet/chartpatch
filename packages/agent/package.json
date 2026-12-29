@@ -1,6 +1,6 @@
 {
   "name": "@chartpatch/agent",
-  "version": "0.1.0-preview.2",
+  "version": "0.1.0-preview.3",
   "description": "Chartpatch agent contracts: ChartToolResult, tool input, conversation event, and chart edit schemas, JSON Schema export, and generated model instructions.",
   "license": "MIT",
   "author": "Christen Jacquottet",
@@ -26,7 +26,7 @@
     "schemas": "tsx scripts/write-schemas.ts"
   },
   "dependencies": {
-    "@chartpatch/core": "workspace:0.1.0-preview.2",
+    "@chartpatch/core": "workspace:0.1.0-preview.3",
     "zod": "4.6.7"
   }
 }

@@ -14,8 +14,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@chartpatch/core": "^0.1.0-preview.2",
-    "@chartpatch/react": "^0.1.0-preview.2",
+    "@chartpatch/core": "^0.1.0-preview.3",
+    "@chartpatch/react": "^0.1.0-preview.3",
     "lucide-react": "^1.68.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

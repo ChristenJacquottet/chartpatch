@@ -1,7 +1,7 @@
 {
   "name": "@chartpatch/mcp",
   "mcpName": "io.github.christenjacquottet/chartpatch-mcp",
-  "version": "0.1.0-preview.2",
+  "version": "0.1.0-preview.3",
   "description": "Chartpatch Model Context Protocol (MCP) server with zero-row tools and CSP-safe MCP Apps chart views.",
   "license": "MIT",
   "author": "Christen Jacquottet",
@@ -41,8 +41,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@chartpatch/agent": "workspace:0.1.0-preview.2",
-    "@chartpatch/core": "workspace:0.1.0-preview.2",
+    "@chartpatch/agent": "workspace:0.1.0-preview.3",
+    "@chartpatch/core": "workspace:0.1.0-preview.3",
     "zod": "4.6.7"
   }
 }

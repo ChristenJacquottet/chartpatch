@@ -1,6 +1,6 @@
 {
   "name": "@chartpatch/ai-sdk",
-  "version": "0.1.0-preview.2",
+  "version": "0.1.0-preview.3",
   "description": "Chartpatch chart tool for the Vercel AI SDK: resolves an application dataset server-side and returns a validated ChartToolResult.",
   "license": "MIT",
   "author": "Christen Jacquottet",
@@ -24,8 +24,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@chartpatch/agent": "workspace:0.1.0-preview.2",
-    "@chartpatch/core": "workspace:0.1.0-preview.2"
+    "@chartpatch/agent": "workspace:0.1.0-preview.3",
+    "@chartpatch/core": "workspace:0.1.0-preview.3"
   },
   "peerDependencies": {
     "ai": "^7.0.0"

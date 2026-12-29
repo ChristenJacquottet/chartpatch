@@ -132,7 +132,7 @@ export default function Home() {
       priceCurrency: "USD",
     },
     codeRepository: GITHUB_URL,
-    softwareVersion: "0.1.0-preview.2",
+    softwareVersion: "0.1.0-preview.3",
   };
   return (
     <main className={s.home}>

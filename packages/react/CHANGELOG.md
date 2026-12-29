@@ -1,5 +1,18 @@
 # @chartpatch/react
 
+## 0.1.0-preview.3
+
+### Patch Changes
+
+- ca398b5: Show how many rows a partial query returned in the table caption, including the total when available. Counts follow the selected locale and stay the same as you page through the result.
+- Updated dependencies [8a8b0b1]
+- Updated dependencies [2183148]
+- Updated dependencies [f35ad19]
+- Updated dependencies [f5cef72]
+- Updated dependencies [00259fb]
+- Updated dependencies [4deafe1]
+  - @chartpatch/core@0.1.0-preview.3
+
 ## 0.1.0-preview.2
 
 ### Patch Changes

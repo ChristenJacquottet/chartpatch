@@ -7,7 +7,7 @@ import { csvToDataset } from "./csv.js";
 import { createChartpatchMcpServer } from "./server.js";
 import { type StdioHandle, type StdioInput, type StdioOutput, serveStdio } from "./stdio.js";
 
-export const CLI_VERSION = "0.1.0-preview.2";
+export const CLI_VERSION = "0.1.0-preview.3";
 
 const HELP_TEXT = `chartpatch-mcp v${CLI_VERSION}
 
