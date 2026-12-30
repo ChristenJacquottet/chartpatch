@@ -1,0 +1,27 @@
+/*
+ * Pages under /preview get the neutral shadcn theme (app/preview/layout.tsx), so blocks look as
+ * they do in a stock project. This one mocks up the home page: put the brand back, header and
+ * menus included. The poster colors in app/brand.css apply everywhere, so they do the work.
+ */
+html:has([data-hero-dial]) {
+  --radius: 0.8rem;
+  --background: var(--paper);
+  --foreground: var(--on-paper);
+  --popover: var(--paper);
+  --popover-foreground: var(--on-paper);
+  --primary: var(--slab);
+  --primary-foreground: var(--patch);
+  --secondary: color-mix(in srgb, var(--on-paper) 14%, var(--paper));
+  --secondary-foreground: var(--on-paper);
+  --muted-foreground: color-mix(in srgb, var(--on-paper) 78%, var(--paper));
+  --accent: color-mix(in srgb, var(--on-paper) 10%, var(--paper));
+  --accent-foreground: var(--on-paper);
+  --border: color-mix(in srgb, var(--on-paper) 18%, var(--paper));
+}
+html.dark:has([data-hero-dial]) {
+  --primary: var(--patch);
+  --primary-foreground: var(--mascot-line);
+}
+html:has([data-hero-dial]) body {
+  font-family: var(--font-instrument);
+}

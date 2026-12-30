@@ -1,0 +1,205 @@
+/* B: the whole story on one screen, with the dial as a tab that hangs from its top edge. */
+.screen {
+  --text-top: clamp(92px, 14cqh, 132px);
+  height: max(600px, var(--screen));
+}
+/* A tab, not a floating box: it grows out of the edge, in the color of the divider under it. */
+.dock {
+  position: absolute;
+  z-index: 6;
+  top: 0;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 7px 8px 8px 22px;
+  border-radius: 0 0 22px 22px;
+  background: var(--slab);
+  color: var(--on-slab);
+  white-space: nowrap;
+  translate: -50% 0;
+}
+.eyebrow {
+  color: var(--patch);
+  font-size: 15px;
+  font-weight: 700;
+}
+.dock > div {
+  display: flex;
+  gap: 4px;
+}
+.dock label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding-inline: 14px;
+  border-radius: 15px;
+  font-size: 16px;
+  cursor: pointer;
+}
+.dock label:hover {
+  background: color-mix(in srgb, var(--on-slab) 13%, transparent);
+}
+.dock label:has(:checked) {
+  background: var(--patch);
+  color: var(--on-patch);
+}
+.dock label:has(:focus-visible) {
+  outline: 3px solid var(--on-slab);
+  outline-offset: 1px;
+}
+.dock input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.dock i {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+  opacity: 0.86;
+}
+/* Solid for the setting you get without asking, a ring for the new ones. */
+.dock i::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: 2px solid currentcolor;
+  border-radius: 9px;
+}
+.dock .default::before {
+  background: currentcolor;
+}
+
+.note {
+  font-size: 16px;
+  line-height: 1.3;
+}
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.title b {
+  font-size: 20px;
+}
+.title span {
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: var(--on-paper);
+  color: var(--paper);
+  font-family: var(--font-instrument);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pixel .title span {
+  border-radius: 0;
+  background: var(--patch);
+  color: var(--on-patch);
+}
+.note dl {
+  margin-block: 8px 9px;
+}
+.note dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 31px;
+  padding-block: 4px;
+  border-top: 2px solid color-mix(in srgb, var(--on-paper) 14%, transparent);
+}
+.note dt {
+  flex: none;
+}
+.note dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.note em {
+  margin-left: 8px;
+  padding: 1px 6px;
+  background: color-mix(in srgb, var(--on-paper) 13%, transparent);
+  font-family: var(--font-instrument);
+  font-size: 12.5px;
+  font-style: normal;
+  white-space: nowrap;
+}
+.why {
+  font-family: var(--font-instrument);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.38;
+  text-wrap: pretty;
+}
+
+@media (max-width: 900px) {
+  .screen {
+    --text-top: 108px;
+    height: max(860px, var(--screen));
+  }
+  .dock {
+    flex-direction: column;
+    gap: 3px;
+    width: min(100% - 16px, 480px);
+    padding: 7px 6px 6px;
+    border-radius: 0 0 20px 20px;
+  }
+  .eyebrow {
+    font-size: 13.5px;
+  }
+  .dock > div {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+  .dock label {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    min-height: 46px;
+    padding-inline: 4px;
+    font-size: 15px;
+    line-height: 1.25;
+  }
+  .dock i {
+    font-size: 11.5px;
+  }
+  .title {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .title b {
+    font-size: 16px;
+  }
+  .title span {
+    max-width: 100%;
+    font-size: 11.5px;
+    white-space: normal;
+  }
+  .note dl > div {
+    flex-direction: column;
+    gap: 0;
+  }
+  .note dd {
+    text-align: left;
+  }
+  .note em {
+    display: none;
+  }
+  .note {
+    font-size: 14px;
+  }
+  .why {
+    font-size: 13px;
+  }
+}

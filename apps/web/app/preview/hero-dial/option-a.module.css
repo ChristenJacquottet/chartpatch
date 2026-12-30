@@ -1,0 +1,141 @@
+/* A: the band and the poster share one screen. The band takes what it needs, the poster the rest. */
+.screen {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: max(700px, var(--screen));
+  scroll-margin-top: var(--header);
+}
+.band {
+  padding-block: clamp(16px, 2.7vh, 34px) clamp(18px, 2.9vh, 32px);
+  background: var(--slab);
+  color: var(--on-slab);
+}
+.in {
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: var(--gut);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px 32px;
+}
+.head h2 {
+  font: 400 clamp(28px, min(3.5vw, 6.4vh), 52px) / 1.06 var(--font-dela);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.eyebrow {
+  color: var(--patch);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.key {
+  padding-bottom: 5px;
+  color: var(--on-slab-soft);
+  font-size: 16px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: clamp(14px, 2.4vh, 24px);
+}
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 18px 15px;
+  border: 3px solid color-mix(in srgb, var(--on-slab) 30%, var(--slab));
+  border-radius: 18px;
+  line-height: 1.35;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.card:hover {
+  border-color: var(--on-slab);
+}
+.card:has(:checked) {
+  border-color: var(--patch);
+  background: var(--patch);
+  color: var(--on-patch);
+}
+.card:has(:focus-visible) {
+  outline: 3px solid var(--on-slab);
+  outline-offset: 3px;
+}
+.card input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.name {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: clamp(17px, 1.45vw, 21px);
+}
+.name b {
+  font-weight: 700;
+}
+.name i {
+  margin-left: auto;
+  padding: 1px 9px;
+  border-radius: 99px;
+  background: color-mix(in srgb, currentcolor 15%, transparent);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+}
+.meter {
+  flex: none;
+  width: 25px;
+  color: var(--patch);
+}
+.card:has(:checked) .meter {
+  color: inherit;
+}
+.what {
+  font-size: 16px;
+  text-wrap: pretty;
+}
+.what code {
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 0.92em;
+  font-weight: 700;
+}
+
+@media (max-width: 900px) {
+  .screen {
+    height: auto;
+    grid-template-rows: auto 660px;
+  }
+  .key {
+    display: none;
+  }
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .card {
+    gap: 3px;
+    padding: 10px 14px 11px;
+    border-radius: 15px;
+  }
+  .what {
+    font-size: 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}
