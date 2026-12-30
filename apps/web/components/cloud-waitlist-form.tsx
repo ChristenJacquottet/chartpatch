@@ -2,17 +2,21 @@
 
 import * as React from "react";
 import { cue } from "@/lib/brand/cue";
+import { DEFAULT_INTEREST, INTERESTS } from "@/lib/cloud-interest";
 import { DISCUSSIONS_URL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 type Status =
-  | { is: "idle" | "sending" | "saved" }
+  | { is: "idle" | "sending" }
+  /** `confirmed` only when the server says an email is on its way. */
+  | { is: "saved"; confirmed: boolean }
   /** Nothing was saved. `fallback` offers GitHub Discussions; `field` marks what to fix. */
   | { is: "failed"; says: string; fallback?: string; field?: "email" };
 
 interface Answer {
   ok?: boolean;
   configured?: boolean;
+  confirmationSent?: boolean;
   error?: string;
   field?: string;
   fallbackUrl?: string;
@@ -36,6 +40,11 @@ function failure(status: number, answer: Answer): Status {
       says: "That email address does not look right. Check it and send again.",
       field: "email",
     };
+  if (status === 422 && answer.field === "interest")
+    return {
+      is: "failed",
+      says: "That interest is not on our list. Reload the page and pick one again.",
+    };
   if (status === 422 && answer.field)
     return {
       is: "failed",
@@ -49,7 +58,14 @@ function failure(status: number, answer: Answer): Status {
 }
 
 /** Early access for Chartpatch Cloud. Posts to /api/waitlist and says plainly what happened. */
-export function CloudWaitlistForm({ className }: { className?: string }) {
+export function CloudWaitlistForm({
+  bookable = false,
+  className,
+}: {
+  /** Whether #book on the same page can take a booking. */
+  bookable?: boolean;
+  className?: string;
+}) {
   const [status, setStatus] = React.useState<Status>({ is: "idle" });
   const id = React.useId();
   const email = React.useRef<HTMLInputElement>(null);
@@ -74,7 +90,10 @@ export function CloudWaitlistForm({ className }: { className?: string }) {
         body,
       });
       const answer = (await response.json().catch(() => ({}))) as Answer;
-      next = response.ok && answer.ok === true ? { is: "saved" } : failure(response.status, answer);
+      next =
+        response.ok && answer.ok === true
+          ? { is: "saved", confirmed: answer.confirmationSent === true }
+          : failure(response.status, answer);
     } catch {
       next = failure(0, {});
     }
@@ -90,8 +109,18 @@ export function CloudWaitlistForm({ className }: { className?: string }) {
           You’re on the list.
         </h3>
         <p className="text-muted-foreground">
-          We’ll email you about early access, and about nothing else.
+          {status.confirmed
+            ? "Check your inbox — we sent a confirmation."
+            : "We’ll email you about early access, and about nothing else."}
         </p>
+        {bookable ? (
+          <p className="mt-2">
+            Want to skip the queue?{" "}
+            <a href="#book" className="font-bold underline underline-offset-4">
+              Book 20 minutes with Christen <span aria-hidden="true">↓</span>
+            </a>
+          </p>
+        ) : null}
       </div>
     );
 
@@ -138,6 +167,29 @@ export function CloudWaitlistForm({ className }: { className?: string }) {
           />
         </label>
       </div>
+      <fieldset className="min-w-0">
+        <legend className="mb-2 font-semibold">
+          What are you most interested in?{" "}
+          <span className="font-normal text-muted-foreground">(optional)</span>
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {INTERESTS.map(({ id: value, label }) => (
+            <label
+              key={value}
+              className="inline-flex min-h-11 cursor-pointer items-center rounded-full border-2 border-input bg-background px-4 text-sm font-semibold text-foreground hover:border-ring has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-[3px] has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-card forced-colors:has-checked:outline-2"
+            >
+              <input
+                type="radio"
+                name="interest"
+                value={value}
+                defaultChecked={value === DEFAULT_INTEREST}
+                className="sr-only"
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <label className="flex flex-col gap-1.5 font-semibold" htmlFor={`${id}-note`}>
         <span>
           What would you use it for?{" "}

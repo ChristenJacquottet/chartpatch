@@ -1,4 +1,5 @@
 import type { IconName } from "@/lib/brand/art";
+import { calLink } from "@/lib/cal-embed";
 
 /** The home headline, shared by the footer and the home social card. */
 export const SITE_TAGLINE = "The UI kit for AI analytics & BI.";
@@ -79,6 +80,12 @@ export function founderBookingUrl(): string | null {
   } catch {
     return null;
   }
+}
+
+/** `user/event` when the booking page is a Cal.com event, which /cloud can show in place. */
+export function founderCalLink(): string | null {
+  const url = founderBookingUrl();
+  return url ? calLink(url) : null;
 }
 
 /** Six interactive examples grouped by job. Shared by the Examples menu, /examples, and footer. */

@@ -1,22 +1,38 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
-import { DISCUSSIONS_URL } from "@/lib/site";
+import { createHash, createHmac, randomBytes } from "node:crypto";
+import {
+  type Email,
+  founderLeadAlertEmail,
+  founderSetupConfirmationEmail,
+  type WaitlistEntry,
+  waitlistWelcomeEmail,
+} from "@/lib/cloud-emails";
+import { DEFAULT_INTEREST, type Interest, isInterest } from "@/lib/cloud-interest";
+import { DISCUSSIONS_URL, founderBookingUrl } from "@/lib/site";
 import { isSameOrigin } from "@/server/identity";
+import { mailbox, mailboxCooldown } from "@/server/mailbox-cooldown";
 
 /**
  * `POST /api/waitlist`: Chartpatch Cloud early access, through Resend's REST API.
  *
- * Set these in Vercel (Project → Settings → Environment Variables), then redeploy:
+ * Set these in Vercel (Project → Settings → Environment Variables), then redeploy. The steps are
+ * in docs/cloud-setup.md:
  *
- * - `RESEND_API_KEY`        required.
- * - `WAITLIST_NOTIFY_EMAIL` where each request is emailed, with company, stack, and note.
- * - `RESEND_AUDIENCE_ID`    adds the address to a Resend audience. It stores the address only,
- *                           so set `WAITLIST_NOTIFY_EMAIL` too if you want the other answers.
- * - `WAITLIST_FROM_EMAIL`   optional sender on a domain verified in Resend. The default is
- *                           Resend's test sender, which only delivers to the account's own address.
+ * - `RESEND_API_KEY`          required.
+ * - `WAITLIST_NOTIFY_EMAIL`   where each request is emailed, with everything the person wrote.
+ * - `RESEND_AUDIENCE_ID`      adds the address to a Resend audience. It stores the address only,
+ *                             so set `WAITLIST_NOTIFY_EMAIL` too if you want the other answers.
+ * - `WAITLIST_FROM_EMAIL`     optional sender on a domain verified in Resend. The default is
+ *                             Resend's test sender, which only delivers to the account's own
+ *                             address, so without this nobody gets a confirmation.
+ * - `WAITLIST_REPLY_TO_EMAIL` optional: where replies to a confirmation go. The default is
+ *                             `WAITLIST_NOTIFY_EMAIL`.
  *
  * The key and at least one destination are needed. Without them nothing could be saved, so the
  * route answers 503 and the form points to GitHub Discussions instead of claiming success.
+ *
+ * Anyone can type anyone's address here, so a confirmation is one fixed letter per interest. It
+ * repeats nothing from the form, and one mailbox gets at most one per half hour.
  *
  * Nothing about a request is logged, and nothing is sent to analytics.
  */
@@ -29,7 +45,6 @@ const TIMEOUT_MS = 8000;
 const MAX_BYTES = 4096;
 const LIMITS = { email: 254, company: 120, stack: 160, note: 1000 } as const;
 type Field = keyof typeof LIMITS;
-type Entry = Record<Field, string>;
 
 const WINDOW_MS = 10 * 60_000;
 const MAX_REQUESTS = 8;
@@ -66,6 +81,11 @@ function throttle(request: Request, now: number): number {
   return wait;
 }
 
+/* ---------- One confirmation per mailbox ---------- */
+
+const COOLDOWN_MS = 30 * 60_000;
+const claimMailbox = mailboxCooldown({ windowMs: COOLDOWN_MS, max: 5000 });
+
 /* ---------- Input ---------- */
 
 /** The body as text, or null as soon as it passes the cap, whatever Content-Length says. */
@@ -95,8 +115,10 @@ const clean = (value: string, field: Field) =>
     .trim();
 
 /** The cleaned entry, or the name of the first field that is wrong. */
-function parse(body: Record<string, unknown>): Entry | Field {
-  const entry: Entry = { email: "", company: "", stack: "", note: "" };
+function parse(body: Record<string, unknown>): WaitlistEntry | Field | "interest" {
+  const interest = body.interest || DEFAULT_INTEREST;
+  if (!isInterest(interest)) return "interest";
+  const entry: WaitlistEntry = { email: "", company: "", stack: "", note: "", interest };
   for (const field of Object.keys(LIMITS) as Field[]) {
     const value = body[field] ?? "";
     if (typeof value !== "string") return field;
@@ -109,7 +131,12 @@ function parse(body: Record<string, unknown>): Entry | Field {
 /* ---------- Resend ---------- */
 
 /** True when Resend accepted the call. Never throws, and never repeats what Resend answered. */
-async function resend(path: string, key: string, body: unknown): Promise<boolean> {
+async function resend(
+  path: string,
+  key: string,
+  body: unknown,
+  headers?: Record<string, string>,
+): Promise<boolean> {
   try {
     const response = await fetch(`${RESEND}${path}`, {
       method: "POST",
@@ -118,6 +145,7 @@ async function resend(path: string, key: string, body: unknown): Promise<boolean
         "content-type": "application/json",
         // Resend refuses requests without one.
         "user-agent": "chartpatch-waitlist/1.0",
+        ...headers,
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -128,14 +156,43 @@ async function resend(path: string, key: string, body: unknown): Promise<boolean
   }
 }
 
-function notification(entry: Entry) {
-  return [
-    `Email: ${entry.email}`,
-    `Company: ${entry.company || "not given"}`,
-    `Stack: ${entry.stack || "not given"}`,
-    "",
-    entry.note || "No note.",
-  ].join("\n");
+/** `WAITLIST_FROM_EMAIL`, unless it is missing or on Resend's test domain, which only reaches us. */
+function ownSender(): string | null {
+  const from = process.env.WAITLIST_FROM_EMAIL?.trim() ?? "";
+  const address = (/<([^<>]*)>$/.exec(from)?.[1] ?? from).trim();
+  return EMAIL.test(address) && !/[@.]resend\.dev$/i.test(address) ? from : null;
+}
+
+const confirmation = (interest: Interest): Email => {
+  const bookingUrl = founderBookingUrl();
+  return interest === "founder-setup"
+    ? founderSetupConfirmationEmail({ bookingUrl })
+    : waitlistWelcomeEmail({ interest, bookingUrl });
+};
+
+/** Tells the person they are on the list. True only when Resend accepted the email. */
+async function confirm(entry: WaitlistEntry, key: string, now: number): Promise<boolean> {
+  const from = ownSender();
+  const box = mailbox(entry.email);
+  if (!from || !claimMailbox(box, now)) return false;
+  const replyTo =
+    process.env.WAITLIST_REPLY_TO_EMAIL?.trim() || process.env.WAITLIST_NOTIFY_EMAIL?.trim();
+  // The cooldown lives in one process, and Vercel runs several. Resend remembers this key for a
+  // day, so the same mailbox and half hour is one email from all of them together.
+  const once = createHmac("sha256", key)
+    .update(`${box} ${Math.floor(now / COOLDOWN_MS)}`)
+    .digest("hex");
+  return resend(
+    "/emails",
+    key,
+    {
+      from,
+      to: [entry.email],
+      ...(replyTo ? { reply_to: replyTo } : {}),
+      ...confirmation(entry.interest),
+    },
+    { "idempotency-key": `waitlist-${once}` },
+  );
 }
 
 export async function POST(request: Request) {
@@ -168,7 +225,8 @@ export async function POST(request: Request) {
     return reply({ ok: false, configured: false, fallbackUrl: DISCUSSIONS_URL }, 503);
 
   // Only requests that reach Resend count, so a typo never uses up someone's tries.
-  const wait = throttle(request, Date.now());
+  const now = Date.now();
+  const wait = throttle(request, now);
   if (wait) return reply({ ok: false, error: "slow-down" }, 429, { "retry-after": String(wait) });
 
   const saved = await Promise.all([
@@ -186,8 +244,7 @@ export async function POST(request: Request) {
             from: process.env.WAITLIST_FROM_EMAIL?.trim() || DEFAULT_FROM,
             to: [notify],
             reply_to: entry.email,
-            subject: "Chartpatch Cloud: new early access request",
-            text: notification(entry),
+            ...founderLeadAlertEmail({ entry, receivedAt: new Date(now) }),
           }),
         ]
       : []),
@@ -195,5 +252,7 @@ export async function POST(request: Request) {
   // One of the two is enough to reach the person. With neither, nothing was saved, so say so.
   if (!saved.includes(true))
     return reply({ ok: false, configured: true, fallbackUrl: DISCUSSIONS_URL }, 502);
-  return reply({ ok: true, mode: "resend" }, 200);
+  // Only now is "you're on the list" true. The request is saved whatever happens to this email.
+  const confirmationSent = await confirm(entry, key, now);
+  return reply({ ok: true, mode: "resend", confirmationSent }, 200);
 }
