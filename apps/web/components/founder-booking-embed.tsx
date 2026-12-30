@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Face } from "@/components/brand/art";
-import { type CalTheme, calEmbedUrl, calThemeMessage } from "@/lib/cal-embed";
+import { type CalTheme, calEmbedUrl, calLink, calThemeMessage } from "@/lib/cal-embed";
 import { cn } from "@/lib/utils";
 
 const BRING = [
@@ -11,10 +11,7 @@ const BRING = [
 ] as const;
 
 const lime =
-  "inline-flex min-h-12 w-fit cursor-pointer items-center justify-center rounded-xl bg-patch px-6 font-bold text-on-patch outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card";
-
-/** The same height before and after the calendar loads, so nothing on the page moves. */
-const PANEL = "h-[40rem] rounded-xl bg-card text-card-foreground";
+  "inline-flex min-h-12 w-fit items-center justify-center rounded-xl bg-patch px-6 font-bold text-on-patch outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card";
 
 function watchTheme(changed: () => void) {
   const observer = new MutationObserver(changed);
@@ -22,23 +19,23 @@ function watchTheme(changed: () => void) {
   return () => observer.disconnect();
 }
 
-/** The site's current mode, following the switch in the header. */
+/** The site's current mode, following the switch in the header. Null until the page is running. */
 const useTheme = () =>
-  React.useSyncExternalStore<CalTheme>(
+  React.useSyncExternalStore<CalTheme | null>(
     watchTheme,
     () => (document.documentElement.classList.contains("dark") ? "dark" : "light"),
-    () => "light",
+    () => null,
   );
 
-/** Cal.com's own booking page in a frame, in our colors. `src` stays put when the theme changes. */
-export function CalendarFrame({ src, theme }: { src: string; theme: CalTheme }) {
+/** Cal.com's own booking page in a frame, in our colors. The browser loads it near the screen. */
+export function CalendarFrame({ url, theme }: { url: string; theme: CalTheme }) {
   const frame = React.useRef<HTMLIFrameElement>(null);
+  // Set once. A new address would reload the calendar and lose the time someone picked, so later
+  // theme changes go by message.
+  const [src] = React.useState(() => calEmbedUrl(url, theme) ?? undefined);
   /** Where the page in the frame speaks from, once it has. Cal.com moves some accounts. */
   const [origin, setOrigin] = React.useState<string | null>(null);
   const [loaded, setLoaded] = React.useState(false);
-
-  // The button that opened the calendar is gone, so move focus to what replaced it.
-  React.useEffect(() => frame.current?.focus(), []);
 
   React.useEffect(() => {
     const listen = (event: MessageEvent) => {
@@ -55,12 +52,11 @@ export function CalendarFrame({ src, theme }: { src: string; theme: CalTheme }) 
   React.useEffect(paint, [paint]);
 
   return (
-    <div className={cn(PANEL, "relative overflow-hidden")}>
-      <p role="status" className="absolute inset-x-0 top-1/2 px-6 text-center">
-        {loaded ? "" : "Loading the calendar from Cal.com…"}
-      </p>
+    <>
+      <LoadingStatus done={loaded} />
       <iframe
         ref={frame}
+        loading="lazy"
         src={src}
         title="Book a call with Christen on Cal.com"
         onLoad={() => {
@@ -70,9 +66,25 @@ export function CalendarFrame({ src, theme }: { src: string; theme: CalTheme }) 
         }}
         // It may run and open links in a new tab, but never take this page somewhere else.
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
-        className="relative size-full border-0"
+        // Browsers paint an empty frame white in dark mode, which would hide the loading state.
+        className={cn(
+          "relative size-full border-0 transition-opacity duration-200 motion-reduce:transition-none",
+          !loaded && "opacity-0",
+        )}
       />
-    </div>
+    </>
+  );
+}
+
+function LoadingStatus({ done = false }: { done?: boolean }) {
+  return (
+    <p role="status" className="absolute inset-0 grid place-items-center p-6 text-center">
+      {!done && (
+        <span className="rounded-xl border bg-card px-4 py-2 shadow-sm">
+          Loading the calendar from Cal.com…
+        </span>
+      )}
+    </p>
   );
 }
 
@@ -117,9 +129,9 @@ function OutsideLink({ url, children, className }: React.ComponentProps<"a"> & {
 }
 
 /**
- * Book the founder without leaving the page. Nothing is requested from Cal.com until someone
- * presses the button; the link beside it works without the calendar. Other booking pages get the
- * link only, and with no booking page at all the card points to the form.
+ * Book the founder without leaving the page. A Cal.com event shows its calendar on its own, and the
+ * link under it works without the calendar. Other booking pages get the link only, and with no
+ * booking page at all the card points to the form.
  */
 export function FounderBookingEmbed({
   url,
@@ -129,8 +141,7 @@ export function FounderBookingEmbed({
   className?: string;
 }) {
   const theme = useTheme();
-  const [src, setSrc] = React.useState<string | null>(null);
-  const embeddable = url !== null && calEmbedUrl(url, theme) !== null;
+  const embeddable = url !== null && calLink(url) !== null;
 
   return (
     <div
@@ -187,26 +198,13 @@ export function FounderBookingEmbed({
         </div>
       ) : (
         <>
-          {src ? (
-            <CalendarFrame src={src} theme={theme} />
-          ) : (
-            <div className={cn(PANEL, "relative grid place-items-center overflow-hidden")}>
-              <EmptyCalendar />
-              <div className="relative m-4 flex max-w-sm flex-col items-center gap-4 rounded-2xl border bg-card p-6 text-center shadow-lg">
-                <p className="text-pretty">
-                  The calendar comes from Cal.com. Nothing is loaded from there until you ask for
-                  it.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setSrc(calEmbedUrl(url, theme))}
-                  className={lime}
-                >
-                  Load booking calendar
-                </button>
-              </div>
-            </div>
-          )}
+          {/* The same height before and after the calendar loads, so nothing on the page moves. */}
+          <div className="relative h-[40rem] overflow-hidden rounded-xl bg-card text-card-foreground">
+            <EmptyCalendar />
+            {/* Not in the server's HTML: a frame that loads before React runs would open in the
+                wrong mode, and nobody would hear that it is ready. */}
+            {theme ? <CalendarFrame url={url} theme={theme} /> : <LoadingStatus />}
+          </div>
           <p className="px-2 text-sm text-on-slab-soft">
             Calendar not working, or would you rather have a full page?{" "}
             <OutsideLink url={url} className="whitespace-nowrap text-patch">

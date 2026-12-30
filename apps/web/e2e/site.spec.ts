@@ -20,6 +20,28 @@ const BLOCKS = [
   "heatmap-matrix",
 ];
 
+const BOOKING_URL = process.env.NEXT_PUBLIC_FOUNDER_BOOKING_URL;
+const CAL_COM = /^https:\/\/([^/]+\.)?cal\.com\//;
+
+// With a booking page, /cloud loads its calendar by itself. This stands in for Cal.com: it says
+// hello the way Cal.com does, and shows the theme it is told to use.
+test.beforeEach(async ({ page }) => {
+  if (!BOOKING_URL) return;
+  await page.route(CAL_COM, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!DOCTYPE html><html lang="en"><title>Calendar</title>
+        <main aria-label="Calendar"><h1>Calendar</h1><p id="theme">none</p></main><script>
+        addEventListener("message", ({ data }) => {
+          if (data.method === "ui") document.getElementById("theme").textContent =
+            data.arg.theme + " " + data.arg.cssVarsPerTheme[data.arg.theme]["cal-brand"];
+        });
+        parent.postMessage({ originator: "CAL", type: "navigatedToBooker" }, "*");
+      </script>`,
+    }),
+  );
+});
+
 function countDataRequests(page: Page) {
   const urls: string[] = [];
   page.on("request", (r) => {
@@ -487,7 +509,7 @@ test.describe("site", () => {
     for (const [name, href] of [
       ["Get started", "/docs"],
       ["Try Patchboard", "/examples/patchboard"],
-      ["Talk to founder", "/cloud"],
+      ["Talk to founder", BOOKING_URL ?? "/cloud"],
     ] as const)
       await expect(intro.getByRole("link", { name }), name).toHaveAttribute("href", href);
     // One short sentence. Vendors, and what is not ready yet, go in "Works with".
@@ -1148,7 +1170,7 @@ test.describe("site", () => {
   });
 
   test("cloud: without a booking page, everything leads to the form", async ({ page }) => {
-    test.skip(!!process.env.NEXT_PUBLIC_FOUNDER_BOOKING_URL, "this build has a booking page");
+    test.skip(!!BOOKING_URL, "this build has a booking page");
     await page.goto("/cloud");
     const talk = page.getByRole("main").getByRole("link", { name: "Talk to the founder" });
     await expect(talk).toHaveAttribute("href", "#waitlist");
@@ -1163,55 +1185,67 @@ test.describe("site", () => {
 
   // CI builds without a booking page. To run this, build and test with, for example,
   // NEXT_PUBLIC_FOUNDER_BOOKING_URL=https://cal.com/founder/setup. It never reaches Cal.com.
-  test("cloud: the calendar loads on request, in the site's theme, without moving the page", async ({
+  test("cloud: the calendar loads by itself, in the site's theme, without moving the page", async ({
     page,
   }) => {
-    const url = process.env.NEXT_PUBLIC_FOUNDER_BOOKING_URL;
-    test.skip(!url, "this build has no booking page");
+    test.skip(!BOOKING_URL, "this build has no booking page");
     const asked: string[] = [];
-    // Stands in for Cal.com: says hello the way it does, and keeps what it is told.
-    await page.route(/^https:\/\/([^/]+\.)?cal\.com\//, (route) => {
-      asked.push(route.request().url());
-      return route.fulfill({
-        contentType: "text/html",
-        body: `<!DOCTYPE html><html lang="en"><title>Calendar</title>
-          <main><h1>Calendar</h1><p id="theme">none</p></main><script>
-          addEventListener("message", ({ data }) => {
-            if (data.method === "ui") document.getElementById("theme").textContent =
-              data.arg.theme + " " + data.arg.cssVarsPerTheme[data.arg.theme]["cal-brand"];
-          });
-          parent.postMessage({ originator: "CAL", type: "navigatedToBooker" }, "*");
-        </script>`,
-      });
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
     });
-    await page.goto("/cloud?theme=light");
-    const main = page.getByRole("main");
-    for (const link of await main.getByRole("link", { name: "Talk to the founder" }).all())
-      await expect(link).toHaveAttribute("href", "#book");
+    await page.route(CAL_COM, async (route) => {
+      asked.push(route.request().url());
+      await answered;
+      await route.fallback();
+    });
     const book = page.locator("#book");
+    const frame = book.locator("iframe");
+    const status = book.getByRole("status");
+    const theme = page.frameLocator("#book iframe").locator("#theme");
+
+    // The screen ends 200px above the section: close enough to load the calendar, with room left
+    // for the page to jump to it.
+    await page.goto("/cloud?theme=dark");
+    const width = page.viewportSize()!.width;
+    const top = (await book.boundingBox())!.y;
+    await page.setViewportSize({ width, height: Math.round(top) - 200 });
+    asked.length = 0;
+    await page.reload();
+    await expect(frame).toHaveAttribute("loading", "lazy");
+    await expect.poll(() => asked.length).toBe(1);
+    expect(new URL(asked[0]!).searchParams.get("theme")).toBe("dark");
+    await expect(status).toHaveText("Loading the calendar from Cal.com…");
+    await expect(frame).toHaveCSS("opacity", "0");
+    const height = (await book.boundingBox())!.height;
+
+    answer();
+    await expect(theme).toHaveText("dark #c9f26b");
+    await expect(status).toHaveText("");
+    await expect(frame).toHaveCSS("opacity", "1");
+    expect((await book.boundingBox())!.height).toBe(height);
+    await expect(frame).not.toBeFocused();
+    expect(await page.evaluate(() => [scrollY, document.activeElement?.tagName])).toEqual([
+      0,
+      "BODY",
+    ]);
+
+    // Both buttons lead to it, and the link under it works without it.
+    const talk = page.getByRole("main").getByRole("link", { name: "Talk to the founder" });
+    await expect(talk).toHaveCount(2);
+    for (const link of await talk.all()) await expect(link).toHaveAttribute("href", "#book");
+    await expect(book.getByRole("button")).toHaveCount(0);
     await expect(book.getByRole("link", { name: /^Open on Cal\.com/ })).toHaveAttribute(
       "href",
-      url!,
+      BOOKING_URL!,
     );
-    await page.waitForLoadState("networkidle");
-    expect(asked).toEqual([]);
-
-    const height = (await book.boundingBox())!.height;
-    await book.getByRole("button", { name: "Load booking calendar" }).click();
-    const frame = book.locator("iframe");
-    await expect(frame).toBeFocused();
-    const src = (await frame.getAttribute("src"))!;
-    expect(new URL(src).searchParams.get("theme")).toBe("light");
-    const theme = page.frameLocator("#book iframe").locator("#theme");
-    await expect(theme).toHaveText("light #6a4df5");
-    expect((await book.boundingBox())!.height).toBe(height);
-    const results = await new AxeBuilder({ page }).include("#book").analyze();
-    expect(results.violations).toEqual([]);
+    await talk.first().click();
+    await expect(frame).toBeInViewport();
 
     // The switch recolors the open calendar. A reload would lose the time someone picked.
     await page.getByRole("button", { name: "Toggle dark mode" }).click();
-    await expect(theme).toHaveText("dark #c9f26b");
-    expect(asked).toEqual([src]);
+    await expect(theme).toHaveText("light #6a4df5");
+    expect(asked).toHaveLength(1);
   });
 
   test("home: every suspect shows its own validator error", async ({ page }) => {

@@ -39,7 +39,7 @@ If you do not set `WAITLIST_NOTIFY_EMAIL`, set `WAITLIST_REPLY_TO_EMAIL`. The co
 1. Create a 20-minute event at [cal.com](https://cal.com) and open its public link in a private window. It must show free times.
 2. Set `NEXT_PUBLIC_FOUNDER_BOOKING_URL` to that link and redeploy. Next.js reads this one while it builds.
 
-The calendar is Cal.com's own page in a frame. It is requested only after someone clicks "Load booking calendar", follows the site's light and dark mode, and gets our colors from `apps/web/lib/cal-embed.ts`. Accounts that Cal.com serves from another address, such as `i.cal.com`, may keep Cal.com's colors. A link to any other booking service becomes a button that opens it.
+The calendar is Cal.com's own page in a frame. It loads by itself, with `loading="lazy"`, so the browser asks Cal.com for it when someone gets near the section. On a large screen that can be as soon as the page opens. Cal.com then sees the visitor's IP address and sets its own cookie, and `/docs/privacy` says so. It follows the site's light and dark mode, and gets our colors from `apps/web/lib/cal-embed.ts`. Accounts that Cal.com serves from another address, such as `i.cal.com`, may keep Cal.com's colors. A link to any other booking service becomes a button that opens it.
 
 ## What gets sent
 
@@ -68,4 +68,4 @@ pnpm emails:preview .release/cloud-emails
 1. Submit the form on the deployed page with your own address and **Founder setup**. You should get the alert and the confirmation, and the form should say "Check your inbox".
 2. Reply to both, and check who receives it.
 3. Submit again. You should get a second alert and no second confirmation.
-4. Load the calendar in light and dark mode, and book a slot. Cancel it afterwards.
+4. Press "Talk to the founder". The calendar should show free times without another click. Look at it in light and dark mode, and book a slot. Cancel it afterwards.

@@ -50,20 +50,22 @@ describe("Cal.com links", () => {
 });
 
 describe("FounderBookingEmbed", () => {
-  it("waits for a click before anything comes from Cal.com", () => {
+  // The browser adds the frame once it knows the theme; e2e/site.spec.ts covers that part.
+  it("sends a loading calendar and a link that works without it, and asks for no click", () => {
     const html = renderToStaticMarkup(<FounderBookingEmbed url={CAL} />);
-    expect(html).toContain("Load booking calendar");
+    expect(html).toMatch(/role="status"[^>]*>.*Loading the calendar from Cal\.com…/);
+    expect(html).not.toContain("<button");
     expect(html).toContain("20-min founder setup call with Christen");
     expect(html).toMatch(/Your schema\..*One dashboard you would like to replace\./s);
-    // The only trace of Cal.com is a link, which loads nothing.
+    // A frame in this HTML could load before React runs, in the wrong theme.
     expect(html).not.toMatch(/<iframe|<script|<link|<img|src=/);
     expect(html.match(/https:\/\/[^"]*/g)).toEqual([CAL]);
     expect(html).toMatch(/rel="noopener noreferrer"[^>]*>Open on Cal\.com/);
   });
 
-  it.each(["light", "dark"] as const)("frames the calendar in %s", (theme) => {
-    const src = calEmbedUrl(CAL, theme)!;
-    const html = renderToStaticMarkup(<CalendarFrame src={src} theme={theme} />);
+  it.each(["light", "dark"] as const)("frames the calendar in %s, loaded lazily", (theme) => {
+    const html = renderToStaticMarkup(<CalendarFrame url={CAL} theme={theme} />);
+    expect(html).toMatch(/<iframe[^>]* loading="lazy"/);
     expect(html).toContain(`src="${CAL}?theme=${theme}&amp;layout=month_view"`);
     expect(html).toContain('title="Book a call with Christen on Cal.com"');
     expect(html).toMatch(/sandbox="[^"]*allow-scripts/);
@@ -75,14 +77,14 @@ describe("FounderBookingEmbed", () => {
     const html = renderToStaticMarkup(<FounderBookingEmbed url={url} />);
     expect(html).toContain(`href="${url}"`);
     expect(html).toContain("Pick a time");
-    expect(html).not.toMatch(/Load booking calendar|<iframe|Open on Cal\.com/);
+    expect(html).not.toMatch(/Loading the calendar|<iframe|Open on Cal\.com/);
   });
 
   it("points to the form when there is no booking page", () => {
     const html = renderToStaticMarkup(<FounderBookingEmbed url={null} />);
     expect(html).toContain("Online booking is not open yet.");
     expect(html).toContain('href="#waitlist"');
-    expect(html).not.toMatch(/<button|<iframe|https:/);
+    expect(html).not.toMatch(/Loading the calendar|<button|<iframe|https:/);
   });
 });
 
