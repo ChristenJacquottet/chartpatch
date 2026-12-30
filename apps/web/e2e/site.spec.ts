@@ -509,7 +509,7 @@ test.describe("site", () => {
     for (const [name, href] of [
       ["Get started", "/docs"],
       ["Try Patchboard", "/examples/patchboard"],
-      ["Talk to founder", BOOKING_URL ?? "/cloud"],
+      ["Talk to founder", BOOKING_URL ? "/cloud#book" : "/cloud"],
     ] as const)
       await expect(intro.getByRole("link", { name }), name).toHaveAttribute("href", href);
     // One short sentence. Vendors, and what is not ready yet, go in "Works with".
