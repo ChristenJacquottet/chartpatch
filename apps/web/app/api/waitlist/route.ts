@@ -10,6 +10,7 @@ import {
 import { DEFAULT_INTEREST, type Interest, isInterest } from "@/lib/cloud-interest";
 import { DISCUSSIONS_URL, founderBookingUrl } from "@/lib/site";
 import { isSameOrigin } from "@/server/identity";
+import { mailbox, mailboxCooldown } from "@/server/mailbox-cooldown";
 
 /**
  * `POST /api/waitlist`: Chartpatch Cloud early access, through Resend's REST API.
@@ -83,34 +84,7 @@ function throttle(request: Request, now: number): number {
 /* ---------- One confirmation per mailbox ---------- */
 
 const COOLDOWN_MS = 30 * 60_000;
-const MAX_MAILBOXES = 5000;
-/** When each mailbox was last written to, by salted hash. Oldest first. */
-const written = new Map<string, number>();
-
-/** The mailbox behind an address, so `ada+1@` and Gmail's `a.da@` do not count as new people. */
-function mailbox(email: string): string {
-  const [name = "", domain = ""] = email.toLowerCase().split("@");
-  const base = name.split("+")[0] || name;
-  return /^(gmail|googlemail)\.com$/.test(domain)
-    ? `${base.replaceAll(".", "")}@gmail.com`
-    : `${base}@${domain}`;
-}
-
-/**
- * True once per mailbox and half hour. It claims the mailbox before anything is sent, so two
- * requests at once cannot both write, and a failed send is not tried again. When the list is full
- * the answer is no: forgetting someone early would let a script write to them again.
- */
-function claimMailbox(box: string, now: number): boolean {
-  for (const [key, at] of written) {
-    if (now - at < COOLDOWN_MS) break;
-    written.delete(key);
-  }
-  const key = createHash("sha256").update(salt).update(box).digest("base64url");
-  if (written.has(key) || written.size >= MAX_MAILBOXES) return false;
-  written.set(key, now);
-  return true;
-}
+const claimMailbox = mailboxCooldown({ windowMs: COOLDOWN_MS, max: 5000 });
 
 /* ---------- Input ---------- */
 
@@ -203,7 +177,7 @@ async function confirm(entry: WaitlistEntry, key: string, now: number): Promise<
   if (!from || !claimMailbox(box, now)) return false;
   const replyTo =
     process.env.WAITLIST_REPLY_TO_EMAIL?.trim() || process.env.WAITLIST_NOTIFY_EMAIL?.trim();
-  // The list above lives in one process, and Vercel runs several. Resend remembers this key for a
+  // The cooldown lives in one process, and Vercel runs several. Resend remembers this key for a
   // day, so the same mailbox and half hour is one email from all of them together.
   const once = createHmac("sha256", key)
     .update(`${box} ${Math.floor(now / COOLDOWN_MS)}`)

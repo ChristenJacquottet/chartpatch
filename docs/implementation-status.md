@@ -17,7 +17,7 @@ Gates run locally on Windows 11:
 | Command | Result |
 | --- | --- |
 | `pnpm lint`, `pnpm typecheck`, `pnpm check:secrets` | Passed |
-| `pnpm test` | One timeout in `@chartpatch/react` (`ssr.test.tsx`, 5 s) with all suites running at once. That suite passed when run alone, as did the suites turbo stopped: 1,230 tests in total, 475 of them in `web` |
+| `pnpm test` | One timeout in `@chartpatch/react` (`ssr.test.tsx`, 5 s) with all suites running at once. That suite passed when run alone, as did the suites turbo stopped: 1,237 tests in total, 482 of them in `web` |
 | `pnpm --filter @chartpatch/web build` | Passed with and without `NEXT_PUBLIC_FOUNDER_BOOKING_URL` |
 | `playwright test e2e/site.spec.ts`, default build | 75 passed, 1 skipped (the calendar test needs a booking URL) |
 | The `/cloud` tests in `site.spec.ts`, build with a booking URL | 4 passed, 1 skipped (the test for a build without one) |

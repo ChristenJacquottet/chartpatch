@@ -391,19 +391,4 @@ describe("the confirmation to the person", () => {
     // The owner's copy has no such key: every request counts.
     expect(emails()[0]!.headers.get("idempotency-key")).toBeNull();
   });
-
-  it("stops writing to new people when its memory is full, instead of forgetting someone", async () => {
-    vi.useFakeTimers({ now: 0, toFake: ["Date"] });
-    configure(live);
-    for (let i = 0; i < 5000; i++)
-      await post({ email: `p${i}@example.com` }, { "x-real-ip": String(i) });
-    expect(await confirmed(post({ email: "late@example.com" }, { "x-real-ip": "late" }))).toBe(
-      false,
-    );
-    expect(await confirmed(post({ email: "p0@example.com" }, { "x-real-ip": "again" }))).toBe(
-      false,
-    );
-    vi.setSystemTime(30 * 60_000);
-    expect(await confirmed(post({ email: "late@example.com" }, { "x-real-ip": "l2" }))).toBe(true);
-  });
 });
