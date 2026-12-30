@@ -133,15 +133,9 @@ export function Hero({
             <Link className={cn(s.btn, s.ghost)} href="/examples/patchboard">
               Try Patchboard
             </Link>
-            {bookingUrl ? (
-              <a className={s.talk} href={bookingUrl}>
-                Talk to founder <ArrowRight aria-hidden="true" className={s.arrow} />
-              </a>
-            ) : (
-              <Link className={s.talk} href="/cloud">
-                Talk to founder <ArrowRight aria-hidden="true" className={s.arrow} />
-              </Link>
-            )}
+            <Link className={s.talk} href={bookingUrl ? "/cloud#book" : "/cloud"}>
+              Talk to founder <ArrowRight aria-hidden="true" className={s.arrow} />
+            </Link>
           </div>
           <div className={s.quick}>
             <code>
