@@ -2,6 +2,8 @@
 
 .home {
   --gut: clamp(18px, 4vw, 58px);
+  /* One full screen under the sticky header. */
+  --screen: calc(100svh - var(--header));
   --suspect: #ffbad4;
   --on-wall: #241a4a;
   background: var(--ground);
@@ -64,11 +66,12 @@
 
 /* ---------- Hero ---------- */
 
-/* Short enough that the next section shows above the fold. */
+/* One full screen. Patch and the table stand on its bottom edge, and nothing shows below it. */
 .home .hero {
-  --h: clamp(540px, calc(100svh - var(--header) - 88px), 640px);
-  /* Patch's size and place. The table takes its own from these, so the hands stay on the body. */
-  --tall: min(0.9 * var(--h), 56vw);
+  --h: max(560px, var(--screen));
+  /* Patch's size and place. The table takes its own from these, so the hands stay on the body.
+     As big as the speech bubble allows: it has to stay clear of the headline. */
+  --tall: min(0.82 * var(--h), 44.5vw, 860px);
   --wide: calc(var(--tall) * 640 / 720);
   --side: max(-1vw, calc(50% - 720px));
   height: var(--h);
@@ -254,7 +257,7 @@
 /* Room to spare: move over, so the bubble keeps clear of the headline. */
 @media (min-width: 1600px) {
   .home .hero {
-    --side: calc(50% - 770px);
+    --side: max(-1vw, calc(50% - 920px));
   }
 }
 
@@ -334,202 +337,319 @@
 
 /* ---------- Two views ---------- */
 
-/* The dial sits over the divider, on ink, so it reads the same on both sides. */
-.dial {
-  position: absolute;
-  z-index: 6;
-  inset-inline: var(--gut);
-  top: clamp(14px, 2.6vh, 28px);
-  max-width: 1060px;
-  padding: 6px;
-  border-radius: 20px;
-  background: var(--slab);
-  color: var(--on-slab);
-}
-.dial > div {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-.dial label {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 12px;
-  padding: 10px 14px;
-  border-radius: 14px;
-  line-height: 1.25;
-  cursor: pointer;
-}
-.dial label:hover {
-  background: color-mix(in srgb, var(--on-slab) 12%, transparent);
-}
-.dial label:has(:checked) {
-  background: var(--patch);
-  color: var(--on-patch);
-}
-.dial label:has(:focus-visible) {
-  outline: 3px solid var(--on-slab);
-  outline-offset: 2px;
-}
-.dial input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.dial label span {
-  padding: 1px 8px;
-  border-radius: 99px;
-  background: color-mix(in srgb, currentcolor 14%, transparent);
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-.extra {
-  font-style: normal;
-}
-.dial p {
-  padding: 10px 14px 8px;
-  font-size: 16px;
-  line-height: 1.4;
-  text-wrap: pretty;
-}
-
+/* Patch stands on the seam. What comes in on the left leaves on the right, dithered. */
 .home .views {
-  --x: 58%;
-  height: min(900px, calc(100svh - var(--header)));
-  min-height: 640px;
+  --tall: clamp(620px, var(--screen), 1120px);
+  /* The hills along the bottom, behind both captions. */
+  --land: calc(0.36 * var(--tall));
+  /* Patch's width, and the chest under the picture. The picture is 640 wide, the body 600. */
+  --wide: clamp(300px, min(30vw, 0.58 * var(--tall)), 470px);
+  --chest: clamp(228px, 0.335 * var(--tall), 300px);
+  /* From the seam to the text. */
+  --side: calc(var(--wide) / 2 + clamp(14px, 1.8vw, 30px));
+  display: grid;
+  grid-template: 100% / 1fr 1fr;
+  height: var(--tall);
   padding: 0;
   overflow: clip;
   background: var(--pop);
   color: var(--on-pop);
 }
-.lay {
-  position: absolute;
-  inset: 0;
-  isolation: isolate;
-}
-.it {
-  background: var(--paper);
-  color: var(--on-paper);
-  clip-path: inset(0 0 0 var(--x));
-  font-family: var(--font-pixelify);
-}
-.t {
+/* The seam, until it reaches the head. */
+.views::before {
+  content: "";
   position: absolute;
   z-index: 2;
-  inset-inline: var(--gut);
-  top: clamp(154px, 21.5vh, 196px);
-}
-.home .q {
-  font: 400 clamp(25px, 4vw, 60px) / 1.05 var(--font-dela);
-  letter-spacing: -0.025em;
-}
-.home .it .q {
-  font-family: var(--font-pixelify);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-.num {
-  position: relative;
-  margin-left: -0.03em;
-  font: 400 min(12.6vw, 23vh) / 1.12 var(--font-dela);
-  letter-spacing: -0.05em;
-  white-space: nowrap;
-}
-/* A customer's name is longer than a dollar figure. */
-.name {
-  font-size: min(9.2vw, 20vh);
-}
-.it .num {
-  color: transparent;
-  user-select: none;
-}
-.redacted {
-  position: absolute;
-  left: 0;
-  top: 15%;
-  width: 100%;
-  max-width: none;
-  height: 70%;
-  image-rendering: pixelated;
+  inset-block: 0;
+  left: 50%;
+  width: 12px;
+  margin-left: -6px;
+  background: var(--slab);
 }
 .land {
   position: absolute;
   left: 0;
   bottom: 0;
   width: 100%;
-  height: 42%;
+  height: var(--land);
 }
-.pixels {
-  image-rendering: pixelated;
+.yours,
+.theirs {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) var(--land);
+  min-width: 0;
+  padding-top: clamp(30px, 6vh, 60px);
 }
-.note {
-  position: absolute;
-  z-index: 3;
-  left: var(--gut);
-  bottom: 32px;
-  width: 300px;
-  padding: 14px 18px;
-  border: 4px solid var(--edge);
-  border-radius: 16px;
+.yours {
+  padding-inline: max(var(--gut), calc(50vw - 780px)) var(--side);
+}
+.theirs {
+  isolation: isolate;
+  padding-inline: var(--side) max(var(--gut), calc(50vw - 780px));
+  /* Rows on their way out stay on this side of the seam. */
+  overflow: clip;
   background: var(--paper);
   color: var(--on-paper);
-  font-weight: 700;
-  line-height: 1.35;
+  font-family: var(--font-pixelify);
 }
-.it .note {
-  left: auto;
-  right: var(--gut);
-  width: min(390px, 40vw);
-  border-radius: 0;
-  font-size: 17px;
+/* The model's hills and the grain along its edges. */
+.grain {
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  bottom: 0;
 }
-.note mark {
-  padding-inline: 4px;
-  border-radius: 5px;
-  background: var(--patch);
-  color: var(--on-patch);
+.views canvas {
+  max-width: none;
+  image-rendering: pixelated;
+}
+.home .views h2 {
+  font-size: clamp(23px, 2.75vw, 46px);
+  line-height: 1.08;
   white-space: nowrap;
 }
-/* The token is something people will type and search for, so it is set in the code font. */
-.it .note mark {
-  border-radius: 0;
-  font-family: var(--font-geist-mono), monospace;
-  font-size: 0.94em;
+.home .theirs h2 {
+  font-family: var(--font-pixelify);
+  font-size: clamp(25px, 3vw, 50px);
+  font-weight: 700;
+  line-height: 0.99;
+  letter-spacing: -0.01em;
+}
+.columns {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: clamp(14px, 3vh, 30px);
+  padding-bottom: 10px;
+  font:
+    600 clamp(12.5px, 1.02vw, 15px) / 1.5 var(--font-geist-mono),
+    monospace;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.columns s {
+  opacity: 0.75;
+}
+.columns mark {
+  padding: 2px 6px;
   background: var(--on-paper);
   color: var(--paper);
 }
-.noteLine {
-  display: block;
+
+/* Each line runs on until it is behind Patch, so a row reads as going in and coming out. */
+.records {
+  position: relative;
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
 }
-.noteTitle {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 20px;
+.records li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(10px, 1.2vw, 20px);
+  min-width: 0;
 }
-.cut {
+.records li::before,
+.records::after {
+  content: "";
   position: absolute;
-  z-index: 5;
-  inset-block: 0;
-  left: var(--x);
-  margin-left: -6px;
-  border-left: 12px solid var(--slab);
+  top: -2px;
+  left: 0;
+  right: calc(-1 * var(--side));
+  height: 4px;
+  background: currentcolor;
 }
-.grip {
+.records::after {
+  top: auto;
+  bottom: -2px;
+}
+/* In solid, out dithered. */
+.theirs .records li::before,
+.theirs .records::after {
+  right: 0;
+  left: calc(-1 * var(--side));
+  height: 8px;
+  background: repeating-conic-gradient(currentcolor 0 25%, transparent 0 50%) 0 0 / 8px 8px;
+}
+.theirs .records li::before {
+  top: -4px;
+}
+.theirs .records::after {
+  bottom: -4px;
+}
+.entry {
+  font: 400 clamp(17px, 1.92vw, 33px) / 1.1 var(--font-dela);
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+/* Not the pixel font: in it a 2 passes for an 8, and these have to match the other side. */
+.figure,
+.sum {
+  font:
+    700 clamp(18px, 2.08vw, 34px) / 1.1 var(--font-geist-mono),
+    monospace;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+.token {
+  padding: 0.12em 0.3em;
+  background: var(--on-paper);
+  color: var(--paper);
+}
+/* Ten dithered pixels high. */
+.bar {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+}
+.records li > .bar[style] {
+  flex: none;
+}
+.bar[style] ~ .bar[style] {
+  justify-content: end;
+}
+/* Three rows in, one figure out. */
+.records .rolled {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+}
+.rolled .bar {
+  flex: none;
+  margin-left: calc(-1 * var(--side));
+}
+.sum {
+  font-size: clamp(42px, 5vw, 84px);
+  line-height: 1;
+}
+.comma {
+  margin-inline: -0.17em;
+}
+.home .caption {
+  align-self: end;
+  margin-bottom: clamp(20px, 3.6vh, 36px);
+  padding: 12px 18px 14px;
+  border: 4px solid var(--edge);
+  border-radius: 18px;
+  background: var(--paper);
+  color: var(--on-paper);
+  font: 600 clamp(15px, 1.2vw, 18px) / 1.36 var(--font-instrument);
+  text-wrap: pretty;
+}
+.home .theirs .caption {
+  border-radius: 0;
+}
+
+.keeper {
   position: absolute;
-  left: -60px;
-  top: 50%;
-  width: 108px;
-  height: 104px;
-  cursor: ew-resize;
+  z-index: 3;
+  bottom: 0;
+  left: 50%;
+  width: var(--wide);
+  translate: -50% 0;
+}
+.keeper > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.chest {
+  width: calc(93.75% + 1px);
+  height: var(--chest);
+  margin: -1px auto 0;
+  padding: 0 14px 14px;
+  background: var(--mascot);
+}
+.dial {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  border: 3px solid color-mix(in srgb, var(--on-slab) 30%, var(--slab));
+  border-radius: 24px;
+  background: var(--slab);
+  color: var(--on-slab);
+}
+.dial legend {
+  position: absolute;
+  top: 9px;
+  left: 16px;
+  color: var(--patch);
+  font-size: 17px;
+  font-weight: 700;
+}
+.knob {
+  flex: 1;
+  min-height: 0;
+  margin-top: 10px;
+  aspect-ratio: 200 / 160;
+  cursor: grab;
   touch-action: none;
-  transition: transform 0.2s;
 }
-.grip:hover {
-  transform: scale(1.07) rotate(-3deg);
+.knob:active {
+  cursor: grabbing;
+}
+.knob svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.needle {
+  transition: rotate 0.42s cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+.stops {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  padding: 4px 6px 6px;
+}
+.stops label {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding: 5px 2px 6px;
+  border-radius: 16px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.stops label:hover {
+  background: color-mix(in srgb, var(--on-slab) 13%, transparent);
+}
+.stops label:has(:checked) {
+  background: var(--patch);
+  color: var(--on-patch);
+}
+.stops label:has(:focus-visible) {
+  outline: 3px solid var(--on-slab);
+}
+.stops input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.stop {
+  font-size: clamp(14.5px, 1.15vw, 17px);
+}
+.stops span {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* What gets past Patch comes out from behind, one row after the other. */
+.theirs :is(.columns, .records li > *) {
+  animation: out 0.5s calc(var(--nth, 0) * 0.07s) cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+@keyframes out {
+  from {
+    translate: calc(-1 * var(--side) - 100%) 0;
+  }
 }
 
 /* ---------- Line-up ---------- */
@@ -1026,6 +1146,9 @@
 
 /* The speech bubble keeps its size while the hero shrinks, so the text makes room. */
 @media (min-width: 901px) and (max-width: 1240px) {
+  .home .hero {
+    --tall: min(0.82 * var(--h), 52vw);
+  }
   .home h1 {
     font-size: calc(8vw - 41px);
   }
@@ -1035,13 +1158,18 @@
   .quick {
     max-width: 45vw;
   }
-}
-/* No room for a name and its status side by side, so every mode stacks them. */
-@media (max-width: 1100px) {
-  .dial label {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 3px;
+  /* A narrow chest: the dial's name takes two lines beside the knob. */
+  .dial legend {
+    width: min-content;
+    font-size: 15px;
+    line-height: 1.1;
+  }
+  .stops {
+    gap: 0;
+    padding-inline: 4px;
+  }
+  .stop {
+    font-size: 13.5px;
   }
 }
 @media (min-width: 901px) and (max-width: 1160px) {
@@ -1054,6 +1182,7 @@
 @media (max-width: 900px) {
   .home .hero {
     height: auto;
+    min-height: var(--screen);
   }
   .home h1 {
     font-size: min(9vw, 72px);
@@ -1088,38 +1217,94 @@
     bottom: calc(83.3% + 38px);
     width: 184px;
   }
+  /* The table goes in at the top and comes out at the bottom. */
   .home .views {
-    --x: 52%;
-    min-height: 820px;
+    --tall: auto;
+    --land: 164px;
+    --wide: min(58vw, 300px);
+    --chest: 214px;
+    --side: 0px;
+    grid-template: auto auto auto / minmax(0, 1fr);
   }
-  .dial label {
-    padding: 8px 10px;
+  .views::before {
+    content: none;
   }
-  .dial p {
-    padding: 8px 10px 6px;
-    font-size: 15px;
+  .land {
+    position: static;
+    grid-area: 2 / 1;
+    align-self: end;
+    margin-bottom: var(--chest);
   }
-  .t {
-    top: 212px;
+  .yours,
+  .theirs {
+    display: block;
+    padding: 28px var(--gut) 0;
   }
-  .note {
-    width: 43vw;
-    padding: 10px 12px;
-    font-size: 15px;
+  .theirs {
+    padding-top: 62px;
+    /* The hills show below the caption, which stands on the first ridge. */
+    padding-bottom: 116px;
   }
-  .it .note {
-    top: 346px;
-    bottom: auto;
-    width: 36vw;
-    padding: 8px 10px;
-    border-width: 3px;
-    font-size: 14px;
+  .home .views h2 {
+    font-size: clamp(27px, 7.6vw, 48px);
   }
-  .noteTitle {
+  .home .theirs h2 {
+    font-size: clamp(29px, 8.4vw, 52px);
+  }
+  .columns {
+    font-size: 13px;
+  }
+  .records {
+    grid-auto-rows: 54px;
+  }
+  .records:has(.rolled) {
+    grid-auto-rows: 162px;
+  }
+  .entry {
+    font-size: clamp(19px, 5.4vw, 30px);
+  }
+  .figure {
+    font-size: 21px;
+  }
+  .sum {
+    font-size: 50px;
+  }
+  .bar {
+    height: 32px;
+  }
+  .home .caption {
+    margin-block: 20px 0;
     font-size: 16px;
   }
-  .grip {
-    top: 64%;
+  .home .yours .caption {
+    margin-block: 14px 18px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+  }
+  .keeper {
+    position: relative;
+    grid-area: 2 / 1;
+    bottom: auto;
+    width: 100%;
+  }
+  .keeper > svg {
+    width: var(--wide);
+    margin-inline: auto;
+  }
+  .chest {
+    width: 100%;
+    margin-top: calc(-0.12 * var(--wide));
+    padding: 0;
+    background: none;
+  }
+  .dial {
+    border: 0;
+    border-radius: 0;
+  }
+  .stop {
+    font-size: 16px;
   }
   .steps > :nth-child(2) {
     grid-area: auto;
@@ -1147,30 +1332,8 @@
   }
 }
 @media (max-width: 560px) {
-  .dial {
-    inset-inline: 10px;
-  }
-  .dial b {
-    font-size: 14px;
-  }
-  .dial label {
-    padding: 8px;
-  }
-  .dial label span {
-    margin-left: -2px;
-    padding-inline: 6px;
-    font-size: 11px;
-  }
   .extra {
     display: none;
-  }
-  /* The model's note starts right beside the grip. */
-  .grip {
-    top: 62%;
-    scale: 0.6;
-  }
-  .it .note {
-    width: 34vw;
   }
   .strip > p {
     display: none;

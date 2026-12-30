@@ -4,6 +4,28 @@ Update this file at the end of every phase or meaningful slice (SPEC.md §24). R
 
 _Last updated: 2026-12-30_
 
+## Home page: full-height hero and the privacy dial — 2026-12-30
+
+Branch `feat/hero-dial-concepts`. The owner picked this design, "Patch is the door", from four concepts.
+
+- **Hero:** fills the screen under the header, with Patch and the table on its bottom edge. Nothing of the next section shows.
+- **`#how`:** the user's table goes in on the left, smooth, and what the model gets comes out on the right, dithered. The dial is on Patch's chest: drag it, tap it, or use its three radio buttons. It replaces the draggable divider and opens on Zero-Row, the default.
+- **Data (`apps/web/app/_home/story.ts`):** every value on the model's side is what `@chartpatch/agent` returns for the synthetic rows on the left.
+- **`scripts/record-reels.ts`:** the first reel dragged the old divider. It turns the dial now. Reels recorded before this show the old section.
+
+Gates run locally on Windows 11:
+
+| Command | Result |
+| --- | --- |
+| `pnpm lint`, `pnpm typecheck`, `pnpm check:secrets` | Passed |
+| `pnpm test` | 1,245 passed, 490 of them in `web` |
+| `pnpm --filter @chartpatch/web build` | Passed |
+| `playwright test --project=chromium` against that build | 191 passed, 1 skipped (the calendar test needs a booking URL). `deployment.spec.ts` passed in a second run, because it needs a registry built with a public `CHARTPATCH_REGISTRY_ORIGIN` |
+| `pnpm exec tsx scripts/record-reels.ts <port> 1` | Recorded and encoded |
+| `pnpm test:deploy` | One failure, in the `cmd.exe` quoting test of `windows-shell.test.mjs`, which this branch does not touch |
+
+Checked in Chromium only, not in Safari, Firefox, or on a real phone.
+
 ## Cloud emails and founder booking — 2026-12-29
 
 Branch `feat/cloud-branded-emails-and-cal-embed`. Setup steps are in [`docs/cloud-setup.md`](cloud-setup.md).

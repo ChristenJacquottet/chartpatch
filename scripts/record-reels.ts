@@ -43,21 +43,6 @@ async function assertVisibleInFrame(locator: Locator, label: string) {
   }
 }
 
-async function dragHorizontally(
-  page: Page,
-  startX: number,
-  endX: number,
-  y: number,
-  steps = 32,
-  stepMs = 35,
-) {
-  for (let i = 1; i <= steps; i++) {
-    const x = startX + ((endX - startX) * i) / steps;
-    await page.mouse.move(x, y);
-    await hold(page, stepMs);
-  }
-}
-
 /** A step of the newest starter turn. Older turns are folded, so theirs are not on the page. */
 const step = (page: Page, kind: string) => page.locator(`[data-step="${kind}"]`).last();
 
@@ -72,34 +57,18 @@ async function openStarter(page: Page, baseOrigin: string) {
 }
 
 async function recordReel1(page: Page, baseOrigin: string) {
-  // Part 1: Home page #how split view — drag divider from revenue to metadata.
+  // Part 1: The home page's privacy dial. Turn it through its settings, and end on the default.
   await page.goto(`${baseOrigin}/`);
   await page.evaluate(() => document.fonts.ready);
-  const how = page.locator("#how");
-  await how.waitFor();
-  await scrollBelowHeader(how, 64);
-  await hold(page, 600);
-
-  const howBox = await how.boundingBox();
-  const grip = page.locator('#how [role="slider"]');
-  await grip.waitFor();
-  const initialGripBox = await grip.boundingBox();
-  if (!howBox || !initialGripBox) throw new Error("Split view (#how) geometry unavailable.");
-
-  const y = initialGripBox.y + initialGripBox.height / 2;
-  const revenueX = howBox.x + howBox.width * 0.86;
-  const metadataX = howBox.x + howBox.width * 0.12;
-
-  await page.mouse.move(revenueX, y);
-  await hold(page, 1600);
-
-  const positionedGripBox = await grip.boundingBox();
-  const startX = positionedGripBox ? positionedGripBox.x + positionedGripBox.width / 2 : revenueX;
-  await page.mouse.move(startX, y);
-  await page.mouse.down();
-  await dragHorizontally(page, startX, metadataX, y, 36, 35);
-  await page.mouse.up();
-  await hold(page, 2000);
+  const dial = page.locator("#how").getByRole("group", { name: "Privacy dial" });
+  await dial.waitFor();
+  // Patch's face above the dial, and what the model gets below it.
+  await scrollBelowHeader(dial, 290);
+  await hold(page, 2200);
+  for (const setting of [/^Pseudonymized Vault/, /^Aggregated Only/, /^Strict Zero-Row/]) {
+    await dial.getByRole("radio", { name: setting }).check();
+    await hold(page, 1900);
+  }
 
   // Part 2: Cut to /examples/ai-sdk-starter, open the request behind the proposal, then its rows.
   const badge = await openStarter(page, baseOrigin);
