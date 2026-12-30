@@ -26,6 +26,7 @@
     "measure": "tsx scripts/measure-budgets.ts",
     "og": "tsx scripts/og-images.ts",
     "brand:assets": "tsx scripts/brand-assets.ts",
+    "emails:preview": "tsx scripts/email-previews.ts",
     "check:secrets": "tsx scripts/check-secrets.ts",
     "release:check": "tsx scripts/release-check.ts && pnpm check:secrets",
     "release:check:thoughtspot": "tsx scripts/release-check.ts --include-thoughtspot && pnpm check:secrets",

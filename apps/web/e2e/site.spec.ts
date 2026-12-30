@@ -1100,12 +1100,118 @@ test.describe("site", () => {
     const results = await new AxeBuilder({ page }).include("form").analyze();
     expect(results.violations).toEqual([]);
 
-    // Once the server says it saved the address, and only then, the page says so too.
-    await page.route("**/api/waitlist", (route) =>
-      route.fulfill({ json: { ok: true, mode: "resend" } }),
+    // Once the server says it saved the address, and only then, the page says so too. It mentions
+    // a confirmation only when one was sent.
+    for (const [confirmationSent, says] of [
+      [false, "We’ll email you about early access, and about nothing else."],
+      [true, "Check your inbox — we sent a confirmation."],
+    ] as const) {
+      await page.goto("/cloud");
+      await page.route("**/api/waitlist", (route) =>
+        route.fulfill({ json: { ok: true, mode: "resend", confirmationSent } }),
+      );
+      await form.getByLabel("Work email").fill("ada@example.com");
+      await send.click();
+      await expect(page.getByRole("heading", { name: "You’re on the list." })).toBeFocused();
+      await expect(page.getByText(says)).toBeVisible();
+    }
+  });
+
+  test("cloud: the form sends the interest people pick, by mouse and by keyboard", async ({
+    page,
+  }) => {
+    await page.goto("/cloud");
+    const sent: string[] = [];
+    await page.route("**/api/waitlist", (route) => {
+      sent.push(route.request().postDataJSON().interest);
+      return route.fulfill({ status: 502, json: { ok: false } });
+    });
+    const form = page.locator("form");
+    const group = form.getByRole("group", { name: /^What are you most interested in\?/ });
+    await form.getByLabel("Work email").fill("ada@example.com");
+    const send = async () => {
+      const answered = page.waitForResponse("**/api/waitlist");
+      await form.getByRole("button", { name: "Request early access" }).click();
+      await answered;
+    };
+    await expect(group.getByRole("radio", { name: "Early access" })).toBeChecked();
+    await send();
+    await group.getByText("Chart crime evals").click();
+    await expect(group.getByRole("radio", { name: "Chart crime evals" })).toBeChecked();
+    await send();
+    await group.getByRole("radio", { name: "Chart crime evals" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(group.getByRole("radio", { name: "Founder setup" })).toBeChecked();
+    await send();
+    expect(sent).toEqual(["early-access", "evals", "founder-setup"]);
+  });
+
+  test("cloud: without a booking page, everything leads to the form", async ({ page }) => {
+    test.skip(!!process.env.NEXT_PUBLIC_FOUNDER_BOOKING_URL, "this build has a booking page");
+    await page.goto("/cloud");
+    const talk = page.getByRole("main").getByRole("link", { name: "Talk to the founder" });
+    await expect(talk).toHaveAttribute("href", "#waitlist");
+    const book = page.locator("#book");
+    await expect(book).toContainText("Online booking is not open yet.");
+    await expect(book.getByRole("link", { name: "the form above" })).toHaveAttribute(
+      "href",
+      "#waitlist",
     );
-    await send.click();
-    await expect(page.getByRole("heading", { name: "You’re on the list." })).toBeFocused();
+    await expect(book.getByRole("button")).toHaveCount(0);
+  });
+
+  // CI builds without a booking page. To run this, build and test with, for example,
+  // NEXT_PUBLIC_FOUNDER_BOOKING_URL=https://cal.com/founder/setup. It never reaches Cal.com.
+  test("cloud: the calendar loads on request, in the site's theme, without moving the page", async ({
+    page,
+  }) => {
+    const url = process.env.NEXT_PUBLIC_FOUNDER_BOOKING_URL;
+    test.skip(!url, "this build has no booking page");
+    const asked: string[] = [];
+    // Stands in for Cal.com: says hello the way it does, and keeps what it is told.
+    await page.route(/^https:\/\/([^/]+\.)?cal\.com\//, (route) => {
+      asked.push(route.request().url());
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<!DOCTYPE html><html lang="en"><title>Calendar</title>
+          <main><h1>Calendar</h1><p id="theme">none</p></main><script>
+          addEventListener("message", ({ data }) => {
+            if (data.method === "ui") document.getElementById("theme").textContent =
+              data.arg.theme + " " + data.arg.cssVarsPerTheme[data.arg.theme]["cal-brand"];
+          });
+          parent.postMessage({ originator: "CAL", type: "navigatedToBooker" }, "*");
+        </script>`,
+      });
+    });
+    await page.goto("/cloud?theme=light");
+    const main = page.getByRole("main");
+    for (const link of await main.getByRole("link", { name: "Talk to the founder" }).all())
+      await expect(link).toHaveAttribute("href", "#book");
+    const book = page.locator("#book");
+    await expect(book.getByRole("link", { name: /^Open on Cal\.com/ })).toHaveAttribute(
+      "href",
+      url!,
+    );
+    await page.waitForLoadState("networkidle");
+    expect(asked).toEqual([]);
+
+    const height = (await book.boundingBox())!.height;
+    await book.getByRole("button", { name: "Load booking calendar" }).click();
+    const frame = book.locator("iframe");
+    await expect(frame).toBeFocused();
+    const src = (await frame.getAttribute("src"))!;
+    expect(new URL(src).searchParams.get("theme")).toBe("light");
+    const theme = page.frameLocator("#book iframe").locator("#theme");
+    await expect(theme).toHaveText("light #6a4df5");
+    expect((await book.boundingBox())!.height).toBe(height);
+    const results = await new AxeBuilder({ page }).include("#book").analyze();
+    expect(results.violations).toEqual([]);
+
+    // The switch recolors the open calendar. A reload would lose the time someone picked.
+    await page.getByRole("button", { name: "Toggle dark mode" }).click();
+    await expect(theme).toHaveText("dark #c9f26b");
+    expect(asked).toEqual([src]);
   });
 
   test("home: every suspect shows its own validator error", async ({ page }) => {

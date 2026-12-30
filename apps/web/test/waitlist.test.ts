@@ -39,6 +39,15 @@ const sent = () =>
     ]),
   );
 
+/** Every email the route asked Resend to send, in order. */
+const emails = () =>
+  fetchMock.mock.calls
+    .filter(([url]) => String(url).endsWith("/emails"))
+    .map(([, init]) => ({
+      headers: new Headers(init?.headers),
+      body: JSON.parse(String(init?.body)),
+    }));
+
 const accepted = () => Promise.resolve(Response.json({ id: "synthetic" }));
 const refused = () =>
   Promise.resolve(Response.json({ message: "ada@example.com" }, { status: 422 }));
@@ -49,6 +58,8 @@ beforeEach(async () => {
     RESEND_AUDIENCE_ID: "",
     WAITLIST_NOTIFY_EMAIL: "",
     WAITLIST_FROM_EMAIL: "",
+    WAITLIST_REPLY_TO_EMAIL: "",
+    NEXT_PUBLIC_FOUNDER_BOOKING_URL: "",
   });
   fetchMock.mockReset().mockImplementation(accepted);
   vi.stubGlobal("fetch", fetchMock);
@@ -107,6 +118,10 @@ describe("POST /api/waitlist input", () => {
     ["company", "x".repeat(121)],
     ["stack", 7],
     ["note", "x".repeat(1001)],
+    ["interest", "sales"],
+    ["interest", "Early access"],
+    ["interest", "constructor"],
+    ["interest", ["evals"]],
   ])("refuses a bad %s", async (field, value) => {
     const response = await post({ email: "ada@example.com", [field]: value });
     expect(response.status).toBe(422);
@@ -155,7 +170,7 @@ describe("POST /api/waitlist with Resend", () => {
     });
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(await response.json()).toEqual({ ok: true, mode: "resend" });
+    expect(await response.json()).toEqual({ ok: true, mode: "resend", confirmationSent: false });
 
     const calls = sent();
     expect(Object.keys(calls).sort()).toEqual(["/audiences/aud%2F1/contacts", "/emails"]);
@@ -170,8 +185,9 @@ describe("POST /api/waitlist with Resend", () => {
       from: "Chartpatch <onboarding@resend.dev>",
       to: ["owner@example.com"],
       reply_to: "ada@example.com",
-      subject: "Chartpatch Cloud: new early access request",
-      text: "Email: ada@example.com\nCompany: Analytical Engines\nStack: not given\n\nLine one\nLine two",
+      subject: "[Chartpatch Cloud] Early access: Analytical Engines",
+      html: expect.stringContaining("Line one<br>Line two"),
+      text: expect.stringContaining("Company: Analytical Engines\nData stack: Not given"),
     });
   });
 
@@ -183,7 +199,7 @@ describe("POST /api/waitlist with Resend", () => {
     });
     expect((await post({ email: "ada@example.com" })).status).toBe(200);
     expect(Object.keys(sent())).toEqual(["/emails"]);
-    expect(sent()["/emails"]!.body.from).toBe("Chartpatch <cloud@example.com>");
+    for (const { body } of emails()) expect(body.from).toBe("Chartpatch <cloud@example.com>");
   });
 
   it.each([
@@ -198,7 +214,7 @@ describe("POST /api/waitlist with Resend", () => {
     });
     fetchMock.mockImplementation((url) => (String(url).endsWith(path) ? fail() : accepted()));
     const response = await post({ email: "ada@example.com" });
-    expect(await response.json()).toEqual({ ok: true, mode: "resend" });
+    expect(await response.json()).toEqual({ ok: true, mode: "resend", confirmationSent: false });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -237,5 +253,157 @@ describe("POST /api/waitlist with Resend", () => {
     vi.setSystemTime(10 * 60_000);
     expect((await send()).status).toBe(200);
     expect((await send()).status).toBe(429);
+  });
+});
+
+describe("the confirmation to the person", () => {
+  const OWNER = "owner@example.com";
+  const FROM = "Chartpatch <cloud@example.com>";
+  const ada = { email: "ada@example.com" };
+  const live = { RESEND_API_KEY: KEY, WAITLIST_NOTIFY_EMAIL: OWNER, WAITLIST_FROM_EMAIL: FROM };
+  /** The emails that went to anyone but the owner. */
+  const confirmations = () => emails().filter(({ body }) => body.to[0] !== OWNER);
+  const confirmed = async (response: Promise<Response>) => {
+    const settled = await response;
+    expect(settled.status).toBe(200);
+    return ((await settled.json()) as { confirmationSent: boolean }).confirmationSent;
+  };
+
+  it("goes out after the request is saved, and repeats nothing from the form", async () => {
+    configure({ ...live, NEXT_PUBLIC_FOUNDER_BOOKING_URL: "https://cal.com/christen/chartpatch" });
+    const typed = { company: "PWNED Inc", stack: "PWNED stack", note: "see https://evil.example" };
+    expect(await confirmed(post({ ...ada, ...typed, interest: "connectors" }))).toBe(true);
+    const [alert, confirmation] = emails();
+    expect(alert!.body.to).toEqual([OWNER]);
+    expect(alert!.body.subject).toBe("[Chartpatch Cloud] Managed connectors: PWNED Inc");
+    expect(confirmation!.body).toEqual({
+      from: FROM,
+      to: ["ada@example.com"],
+      reply_to: OWNER,
+      subject: "You’re on the Chartpatch Cloud list",
+      html: expect.stringContaining("You picked managed connectors."),
+      text: expect.stringContaining("https://cal.com/christen/chartpatch"),
+    });
+    expect(JSON.stringify(confirmation!.body)).not.toMatch(/PWNED|evil\.example/);
+  });
+
+  it.each([
+    ["founder-setup", "Let’s set up your first Chartpatch board"],
+    ["privacy-proxy", "You’re on the Chartpatch Cloud list"],
+    ["evals", "You’re on the Chartpatch Cloud list"],
+    ["early-access", "You’re on the Chartpatch Cloud list"],
+    ["", "You’re on the Chartpatch Cloud list"],
+  ])("answers the interest %j with its own letter", async (interest, subject) => {
+    configure(live);
+    expect(await confirmed(post({ ...ada, interest }))).toBe(true);
+    expect(confirmations().map(({ body }) => body.subject)).toEqual([subject]);
+  });
+
+  it.each([
+    "",
+    "onboarding@resend.dev",
+    "Chartpatch <onboarding@resend.dev>",
+    "Chartpatch <hi@RESEND.dev>",
+    "Chartpatch <hi@mail.resend.dev>",
+    "Chartpatch",
+  ])("is not sent from %j", async (from) => {
+    configure({ ...live, WAITLIST_FROM_EMAIL: from });
+    expect(await confirmed(post(ada))).toBe(false);
+    expect(confirmations()).toEqual([]);
+    expect(emails()).toHaveLength(1);
+  });
+
+  it("is not sent when nothing was saved", async () => {
+    configure({ ...live, RESEND_AUDIENCE_ID: "aud" });
+    fetchMock.mockImplementation(refused);
+    expect((await post(ada)).status).toBe(502);
+    expect(confirmations()).toEqual([]);
+  });
+
+  it("is enough with an audience alone, and goes to the reply address when there is one", async () => {
+    configure({
+      ...live,
+      WAITLIST_NOTIFY_EMAIL: "",
+      RESEND_AUDIENCE_ID: "aud",
+      WAITLIST_REPLY_TO_EMAIL: "hello@example.com",
+    });
+    expect(await confirmed(post(ada))).toBe(true);
+    expect(emails().map(({ body }) => [body.to, body.reply_to])).toEqual([
+      [["ada@example.com"], "hello@example.com"],
+    ]);
+  });
+
+  it.each([
+    ["refused", refused],
+    ["lost", () => Promise.reject(new Error("offline"))],
+  ])("does not fail the request when it is %s, and is not tried again", async (_label, fail) => {
+    configure(live);
+    fetchMock.mockImplementation((_url, init) =>
+      String(init?.body).includes('"to":["ada@example.com"]') ? fail() : accepted(),
+    );
+    const response = await post(ada);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, mode: "resend", confirmationSent: false });
+    expect(await confirmed(post(ada))).toBe(false);
+    expect(confirmations()).toHaveLength(1);
+  });
+
+  it("reaches one mailbox once per half hour, whoever asks and however it is spelled", async () => {
+    vi.useFakeTimers({ now: 0, toFake: ["Date"] });
+    configure(live);
+    const ask = (email: string, ip: string) =>
+      confirmed(post({ email, interest: "evals" }, { "x-real-ip": ip }));
+    // Two at once: only one of them may write.
+    expect(
+      (await Promise.all([ask("ada@gmail.com", "1"), ask("ada@gmail.com", "2")])).sort(),
+    ).toEqual([false, true]);
+    for (const [i, email] of [
+      "ADA@gmail.com",
+      "ada+1@gmail.com",
+      "a.d.a@googlemail.com",
+    ].entries()) {
+      vi.setSystemTime((i + 1) * 9 * 60_000);
+      expect(await ask(email, `3${i}`), email).toBe(false);
+    }
+    expect(confirmations()).toHaveLength(1);
+    // The owner still hears about every request, and other people are not held up.
+    expect(emails()).toHaveLength(6);
+    expect(await ask("a.da@example.com", "4")).toBe(true);
+    expect(await ask("ada@example.com", "5")).toBe(true);
+    vi.setSystemTime(30 * 60_000);
+    expect(await ask("ada@gmail.com", "6")).toBe(true);
+  });
+
+  it("gives every server the same key for the same mailbox, without the address in it", async () => {
+    vi.useFakeTimers({ now: 0, toFake: ["Date"] });
+    configure(live);
+    await post(ada);
+    // A second process, with an empty memory and its own salt.
+    vi.resetModules();
+    ({ POST } = await import("@/app/api/waitlist/route"));
+    await post({ email: "Ada+x@example.com" });
+    vi.setSystemTime(30 * 60_000);
+    await post(ada);
+    const keys = confirmations().map(({ headers }) => headers.get("idempotency-key")!);
+    expect(keys[0]).toMatch(/^waitlist-[0-9a-f]{64}$/);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+    // The owner's copy has no such key: every request counts.
+    expect(emails()[0]!.headers.get("idempotency-key")).toBeNull();
+  });
+
+  it("stops writing to new people when its memory is full, instead of forgetting someone", async () => {
+    vi.useFakeTimers({ now: 0, toFake: ["Date"] });
+    configure(live);
+    for (let i = 0; i < 5000; i++)
+      await post({ email: `p${i}@example.com` }, { "x-real-ip": String(i) });
+    expect(await confirmed(post({ email: "late@example.com" }, { "x-real-ip": "late" }))).toBe(
+      false,
+    );
+    expect(await confirmed(post({ email: "p0@example.com" }, { "x-real-ip": "again" }))).toBe(
+      false,
+    );
+    vi.setSystemTime(30 * 60_000);
+    expect(await confirmed(post({ email: "late@example.com" }, { "x-real-ip": "l2" }))).toBe(true);
   });
 });

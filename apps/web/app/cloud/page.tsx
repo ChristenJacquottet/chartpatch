@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BrandIcon } from "@/components/brand/art";
 import { CloudWaitlistForm } from "@/components/cloud-waitlist-form";
+import { FounderBookingEmbed } from "@/components/founder-booking-embed";
 import { PageHeader } from "@/components/page-header";
 import type { IconName } from "@/lib/brand/art";
 import { founderBookingUrl } from "@/lib/site";
@@ -52,7 +53,7 @@ const PILLARS: { icon: IconName; title: string; what: string; today: string }[] 
     icon: "ask",
     title: "Setup with the founder",
     what: "Bring your schema and one dashboard you would like to replace. Christen helps you pick a privacy mode, wire up the data, and get the first board running in your app.",
-    today: "By request. Say what you are building in the form below.",
+    today: "By request. Pick “Founder setup” in the form below.",
   },
 ];
 
@@ -75,6 +76,7 @@ function List({ items }: { items: string[] }) {
 export default function CloudPage() {
   const booking = founderBookingUrl();
   const talk = "Talk to the founder";
+  const talkHref = booking ? "#book" : "#waitlist";
   return (
     <main>
       <PageHeader title="Chartpatch Cloud" icon="no-peeking" width="max-w-5xl">
@@ -87,10 +89,7 @@ export default function CloudPage() {
           <a href="#waitlist" className={`${cta} bg-primary text-primary-foreground`}>
             Request early access
           </a>
-          <a
-            href={booking ?? "#waitlist"}
-            className={`${cta} border-2 border-current hover:bg-on-ground/10`}
-          >
+          <a href={talkHref} className={`${cta} border-2 border-current hover:bg-on-ground/10`}>
             {talk}
           </a>
         </div>
@@ -170,7 +169,7 @@ export default function CloudPage() {
               <>
                 <p className="text-pretty">Rather talk it through?</p>
                 <a
-                  href={booking}
+                  href={talkHref}
                   className={`${cta} border-2 border-current hover:bg-accent focus-visible:ring-offset-background`}
                 >
                   {talk}
@@ -178,12 +177,26 @@ export default function CloudPage() {
               </>
             ) : (
               <p className="text-pretty">
-                Want to talk to the founder first? Say so in the note, with a time zone that suits
-                you.
+                Want to talk to the founder first? Pick “Founder setup”, and put your time zone in
+                the note.
               </p>
             )}
           </div>
-          <CloudWaitlistForm className="rounded-2xl border bg-card p-6 text-card-foreground" />
+          <CloudWaitlistForm
+            bookable={booking !== null}
+            className="rounded-2xl border bg-card p-6 text-card-foreground"
+          />
+        </section>
+
+        <section
+          id="book"
+          aria-labelledby="book-title"
+          className="flex scroll-mt-20 flex-col gap-6"
+        >
+          <h2 id="book-title" className="font-display text-3xl text-balance">
+            {talk}
+          </h2>
+          <FounderBookingEmbed url={booking} />
         </section>
 
         <p className="border-t pt-6 text-sm text-pretty text-muted-foreground">

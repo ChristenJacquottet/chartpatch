@@ -2,7 +2,29 @@
 
 Update this file at the end of every phase or meaningful slice (SPEC.md §24). Record only gates that actually ran and passed; a gate skipped for missing credentials is **blocked**, not passed.
 
-_Last updated: 2026-12-28_
+_Last updated: 2026-12-29_
+
+## Cloud emails and founder booking — 2026-12-29
+
+Branch `feat/cloud-branded-emails-and-cal-embed`. Setup steps are in [`docs/cloud-setup.md`](cloud-setup.md).
+
+- **Emails (`apps/web/lib/cloud-emails.ts`):** welcome, founder setup, lead alert, and early access invite, each as HTML and plain text, with no new dependency. Nothing sends the invite yet.
+- **`POST /api/waitlist`:** takes an `interest` from a closed list. It confirms to the person only from a verified sender, only after the request is saved, and at most once per mailbox and half hour.
+- **`/cloud`:** an interest picker in the form, and a `#book` section that loads the Cal.com calendar on click, in the site's theme.
+
+Gates run locally on Windows 11:
+
+| Command | Result |
+| --- | --- |
+| `pnpm lint`, `pnpm typecheck`, `pnpm check:secrets` | Passed |
+| `pnpm test` | One timeout in `@chartpatch/react` (`ssr.test.tsx`, 5 s) with all suites running at once. That suite passed when run alone, as did the suites turbo stopped: 1,230 tests in total, 475 of them in `web` |
+| `pnpm --filter @chartpatch/web build` | Passed with and without `NEXT_PUBLIC_FOUNDER_BOOKING_URL` |
+| `playwright test e2e/site.spec.ts`, default build | 75 passed, 1 skipped (the calendar test needs a booking URL) |
+| The `/cloud` tests in `site.spec.ts`, build with a booking URL | 4 passed, 1 skipped (the test for a build without one) |
+
+The calendar was also checked by hand against a public Cal.com event, in light, dark, and at 375 px.
+
+**Blocked:** no email was sent through Resend, because there is no key or verified domain here, and the founder's own Cal.com event does not exist yet. The emails were checked in Chromium only, not in Gmail, Outlook, or Apple Mail.
 
 ## Launch video post and social kit — 2026-12-28
 

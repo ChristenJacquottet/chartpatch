@@ -20,6 +20,8 @@ Step 2 exists because `VERCEL_URL` is the immutable per-deployment URL, and depl
 
 Set `CHARTPATCH_MODE=fixture` (also the default). On Vercel, the chat page uses the existing browser-side scripted transport: no server conversation state or upstream service is needed. This tests the fixture UI, not HTTP/SSE backend integration. Stateful conversation API routes are not supported across Vercel instances.
 
+The waitlist and the booking calendar on `/cloud` need their own variables: see [cloud-setup.md](cloud-setup.md).
+
 Optionally set `CHARTPATCH_DEMO_ORIGIN` to the Railway service origin to redirect `/examples/chat` there. Leave it unset until that service is healthy. Vercel previews retain account authentication by default; reviewers need project access or an explicitly created share link.
 
 ## Railway (prepared, not provisioned)
