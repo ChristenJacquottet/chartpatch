@@ -56,10 +56,12 @@ Chart series use a darker violet, pink, and green on white, and lime, pink, and 
 | --- | --- |
 | Dela Gothic One | Headlines and the logo. Never body text |
 | Instrument Sans | Everything else |
-| Geist Mono | Code and the terminal |
-| Pixelify Sans | Only what the model sees |
+| Geist Mono | Code, the terminal, and figures on the model’s side |
+| Pixelify Sans | Only what the model sees, and only words: its 2 looks like an 8 |
 
 All four are self-hosted under the SIL Open Font License 1.1.
+
+**The user’s world is smooth and the model’s is dithered.** Where the two meet, the user’s side has flat color and solid lines, and the model’s has the same shapes in one ink: an 8×8 Bayer pattern of 4 px pixels (`apps/web/app/_home/dither.ts`). The grain never sits under text.
 
 ## Icons: one rule
 

@@ -51,6 +51,66 @@ function countDataRequests(page: Page) {
   return urls;
 }
 
+const SETTINGS = [
+  "Strict Zero-Row, Default",
+  "Pseudonymized Vault, New",
+  "Aggregated Only, New",
+] as const;
+
+/** The home page's #how section: the user's table, Patch with the dial, and the model's copy. */
+function door(page: Page) {
+  const section = page.locator("#how");
+  const [user, model] = ["Your user sees", "Your model sees"].map((text) =>
+    section.locator("div").filter({ has: page.locator("> h2", { hasText: text }) }),
+  );
+  const dial = section.getByRole("group", { name: "Privacy dial" });
+  return {
+    section,
+    user: user!,
+    model: model!,
+    dial,
+    setting: (name: string) => dial.getByRole("radio", { name, exact: true }),
+    /** The second eyepatch, which has a shape only while Patch is not peeking. */
+    spare: section.locator('[data-part="spare"]'),
+  };
+}
+
+/** Runs in the page: which text has grain under it or is cut off, and how much of the side is ink. */
+function grainUnderText(model: Element) {
+  const canvas = model.querySelector("canvas")!;
+  const at = canvas.getBoundingClientRect();
+  const side = model.getBoundingClientRect();
+  if (Math.abs(at.height - side.height) > 4)
+    return { hidden: ["not drawn yet"], cut: [], share: 0 };
+  const px = at.width / canvas.width;
+  const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+  const ink = (x: number, y: number) =>
+    data[(Math.floor((y - at.y) / px) * canvas.width + Math.floor((x - at.x) / px)) * 4 + 3]! > 0;
+  const hidden: string[] = [];
+  const cut: string[] = [];
+  const walker = document.createTreeWalker(model, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement!;
+    if (!node.textContent?.trim() || parent.closest(".sr-only")) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    // The caption, the tokens, and the column names stand on a surface of their own.
+    const own = [parent, parent.parentElement!].some(
+      (el) => el !== model && getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)",
+    );
+    for (const line of range.getClientRects()) {
+      if (line.left < side.left || line.right > side.right) cut.push(node.textContent);
+      if (own) continue;
+      for (let y = line.top; y < line.bottom; y += px)
+        for (let x = line.left; x < line.right; x += px)
+          if (ink(x, y) && hidden.at(-1) !== node.textContent) hidden.push(node.textContent);
+    }
+  }
+  let dots = 0;
+  for (let i = 3; i < data.length; i += 4) dots += Number(data[i]! > 0);
+  return { hidden, cut, share: dots / (data.length / 4) };
+}
+
 test.describe("A10 presentation edits", () => {
   test("answer card edits and Undo make no data request", async ({ page }) => {
     await page.goto("/blocks");
@@ -956,53 +1016,154 @@ test.describe("site", () => {
     }
   });
 
-  test("home: the divider between the two views moves from the keyboard", async ({ page }) => {
-    await page.goto("/");
-    const slider = page.getByRole("slider", { name: /your user’s view and the model’s view/ });
-    await slider.focus();
-    await page.keyboard.press("ArrowLeft");
-    const before = Number(await slider.getAttribute("aria-valuenow"));
-    await page.keyboard.press("ArrowLeft");
-    await expect(slider).toHaveAttribute("aria-valuenow", String(before - 4));
-  });
-
-  test("home: the privacy dial changes what each side sees", async ({ page }) => {
+  test("home: the privacy dial changes what the model sees, and never what your user sees", async ({
+    page,
+  }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    const views = page.locator("#how");
-    const dial = views.getByRole("group", { name: "Privacy dial" });
-    const model = views.locator("p").filter({ hasText: /^The model sees/ });
-    const heading = views.getByRole("heading", { level: 2 });
+    const { user, model, dial, setting, spare } = door(page);
     const names = /Kestrel Studio|Northwind Bio|Juniper Works/;
+    const everyRow =
+      /Kestrel Studio\s*\$36,336\s*Northwind Bio\s*\$52,208\s*Juniper Works\s*\$53,643/;
 
-    // The vault: the same finding on both sides, with tokens for names and no dollar amount.
-    await expect(dial.getByRole("radio", { name: /^Pseudonymized Vault/ })).toBeChecked();
-    const user = views.locator("p").filter({ hasText: /^Your user sees/ });
-    await expect(user).toContainText(
-      "Kestrel Studio fell 24.3% in December, 62% of the total decline. Northwind Bio rose 0.4%.",
-    );
-    await expect(model).toContainText(
-      "[[E01]] fell 24.3% in December, 62% of the total decline. [[E02]] rose 0.4%.",
-    );
+    // It opens on the default, and says that it is the default. Patch covers both eyes.
+    await expect(setting("Strict Zero-Row, Default")).toBeChecked();
+    await expect(dial.getByRole("radio", { name: /, New$/ })).toHaveCount(2);
+    await expect(model.getByRole("heading")).toHaveText("Your model sees column names.");
+    await expect(model).toContainText("customer string");
+    await expect(model).toContainText("revenue USD, sum");
+    await expect(model.getByText("Withheld")).toHaveCount(3);
+    await expect(model).not.toContainText(names);
+    // Not one figure.
+    await expect(model).not.toContainText(/\d/);
+    await expect(user).toContainText(everyRow);
+    await expect(spare).toHaveAttribute("d", /./);
+
+    // The vault: tokens and shares, no name and no dollar amount. The good eye opens.
+    await setting("Strict Zero-Row, Default").press("ArrowRight");
+    await expect(setting("Pseudonymized Vault, New")).toBeChecked();
+    await expect(model.getByRole("heading")).toHaveText("Your model sees tokens, not names.");
+    await expect(model.getByRole("listitem")).toHaveText([
+      /\[\[E01\]\]\s*25\.6%/,
+      /\[\[E02\]\]\s*36\.7%/,
+      /\[\[E03\]\]\s*37\.7%/,
+    ]);
     await expect(model).not.toContainText(names);
     await expect(model).not.toContainText("$");
+    await expect(user).toContainText(everyRow);
+    await expect(spare).toHaveAttribute("d", "");
 
-    // Zero-Row: metadata and tags only, and no value from the data.
-    await dial.getByRole("radio", { name: /^Pseudonymized Vault/ }).press("ArrowLeft");
-    await expect(dial.getByRole("radio", { name: /^Strict Zero-Row/ })).toBeChecked();
-    await expect(heading).toHaveText("Your model will never see");
-    await expect(model).toContainText("rowCount: 36");
-    await expect(model).toContainText("trend-up");
-    await expect(model).not.toContainText(/\$|East|West|Central/);
-
-    await dial.getByRole("radio", { name: /^Aggregated Only/ }).check();
-    await expect(heading).toHaveText("Your model gets totals, never");
-    await expect(model).toContainText("sum(revenue) by region");
+    // Aggregated: one figure, and the customer column is gone.
+    await setting("Aggregated Only, New").check();
+    await expect(model.getByRole("heading")).toHaveText("Your model sees one total.");
+    await expect(model.getByRole("listitem")).toHaveText(["$142,187"]);
+    await expect(model).toContainText("customer dropped");
     await expect(model).not.toContainText(names);
+    await expect(user).toContainText(everyRow);
+  });
 
-    // The page opens on the vault, so the badge has to say that Zero-Row is what you get.
-    await expect(dial.locator("label", { hasText: "Default" })).toHaveText(/^Strict Zero-Row/);
-    await expect(dial.getByText("New", { exact: true })).toHaveCount(2);
+  test("home: the knob on Patch's chest turns by dragging and by tapping", async ({ page }) => {
+    await page.goto("/");
+    const { dial, setting } = door(page);
+    const knob = dial.locator("button");
+    await knob.scrollIntoViewIfNeeded();
+    const box = (await knob.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height * 0.35];
+    // From the left stop, along the bottom, to the right one.
+    await page.mouse.move(x - 30, y + 24);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 45, { steps: 6 });
+    await expect(setting("Pseudonymized Vault, New")).toBeChecked();
+    await page.mouse.move(x + 45, y + 20, { steps: 6 });
+    await page.mouse.up();
+    await expect(setting("Aggregated Only, New")).toBeChecked();
+    // A tap is the next setting, and after the last comes the first.
+    await knob.click();
+    await expect(setting("Strict Zero-Row, Default")).toBeChecked();
+    await knob.click();
+    await expect(setting("Pseudonymized Vault, New")).toBeChecked();
+  });
+
+  test("home: the model's side is dithered, and the grain stays off the text", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const [width, height] of [
+      [320, 640],
+      [390, 844],
+      [768, 1024],
+      [1024, 768],
+      [1280, 720],
+      [1440, 900],
+      [1920, 1080],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      await page.evaluate(() => document.fonts.ready);
+      const { section, model, setting } = door(page);
+      for (const name of SETTINGS) {
+        await setting(name).check();
+        const at = `${name} at ${width}x${height}`;
+        // Drawn again after a resize, so wait for the grain to have the size of its side.
+        await expect
+          .poll(() => model.evaluate(grainUnderText), { message: at })
+          .toEqual({ hidden: [], cut: [], share: expect.any(Number) });
+        const { share } = await model.evaluate(grainUnderText);
+        expect(share, `ink on ${at}`).toBeGreaterThan(0.12);
+        expect(share, `ink on ${at}`).toBeLessThan(0.5);
+        // One screen on a laptop, header included.
+        if (width > 900) {
+          const header = (await page.getByRole("banner").boundingBox())!;
+          expect((await section.boundingBox())!.height, at).toBeLessThanOrEqual(
+            height - header.height + 1,
+          );
+        }
+      }
+    }
+  });
+
+  test("home: withheld values shimmer for a while, and not at all without motion", async ({
+    page,
+  }) => {
+    for (const reducedMotion of ["no-preference", "reduce"] as const) {
+      await page.emulateMedia({ reducedMotion });
+      await page.goto("/");
+      const { section, model } = door(page);
+      await section.scrollIntoViewIfNeeded();
+      const noise = () =>
+        model.evaluate((el) =>
+          [...el.querySelectorAll<HTMLCanvasElement>("li canvas")].map((c) => c.toDataURL()).join(),
+        );
+      const first = await noise();
+      if (reducedMotion === "no-preference") {
+        await expect.poll(noise).not.toBe(first);
+        // Motion that starts by itself has to stop by itself, within five seconds.
+        await page.waitForTimeout(5000);
+      }
+      const rested = await noise();
+      await page.waitForTimeout(400);
+      expect(await noise(), reducedMotion).toBe(rested);
+      if (reducedMotion === "reduce") expect(rested).toBe(first);
+    }
+  });
+
+  test("home: axe finds nothing on any setting of the dial", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const [width, height] of [
+      [390, 844],
+      [1440, 900],
+    ] as const)
+      for (const theme of ["light", "dark"]) {
+        await page.setViewportSize({ width, height });
+        await page.goto(`/?theme=${theme}`);
+        await expect(page.locator("html.dark")).toHaveCount(theme === "dark" ? 1 : 0);
+        for (const name of SETTINGS) {
+          await door(page).setting(name).check();
+          const { violations } = await new AxeBuilder({ page }).include("#how").analyze();
+          expect(
+            violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`),
+            `${name}, ${theme}, ${width}px`,
+          ).toEqual([]);
+        }
+      }
   });
 
   test("home: the starter switch changes the command, and copies what it shows", async ({
@@ -1034,7 +1195,7 @@ test.describe("site", () => {
     }
   });
 
-  test("home: the hero stays short, on one row where it should", async ({ page }) => {
+  test("home: the hero fills the screen, on one row where it should", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     for (const [width, height] of [
       [320, 640],
@@ -1059,10 +1220,17 @@ test.describe("site", () => {
       const at = `${width}x${height}`;
       expect(await lines("h1"), `headline at ${at}`).toBe(2);
       expect(await lines("h1 + p"), `subhead at ${at}`).toBeLessThanOrEqual(width < 1280 ? 2 : 1);
-      // On a laptop the next section shows, so nobody takes the hero for the whole page.
+      // Nothing of the next section shows. On a laptop the hero ends exactly at the fold, with the
+      // table Patch holds on its bottom edge.
+      const next = (await page.locator("#how").boundingBox())!;
+      expect(next.y, `next section at ${at}`).toBeGreaterThanOrEqual(height);
       if (width > 900) {
-        const next = (await page.locator("#how").boundingBox())!;
-        expect(next.y, `next section at ${at}`).toBeLessThan(height - 60);
+        expect(next.y, `next section at ${at}`).toBeLessThan(height + 1);
+        const held = (await intro
+          .getByRole("button", { name: /^Show Patch the sample data/ })
+          .boundingBox())!;
+        expect(held.y + held.height, `bottom of the table at ${at}`).toBeGreaterThanOrEqual(height);
+        expect(held.y, `top of the table at ${at}`).toBeLessThan(height - 120);
       }
       const bar = intro.locator("div:has(> code)");
       expect((await bar.boundingBox())!.height, `install bar at ${at}`).toBeLessThan(50);
